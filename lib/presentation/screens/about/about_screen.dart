@@ -1,6 +1,8 @@
 import 'dart:ui';
 import 'package:m4_mobile/core/theme/app_theme.dart';
 import 'package:m4_mobile/core/utils/media_url.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
+import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 import 'package:m4_mobile/core/utils/validators.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -989,7 +991,8 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
     final url = _cmsImageUrl(s);
     if (url.isNotEmpty) {
       return CachedNetworkImage(
-        imageUrl: url,
+        // The backend's small copy (image_variants.dart).
+        imageUrl: sizedImageUrl(url, ImageSize.thumb),
         width: 24,
         height: 24,
         fit: BoxFit.contain,
@@ -1090,9 +1093,13 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
                 fadeInDuration: Duration.zero,
                 fadeOutDuration: Duration.zero,
                 memCacheWidth: 1080,
-                imageUrl: heroImg,
+                // The backend's 1920 px copy (image_variants.dart).
+                imageUrl: sizedImageUrl(heroImg, ImageSize.large),
                 fit: BoxFit.cover,
-                placeholder: (c, u) => const SizedBox.shrink(),
+                placeholder: (c, u) => blurPlaceholder(
+                  heroImg,
+                  orElse: const SizedBox.shrink(),
+                ),
                 // A picture that fails to load falls back to the default.
                 errorWidget: (c, u, e) => _defaultPicturePanel(),
               )
@@ -1326,9 +1333,13 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
             fadeInDuration: Duration.zero,
             fadeOutDuration: Duration.zero,
             memCacheWidth: 1080,
-            imageUrl: url,
+            // The backend's card-size copy (image_variants.dart).
+            imageUrl: sizedImageUrl(url, ImageSize.card),
             fit: BoxFit.cover,
-            placeholder: (context, url) => Container(color: Colors.black12),
+            placeholder: (context, _) => blurPlaceholder(
+              url,
+              orElse: Container(color: Colors.black12),
+            ),
             errorWidget: (context, url, error) => fallback(),
           )
         : (_cmsData == null && _isLoading)

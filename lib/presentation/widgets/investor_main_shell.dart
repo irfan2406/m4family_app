@@ -1,3 +1,4 @@
+import 'package:m4_mobile/presentation/widgets/lazy_indexed_stack.dart';
 import 'package:m4_mobile/presentation/widgets/nav_swipe.dart';
 import 'package:flutter/material.dart';
 import 'package:m4_mobile/core/theme/app_theme.dart';
@@ -76,7 +77,7 @@ class _InvestorMainShellState extends ConsumerState<InvestorMainShell> {
         order: InvestorBottomNav.tabOrder,
         onIndexChanged: (i) =>
             ref.read(investorNavigationIndexProvider.notifier).state = i,
-        child: IndexedStack(index: idx, children: screens),
+        child: LazyIndexedStack(index: idx, children: screens),
       ),
       bottomNavigationBar: _isDrawerOpen
           ? null

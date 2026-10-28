@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
@@ -158,8 +159,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     borderRadius: BorderRadius.circular(24),
                     image: avatarUrl != null
                         ? DecorationImage(
+                            // The avatar's small copy (image_variants.dart).
                             image: CachedNetworkImageProvider(
-                              ref.read(apiClientProvider).resolveUrl(avatarUrl),
+                              sizedImageUrl(
+                                ref
+                                    .read(apiClientProvider)
+                                    .resolveUrl(avatarUrl),
+                                ImageSize.thumb,
+                              ),
                             ),
                             fit: BoxFit.cover,
                           )

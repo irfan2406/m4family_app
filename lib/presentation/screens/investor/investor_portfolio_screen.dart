@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
+import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:m4_mobile/core/theme/app_theme.dart';
@@ -843,9 +845,13 @@ class _InvestorPortfolioScreenState
       fadeInDuration: Duration.zero,
       fadeOutDuration: Duration.zero,
       memCacheWidth: 1080,
-      imageUrl: apiClient.resolveUrl(url),
+      // The backend's card-size copy (image_variants.dart).
+      imageUrl: sizedImageUrl(apiClient.resolveUrl(url), ImageSize.card),
       fit: BoxFit.cover,
-      placeholder: (context, _) => Container(color: placeholderBg),
+      placeholder: (context, _) => blurPlaceholder(
+        apiClient.resolveUrl(url),
+        orElse: Container(color: placeholderBg),
+      ),
       errorWidget: (context, _, __) => Container(
         color: placeholderBg,
         child: Icon(

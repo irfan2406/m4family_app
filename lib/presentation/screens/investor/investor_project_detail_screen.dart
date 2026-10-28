@@ -27,6 +27,8 @@ import 'package:m4_mobile/presentation/widgets/project_status_badge.dart';
 import 'package:m4_mobile/presentation/widgets/construction_updates.dart';
 import 'package:m4_mobile/presentation/widgets/article_text.dart';
 import 'package:m4_mobile/presentation/widgets/gallery_prefetcher.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
+import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 import 'package:m4_mobile/presentation/widgets/luxury_amenity_icon.dart';
 import 'package:m4_mobile/presentation/widgets/wheel_date_time_picker.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_sheets.dart';
@@ -804,10 +806,13 @@ class _InvestorProjectDetailScreenState
     final pageController = PageController(initialPage: initialIndex);
     // Every swipe used to start the next picture's download and decode — the
     // pause between pictures. Fetch the ones around the open page in advance.
-    final prefetch = GalleryPrefetcher(
-      urls: [for (final u in urls) apiClient.resolveUrl(u)],
-      memCacheWidth: 1080,
-    )..open(context, initialIndex);
+    // Pages draw the backend's 1920 px copies (image_variants.dart).
+    final pageUrls = [
+      for (final u in urls)
+        sizedImageUrl(apiClient.resolveUrl(u), ImageSize.large),
+    ];
+    final prefetch = GalleryPrefetcher(urls: pageUrls, memCacheWidth: 1080)
+      ..open(context, initialIndex);
     showGeneralDialog(
       context: context,
       barrierDismissible: true,
@@ -829,7 +834,7 @@ class _InvestorProjectDetailScreenState
                     fadeInDuration: Duration.zero,
                     fadeOutDuration: Duration.zero,
                     memCacheWidth: 1080,
-                    imageUrl: apiClient.resolveUrl(urls[index]),
+                    imageUrl: pageUrls[index],
                     fit: BoxFit.contain,
                     placeholder: (c, u) => const Center(
                       child: CircularProgressIndicator.adaptive(
@@ -1054,9 +1059,14 @@ class _InvestorProjectDetailScreenState
       fadeInDuration: Duration.zero,
       fadeOutDuration: Duration.zero,
       memCacheWidth: 1080,
-      imageUrl: url,
+      // The backend's 1920 px copy when it has one (image_variants.dart).
+      imageUrl: sizedImageUrl(url, ImageSize.large),
       fit: effFit,
-      placeholder: (c, u) => Container(color: Colors.black12),
+      placeholder: (c, u) => blurPlaceholder(
+        url,
+        fit: effFit,
+        orElse: Container(color: Colors.black12),
+      ),
       errorWidget: (c, u, e) => Container(color: Colors.black12),
     );
   }
@@ -1522,11 +1532,16 @@ class _InvestorProjectDetailScreenState
                                 fadeInDuration: Duration.zero,
                                 fadeOutDuration: Duration.zero,
                                 memCacheWidth: 1080,
-                                imageUrl: apiClient.resolveUrl(img),
+                                imageUrl: sizedImageUrl(
+                                  apiClient.resolveUrl(img),
+                                  ImageSize.card,
+                                ),
                                 width: double.infinity,
                                 fit: BoxFit.cover,
-                                placeholder: (c, u) =>
-                                    Container(color: Colors.black12),
+                                placeholder: (c, u) => blurPlaceholder(
+                                  apiClient.resolveUrl(img),
+                                  orElse: Container(color: Colors.black12),
+                                ),
                                 errorWidget: (c, u, e) => Container(
                                   color: Colors.black12,
                                   child: const Icon(
@@ -2673,10 +2688,14 @@ class _MediaThumb extends StatelessWidget {
                 fadeInDuration: Duration.zero,
                 fadeOutDuration: Duration.zero,
                 memCacheWidth: 1080,
-                imageUrl: imageUrl!,
+                // The 64dp tile's small copy (image_variants.dart).
+                imageUrl: sizedImageUrl(imageUrl!, ImageSize.thumb),
                 fit: BoxFit.cover,
                 errorWidget: (c, u, e) => Container(color: Colors.black12),
-                placeholder: (c, u) => Container(color: Colors.black12),
+                placeholder: (c, u) => blurPlaceholder(
+                  imageUrl!,
+                  orElse: Container(color: Colors.black12),
+                ),
               )
             else
               Container(color: Colors.black12),

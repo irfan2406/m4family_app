@@ -1,3 +1,4 @@
+import 'package:m4_mobile/presentation/widgets/lazy_indexed_stack.dart';
 import 'package:m4_mobile/presentation/widgets/nav_swipe.dart';
 import 'package:flutter/material.dart';
 import 'package:m4_mobile/core/theme/app_theme.dart';
@@ -72,7 +73,7 @@ class _CpMainShellState extends ConsumerState<CpMainShell> {
         order: CpBottomNav.tabOrder,
         onIndexChanged: (i) =>
             ref.read(cpNavigationIndexProvider.notifier).state = i,
-        child: IndexedStack(index: idx, children: screens),
+        child: LazyIndexedStack(index: idx, children: screens),
       ),
       bottomNavigationBar: _isDrawerOpen
           ? null

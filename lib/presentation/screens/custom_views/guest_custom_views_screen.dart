@@ -11,6 +11,7 @@ import 'package:m4_mobile/presentation/providers/cp_shell_provider.dart';
 import 'package:m4_mobile/presentation/providers/custom_views_provider.dart';
 import 'package:m4_mobile/core/utils/media_url.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
 import 'package:go_router/go_router.dart';
 
 /// Corner radius for the Interactive Living tiles.
@@ -272,7 +273,13 @@ class _GuestCustomViewsScreenState
                                       ? const EdgeInsets.fromLTRB(8, 7, 8, 24)
                                       : EdgeInsets.zero,
                                   child: CachedNetworkImage(
-                                    imageUrl: cat['image']!,
+                                    // The backend's card-size copy
+                                    // (image_variants.dart); the fit still
+                                    // follows the original's file type.
+                                    imageUrl: sizedImageUrl(
+                                      cat['image']!,
+                                      ImageSize.card,
+                                    ),
                                     // PNG/SVG logos -> contain, JPEG -> cover.
                                     fit: fitForMediaUrl(cat['image']!),
                                     memCacheWidth: 800,

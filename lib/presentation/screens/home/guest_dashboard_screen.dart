@@ -16,6 +16,8 @@ import 'dart:typed_data';
 import 'package:m4_mobile/presentation/widgets/guest_sidebar_menu.dart';
 import 'package:m4_mobile/core/network/api_client.dart';
 import 'package:m4_mobile/core/utils/image_prewarm.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
+import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 import 'package:m4_mobile/core/utils/media_url.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/providers/hero_slider_provider.dart';
@@ -1008,7 +1010,10 @@ class _GuestDashboardScreenState extends ConsumerState<GuestDashboardScreen> {
       if (p is! Map) continue;
       // The card shows the Project Master Image (`heroImage`) only.
       final hero = projectHeroUrl(p);
-      if (hero.isNotEmpty) urls.add(api.resolveUrl(hero));
+      // The card's small copy — the file the card itself downloads.
+      if (hero.isNotEmpty) {
+        urls.add(sizedImageUrl(api.resolveUrl(hero), ImageSize.card));
+      }
     }
     prewarmImages(urls);
   }
@@ -1120,6 +1125,7 @@ class _GuestDashboardScreenState extends ConsumerState<GuestDashboardScreen> {
           errorIconSize: 40,
           fit: fit,
           fill: true,
+          size: ImageSize.card,
         ),
         title: (item['title'] ?? item['name'] ?? '').toString(),
       ),
@@ -1160,6 +1166,7 @@ class _GuestDashboardScreenState extends ConsumerState<GuestDashboardScreen> {
           errorIconSize: 40,
           fit: fit,
           fill: true,
+          size: ImageSize.card,
         ),
         title: (item['title'] ?? item['name'] ?? '').toString(),
       ),
@@ -1188,6 +1195,7 @@ class _GuestDashboardScreenState extends ConsumerState<GuestDashboardScreen> {
           errorIconSize: 40,
           fit: fit,
           fill: true,
+          size: ImageSize.card,
         ),
         title: title,
         caption: location,
@@ -1209,6 +1217,9 @@ class _GuestDashboardScreenState extends ConsumerState<GuestDashboardScreen> {
     IconData errorIcon = LucideIcons.building2,
     double errorIconSize = 64,
     bool fill = false,
+    // Which small copy to download: the hero banner keeps the 1920 px one,
+    // the cards pass [ImageSize.card] (see image_variants.dart).
+    ImageSize size = ImageSize.large,
   }) {
     Widget errorBox() => Container(
       color: const Color(0xFF0C312B),
@@ -1267,20 +1278,30 @@ class _GuestDashboardScreenState extends ConsumerState<GuestDashboardScreen> {
     final url = src.startsWith('http')
         ? src
         : ref.read(apiClientProvider).resolveUrl(src);
+    // The backend's small copy when it has one (the original otherwise).
+    final sizedUrl = sizedImageUrl(url, size);
+    final isCopy = sizedUrl != url;
     return CachedNetworkImage(
       fadeInDuration: Duration.zero,
       fadeOutDuration: Duration.zero,
       memCacheWidth: 1080,
-      // Backend serves multi-MB originals (up to ~16MB). Storing a downscaled
-      // copy on disk keeps memory bounded and makes repeat views instant.
-      maxWidthDiskCache: 1600,
-      maxHeightDiskCache: 1600,
+      // An original can be many MB (up to ~16MB). Storing a downscaled copy on
+      // disk keeps memory bounded and makes repeat views instant. A small copy
+      // is already small (and WebP, which the disk resizer skips anyway).
+      maxWidthDiskCache: isCopy ? null : 1600,
+      maxHeightDiskCache: isCopy ? null : 1600,
       key: key,
-      imageUrl: url,
+      imageUrl: sizedUrl,
       width: width,
       height: height,
       fit: effFit,
-      placeholder: (context, u) => const ImageLoadingShimmer(),
+      placeholder: (context, u) => blurPlaceholder(
+        url,
+        fit: effFit,
+        width: width,
+        height: height,
+        orElse: const ImageLoadingShimmer(),
+      ),
       errorWidget: (context, u, e) => errorBox(),
     );
   }
@@ -1372,6 +1393,7 @@ class _GuestDashboardScreenState extends ConsumerState<GuestDashboardScreen> {
                           raw,
                           height: double.infinity,
                           width: double.infinity,
+                          size: ImageSize.card,
                         );
                       },
                     ),

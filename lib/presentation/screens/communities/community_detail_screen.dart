@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:m4_mobile/presentation/widgets/image_loading_shimmer.dart';
 import 'package:m4_mobile/core/utils/media_url.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
+import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 import 'package:m4_mobile/presentation/widgets/image_overlay_label.dart';
 import 'package:m4_mobile/presentation/widgets/m4_map_view.dart';
 import 'package:flutter/services.dart';
@@ -59,9 +61,14 @@ Widget _communityProjectImage(String url, {BoxFit fit = BoxFit.cover}) {
     fadeInDuration: Duration.zero,
     fadeOutDuration: Duration.zero,
     memCacheWidth: 1080,
-    imageUrl: url,
+    // The backend's card-size copy when it has one (see image_variants.dart).
+    imageUrl: sizedImageUrl(url, ImageSize.card),
     fit: fit,
-    placeholder: (context, u) => const ImageLoadingShimmer(),
+    placeholder: (context, u) => blurPlaceholder(
+      url,
+      fit: fit,
+      orElse: const ImageLoadingShimmer(),
+    ),
     errorWidget: (context, u, e) => fallback(),
   );
 }
@@ -380,10 +387,12 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
                       fadeInDuration: Duration.zero,
                       fadeOutDuration: Duration.zero,
                       memCacheWidth: 1080,
-                      imageUrl: heroImageUrl,
+                      imageUrl: sizedImageUrl(heroImageUrl, ImageSize.large),
                       fit: BoxFit.cover,
-                      placeholder: (context, url) =>
-                          const ImageLoadingShimmer(),
+                      placeholder: (context, url) => blurPlaceholder(
+                        heroImageUrl,
+                        orElse: const ImageLoadingShimmer(),
+                      ),
                       errorWidget: (context, url, error) => Container(
                         color: const Color(0xFF141B3A),
                         child: const Center(
@@ -1137,12 +1146,20 @@ class CommunityProjectsScreen extends ConsumerWidget {
                       fadeInDuration: Duration.zero,
                       fadeOutDuration: Duration.zero,
                       memCacheWidth: 1080,
-                      imageUrl: apiClient.resolveUrl(
-                        project['heroImage'] ?? project['image'],
+                      imageUrl: sizedImageUrl(
+                        apiClient.resolveUrl(
+                          project['heroImage'] ?? project['image'],
+                        ),
+                        ImageSize.card,
                       ),
                       fit: fit,
-                      placeholder: (context, url) =>
-                          const ImageLoadingShimmer(),
+                      placeholder: (context, url) => blurPlaceholder(
+                        apiClient.resolveUrl(
+                          project['heroImage'] ?? project['image'],
+                        ),
+                        fit: fit,
+                        orElse: const ImageLoadingShimmer(),
+                      ),
                       errorWidget: (context, url, error) => Container(
                         color: const Color(0xFF141B3A),
                         child: const Center(

@@ -56,6 +56,8 @@ dependencies:
   # Shared image disk cache (used directly for background image prewarming);
   # also a transitive dep of cached_network_image.
   flutter_cache_manager: ^3.4.1
+  # Blurred preview (the backend's `blurhash`) while a picture downloads.
+  flutter_blurhash: ^0.9.1
 
   # Local Storage & Security
   flutter_secure_storage: ^9.0.0

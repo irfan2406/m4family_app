@@ -1,4 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
+import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -486,9 +488,11 @@ class _InvestorEliteInvestorConnectScreenState
                         fadeInDuration: Duration.zero,
                         fadeOutDuration: Duration.zero,
                         memCacheWidth: 1080,
-                        imageUrl: ref
-                            .read(apiClientProvider)
-                            .resolveUrl(p.avatar),
+                        // The 56dp avatar's small copy (image_variants.dart).
+                        imageUrl: sizedImageUrl(
+                          ref.read(apiClientProvider).resolveUrl(p.avatar),
+                          ImageSize.thumb,
+                        ),
                         fit: BoxFit.cover,
                         placeholder: (_, __) => Container(
                           color:
@@ -679,11 +683,19 @@ class _InvestorEliteInvestorConnectScreenState
                       fadeInDuration: Duration.zero,
                       fadeOutDuration: Duration.zero,
                       memCacheWidth: 1080,
-                      imageUrl: ref.read(apiClientProvider).resolveUrl(d.image),
+                      // The backend's card-size copy (image_variants.dart).
+                      imageUrl: sizedImageUrl(
+                        ref.read(apiClientProvider).resolveUrl(d.image),
+                        ImageSize.card,
+                      ),
                       fit: BoxFit.cover,
-                      placeholder: (_, __) => Container(
-                        color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                            .withValues(alpha: 0.06),
+                      placeholder: (_, __) => blurPlaceholder(
+                        ref.read(apiClientProvider).resolveUrl(d.image),
+                        orElse: Container(
+                          color:
+                              (isDark ? Colors.white : const Color(0xFF0C312B))
+                                  .withValues(alpha: 0.06),
+                        ),
                       ),
                       errorWidget: (_, __, ___) => Container(
                         color: (isDark ? Colors.white : const Color(0xFF0C312B))

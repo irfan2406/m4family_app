@@ -1,4 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
+import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -364,10 +366,15 @@ class _CpEliteInvestorConnectScreenState
                       fadeInDuration: Duration.zero,
                       fadeOutDuration: Duration.zero,
                       memCacheWidth: 1080,
-                      imageUrl: o.image,
+                      // The backend's card-size copy (image_variants.dart).
+                      imageUrl: sizedImageUrl(o.image, ImageSize.card),
                       fit: BoxFit.cover,
-                      placeholder: (_, __) =>
-                          Container(color: scheme.surfaceContainerHighest),
+                      placeholder: (_, __) => blurPlaceholder(
+                        o.image,
+                        orElse: Container(
+                          color: scheme.surfaceContainerHighest,
+                        ),
+                      ),
                       errorWidget: (_, __, ___) => Container(
                         color: scheme.surfaceContainerHighest,
                         child: Icon(LucideIcons.image, color: muted),

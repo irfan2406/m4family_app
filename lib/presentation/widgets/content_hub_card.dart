@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
+import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 import 'package:m4_mobile/presentation/widgets/youtube_embed.dart';
 
 /// A content post's date as the app shows it everywhere — on the Content Hub
@@ -124,12 +126,16 @@ class ContentHubCard extends ConsumerWidget {
                 child: pictureUrl.isEmpty
                     ? placeholder
                     : CachedNetworkImage(
-                        imageUrl: pictureUrl,
+                        // The backend's card-size copy of an uploaded picture
+                        // (see image_variants.dart); a video's YouTube
+                        // thumbnail has none and loads as before.
+                        imageUrl: sizedImageUrl(pictureUrl, ImageSize.card),
                         fit: BoxFit.cover,
                         memCacheWidth: 1080,
                         fadeInDuration: Duration.zero,
                         fadeOutDuration: Duration.zero,
-                        placeholder: (_, __) => placeholder,
+                        placeholder: (_, __) =>
+                            blurPlaceholder(pictureUrl, orElse: placeholder),
                         errorWidget: (_, __, ___) => placeholder,
                       ),
               ),

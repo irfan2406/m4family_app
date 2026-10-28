@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
 import 'package:go_router/go_router.dart';
 import 'package:m4_mobile/presentation/widgets/navigation_pill.dart';
 import 'package:m4_mobile/presentation/widgets/main_shell.dart';
@@ -443,7 +444,11 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
                           fadeInDuration: Duration.zero,
                           fadeOutDuration: Duration.zero,
                           memCacheWidth: 1080,
-                          imageUrl: apiClient.resolveUrl(_avatarUrl),
+                          // The avatar's small copy (image_variants.dart).
+                          imageUrl: sizedImageUrl(
+                            apiClient.resolveUrl(_avatarUrl),
+                            ImageSize.thumb,
+                          ),
                           fit: BoxFit.cover,
                           placeholder: (context, url) => Container(
                             color: isDark

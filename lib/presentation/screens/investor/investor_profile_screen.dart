@@ -1,4 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -354,7 +355,8 @@ class _InvestorProfileScreenState extends ConsumerState<InvestorProfileScreen> {
                       ? CachedNetworkImage(
                           fadeInDuration: Duration.zero,
                           fadeOutDuration: Duration.zero,
-                          imageUrl: avatarUrl,
+                          // The avatar's small copy (image_variants.dart).
+                          imageUrl: sizedImageUrl(avatarUrl, ImageSize.thumb),
                           fit: BoxFit.cover,
                           memCacheWidth: 160,
                           errorWidget: (_, __, ___) => avatarChild,

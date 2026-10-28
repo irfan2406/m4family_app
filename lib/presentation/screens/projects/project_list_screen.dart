@@ -18,6 +18,8 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:m4_mobile/presentation/screens/projects/project_detail_screen.dart';
 import 'package:m4_mobile/core/utils/media_url.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
+import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/widgets/main_shell.dart';
 import 'package:m4_mobile/presentation/widgets/guest_main_shell.dart';
@@ -33,6 +35,9 @@ Widget _projListImage(
   String url, {
   BoxFit fit = BoxFit.cover,
   bool fill = false,
+  // Which small copy to download (see image_variants.dart): the card's, or
+  // [ImageSize.thumb] for the list view's small thumbnail.
+  ImageSize size = ImageSize.card,
 }) {
   Widget errorBox() => Container(
     color: const Color(0xFF1C4535),
@@ -61,17 +66,25 @@ Widget _projListImage(
       return errorBox();
     }
   }
+  // The backend's small copy when it has one (the original otherwise).
+  final sizedUrl = sizedImageUrl(url, size);
+  final isCopy = sizedUrl != url;
   return CachedNetworkImage(
     fadeInDuration: Duration.zero,
     fadeOutDuration: Duration.zero,
     memCacheWidth: 1080,
-    // Backend serves multi-MB originals; cache a downscaled copy on disk to
-    // bound memory and make repeat views instant.
-    maxWidthDiskCache: 1600,
-    maxHeightDiskCache: 1600,
-    imageUrl: url,
+    // An original can be many MB; cache a downscaled copy on disk to bound
+    // memory and make repeat views instant. A small copy is already small (and
+    // WebP, which the disk resizer skips anyway).
+    maxWidthDiskCache: isCopy ? null : 1600,
+    maxHeightDiskCache: isCopy ? null : 1600,
+    imageUrl: sizedUrl,
     fit: effFit,
-    placeholder: (context, u) => const ImageLoadingShimmer(),
+    placeholder: (context, u) => blurPlaceholder(
+      url,
+      fit: effFit,
+      orElse: const ImageLoadingShimmer(),
+    ),
     errorWidget: (context, u, e) => errorBox(),
   );
 }
@@ -1178,7 +1191,7 @@ class _ProjectListRowItem extends StatelessWidget {
               aspectRatio: 16 / 9,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(16),
-                child: _projListImage(imageUrl),
+                child: _projListImage(imageUrl, size: ImageSize.thumb),
               ),
             ),
           ),

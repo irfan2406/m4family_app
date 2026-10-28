@@ -1,3 +1,4 @@
+import 'package:m4_mobile/presentation/widgets/lazy_indexed_stack.dart';
 import 'package:m4_mobile/presentation/widgets/nav_swipe.dart';
 import 'package:flutter/material.dart';
 import 'package:m4_mobile/core/theme/app_theme.dart';
@@ -127,8 +128,11 @@ class _MainShellState extends ConsumerState<MainShell> {
                 order: NavigationPill.tabOrder,
                 onIndexChanged: (i) =>
                     ref.read(navigationProvider.notifier).state = i,
-                child: IndexedStack(
+                // Tabs build on first open; Notifications (5) from the start —
+                // it keeps the sidebar unread badge fresh.
+                child: LazyIndexedStack(
                   index: currentIndex,
+                  alwaysBuilt: const {5},
                   children: [
                     for (int i = 0; i < _screens.length; i++)
                       showcase(i, _screens[i]),

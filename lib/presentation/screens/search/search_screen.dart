@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
+import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -561,10 +563,13 @@ class _ResultCard extends StatelessWidget {
                 fadeInDuration: Duration.zero,
                 fadeOutDuration: Duration.zero,
                 memCacheWidth: 1080,
-                imageUrl: imageUrl,
+                // The backend's card-size copy (image_variants.dart).
+                imageUrl: sizedImageUrl(imageUrl, ImageSize.card),
                 fit: BoxFit.cover,
-                placeholder: (context, url) =>
-                    Container(color: Colors.black.withValues(alpha: 0.1)),
+                placeholder: (context, url) => blurPlaceholder(
+                  imageUrl,
+                  orElse: Container(color: Colors.black.withValues(alpha: 0.1)),
+                ),
                 errorWidget: (context, url, error) => Container(
                   color: Colors.black.withValues(alpha: 0.2),
                   child: const Icon(LucideIcons.image, color: Colors.white38),

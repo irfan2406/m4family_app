@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:go_router/go_router.dart';
@@ -668,7 +669,9 @@ class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen> {
       return ClipRRect(
         borderRadius: BorderRadius.circular(10),
         child: Image.network(
-          url,
+          // The backend's card-size copy of an uploaded attachment, when it
+          // sends one (image_variants.dart).
+          sizedImageUrl(url, ImageSize.card),
           fit: BoxFit.cover,
           errorBuilder: (_, __, ___) => Row(
             mainAxisSize: MainAxisSize.min,

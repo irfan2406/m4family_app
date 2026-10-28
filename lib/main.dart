@@ -8,6 +8,7 @@ import 'package:m4_mobile/presentation/providers/amenity_catalog.dart';
 import 'package:m4_mobile/presentation/widgets/photo_prewarm_scope.dart';
 import 'package:m4_mobile/core/theme/app_theme.dart';
 import 'package:m4_mobile/core/utils/app_toast.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:m4_mobile/presentation/screens/auth/login_screen.dart';
@@ -165,7 +166,16 @@ void main() async {
   // .env MUST stay awaited: OnboardingScreen.initState reads authProvider,
   // whose ApiClient calls dotenv.get() — loading it lazily would throw. It is
   // a small bundled asset (~ms), so it is not what delayed the splash.
-  await dotenv.load(fileName: ".env");
+  // The small-picture list from the last launch loads alongside it (a few KB):
+  // the homes draw their saved catalog in the first frames, and without it
+  // those frames would start downloading the multi-MB originals.
+  await Future.wait([
+    dotenv.load(fileName: ".env"),
+    loadSavedImageVariants().timeout(
+      const Duration(milliseconds: 400),
+      onTimeout: () {},
+    ),
+  ]);
 
   // Firebase (push notifications) starts in the background — not awaited, so
   // it never delays the first frame.

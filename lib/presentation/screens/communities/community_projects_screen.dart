@@ -2,6 +2,8 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:m4_mobile/presentation/widgets/image_loading_shimmer.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
+import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 import 'package:m4_mobile/presentation/providers/live_sync_provider.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -376,11 +378,16 @@ class _ProjectCard extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 16),
         image: (fit) => CachedNetworkImage(
           memCacheWidth: 1080,
-          imageUrl: imageUrl,
+          // The backend's card-size copy when it has one (image_variants.dart).
+          imageUrl: sizedImageUrl(imageUrl, ImageSize.card),
           fit: fit,
           fadeInDuration: Duration.zero,
           fadeOutDuration: Duration.zero,
-          placeholder: (context, url) => const ImageLoadingShimmer(),
+          placeholder: (context, url) => blurPlaceholder(
+            imageUrl,
+            fit: fit,
+            orElse: const ImageLoadingShimmer(),
+          ),
           errorWidget: (context, url, error) => Container(
             color: Colors.black26,
             child: const Icon(LucideIcons.alertCircle, color: Colors.white38),

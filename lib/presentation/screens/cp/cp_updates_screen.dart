@@ -1,4 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -182,9 +183,14 @@ class _CpUpdatesScreenState extends ConsumerState<CpUpdatesScreen> {
                                         fadeInDuration: Duration.zero,
                                         fadeOutDuration: Duration.zero,
                                         memCacheWidth: 1080,
-                                        imageUrl: ref
-                                            .read(apiClientProvider)
-                                            .resolveUrl(thumb),
+                                        // The backend's card-size copy
+                                        // (image_variants.dart).
+                                        imageUrl: sizedImageUrl(
+                                          ref
+                                              .read(apiClientProvider)
+                                              .resolveUrl(thumb),
+                                          ImageSize.card,
+                                        ),
                                         fit: BoxFit.cover,
                                         errorWidget: (_, __, ___) => Container(
                                           color: scheme.surfaceContainerHighest,

@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:m4_mobile/presentation/widgets/youtube_embed.dart';
 import 'package:m4_mobile/presentation/widgets/content_hub_card.dart';
 import 'package:m4_mobile/core/network/api_client.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
@@ -110,7 +111,8 @@ class _ContentDetailScreenState extends ConsumerState<ContentDetailScreen> {
                   Opacity(
                     opacity: 0.3,
                     child: Image.network(
-                      imageUrl,
+                      // A faint poster: the card-size copy is plenty.
+                      sizedImageUrl(imageUrl, ImageSize.card),
                       width: double.infinity,
                       height: double.infinity,
                       fit: BoxFit.cover,
@@ -328,7 +330,12 @@ class _ContentDetailScreenState extends ConsumerState<ContentDetailScreen> {
                                               Opacity(
                                                 opacity: 0.3,
                                                 child: Image.network(
-                                                  imageUrl,
+                                                  // A faint poster: the
+                                                  // card-size copy is plenty.
+                                                  sizedImageUrl(
+                                                    imageUrl,
+                                                    ImageSize.card,
+                                                  ),
                                                   width: double.infinity,
                                                   height: double.infinity,
                                                   fit: BoxFit.cover,
@@ -348,7 +355,15 @@ class _ContentDetailScreenState extends ConsumerState<ContentDetailScreen> {
                                         ),
                                       ))
                               : (imageUrl.isNotEmpty
-                                    ? Image.network(imageUrl, fit: BoxFit.cover)
+                                    ? Image.network(
+                                        // The backend's 1920 px copy
+                                        // (image_variants.dart).
+                                        sizedImageUrl(
+                                          imageUrl,
+                                          ImageSize.large,
+                                        ),
+                                        fit: BoxFit.cover,
+                                      )
                                     : Center(
                                         child: Icon(
                                           _getIcon(

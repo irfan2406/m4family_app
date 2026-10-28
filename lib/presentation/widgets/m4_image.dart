@@ -5,7 +5,9 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:m4_mobile/presentation/widgets/image_loading_shimmer.dart';
 import 'package:m4_mobile/core/network/api_client.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
 import 'package:m4_mobile/core/utils/media_url.dart';
+import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -23,6 +25,11 @@ class M4Image extends ConsumerWidget {
   /// otherwise shown whole, as if it were a logo). For the image cards.
   final bool fill;
 
+  /// Which of the backend's small copies to download (see image_variants.dart):
+  /// [ImageSize.card] for cards, [ImageSize.thumb] for small tiles. The
+  /// default, the 1920 px copy, is never softer than the original as drawn.
+  final ImageSize size;
+
   const M4Image({
     super.key,
     required this.imageUrl,
@@ -32,6 +39,7 @@ class M4Image extends ConsumerWidget {
     this.placeholder,
     this.errorWidget,
     this.fill = false,
+    this.size = ImageSize.large,
   });
 
   @override
@@ -86,19 +94,32 @@ class M4Image extends ConsumerWidget {
         : (media?.size.width ?? 400.0);
     final memWidth = (logicalWidth * dpr).round().clamp(64, 2048);
 
+    // The backend's small copy when it has one (the original otherwise).
+    final sizedUrl = sizedImageUrl(resolvedUrl, size);
+    final isCopy = sizedUrl != resolvedUrl;
+
     return CachedNetworkImage(
-      imageUrl: resolvedUrl,
+      imageUrl: sizedUrl,
       fit: effFit,
       width: width,
       height: height,
       memCacheWidth: memWidth,
-      // Backend serves multi-MB originals; store a downscaled copy on disk so
-      // memory stays bounded and repeat views are instant.
-      maxWidthDiskCache: 1600,
-      maxHeightDiskCache: 1600,
+      // An original can be many MB; store a downscaled copy on disk so memory
+      // stays bounded and repeat views are instant. A small copy is already
+      // small (and WebP, which the disk resizer skips anyway).
+      maxWidthDiskCache: isCopy ? null : 1600,
+      maxHeightDiskCache: isCopy ? null : 1600,
       fadeInDuration: Duration.zero,
+      fadeOutDuration: Duration.zero,
       placeholder: (context, url) =>
-          placeholder ?? const ImageLoadingShimmer(),
+          placeholder ??
+          blurPlaceholder(
+            resolvedUrl,
+            fit: effFit,
+            width: width,
+            height: height,
+            orElse: const ImageLoadingShimmer(),
+          ),
       errorWidget: (context, url, error) => errorWidget ?? _buildFallback(),
     );
   }

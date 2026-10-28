@@ -27,6 +27,8 @@ import 'dart:ui';
 import 'package:m4_mobile/core/utils/support_handlers.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/widgets/gallery_prefetcher.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
+import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 import 'package:m4_mobile/presentation/widgets/wheel_date_time_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:share_plus/share_plus.dart';
@@ -1051,10 +1053,13 @@ class _GuestProjectDetailScreenState
     // Every swipe used to start the next picture's download and decode — the
     // pause between pictures. Fetch the ones around the open page in advance.
     final prefetch = GalleryPrefetcher(
-      // The URLs the pages load; bundled `asset:` entries are skipped.
+      // The URLs the pages load (the backend's 1920 px copies, see
+      // image_variants.dart); bundled `asset:` entries are skipped.
       urls: [
         for (final u in urls)
-          u.startsWith('asset:') ? u : apiClient.resolveUrl(u),
+          u.startsWith('asset:')
+              ? u
+              : sizedImageUrl(apiClient.resolveUrl(u), ImageSize.large),
       ],
       memCacheWidth: 1080,
     )..open(context, 0);
@@ -1093,7 +1098,10 @@ class _GuestProjectDetailScreenState
                               fadeInDuration: Duration.zero,
                               fadeOutDuration: Duration.zero,
                               memCacheWidth: 1080,
-                              imageUrl: apiClient.resolveUrl(raw),
+                              imageUrl: sizedImageUrl(
+                                apiClient.resolveUrl(raw),
+                                ImageSize.large,
+                              ),
                               fit: BoxFit.contain,
                               placeholder: (context, url) => const Center(
                                 child: CircularProgressIndicator.adaptive(
@@ -1605,12 +1613,15 @@ class _GuestProjectDetailScreenState
       }
     }
     return CachedNetworkImage(
-      imageUrl: src,
+      // The backend's 1920 px copy when it has one (image_variants.dart).
+      imageUrl: sizedImageUrl(src, ImageSize.large),
       fit: BoxFit.cover,
       // Decode near display size and skip the default 500ms fade.
       memCacheWidth: 900,
       fadeInDuration: Duration.zero,
-      placeholder: (context, url) => Container(color: Colors.black12),
+      fadeOutDuration: Duration.zero,
+      placeholder: (context, url) =>
+          blurPlaceholder(src, orElse: Container(color: Colors.black12)),
       errorWidget: (context, url, error) => errorBox(),
     );
   }
@@ -2634,14 +2645,19 @@ class _HeroMediaThumb extends StatelessWidget {
                 else ...[
                   if (imageUrl != null)
                     CachedNetworkImage(
-                      imageUrl: imageUrl!,
+                      // The 66dp tile's small copy (image_variants.dart).
+                      imageUrl: sizedImageUrl(imageUrl!, ImageSize.thumb),
                       fit: BoxFit.cover,
                       filterQuality: FilterQuality.high,
                       memCacheWidth: 1080,
                       fadeInDuration: Duration.zero,
+                      fadeOutDuration: Duration.zero,
                       errorWidget: (c, e, s) =>
                           fallback ?? Container(color: Colors.white10),
-                      placeholder: (c, e) => Container(color: Colors.white10),
+                      placeholder: (c, e) => blurPlaceholder(
+                        imageUrl!,
+                        orElse: Container(color: Colors.white10),
+                      ),
                     ),
                   // Web parity: image stays fully visible; the label sits on a
                   // high-contrast scrim along the bottom edge.
@@ -4128,11 +4144,16 @@ class ImageBackground extends StatelessWidget {
       }
     } else {
       childImage = CachedNetworkImage(
-        imageUrl: resolvedUrl,
+        // The backend's 1920 px copy when it has one (image_variants.dart).
+        imageUrl: sizedImageUrl(resolvedUrl, ImageSize.large),
         fit: BoxFit.cover,
         memCacheWidth: 900,
         fadeInDuration: Duration.zero,
-        placeholder: (context, url) => Container(color: Colors.black26),
+        fadeOutDuration: Duration.zero,
+        placeholder: (context, url) => blurPlaceholder(
+          resolvedUrl,
+          orElse: Container(color: Colors.black26),
+        ),
         errorWidget: (context, url, error) =>
             Container(color: const Color(0xFF0C312B)),
       );

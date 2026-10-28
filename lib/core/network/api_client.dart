@@ -4,6 +4,7 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:pretty_dio_logger/pretty_dio_logger.dart';
 
@@ -49,6 +50,13 @@ class ApiClient {
             }
           }
           return handler.next(options);
+        },
+        // Note the small copies of every uploaded picture in the reply
+        // (`…Variants` fields) before any screen sees it — see
+        // image_variants.dart.
+        onResponse: (response, handler) {
+          recordImageVariants(response.data);
+          return handler.next(response);
         },
         onError: (DioException e, handler) {
           if (e.response?.statusCode == 401) {

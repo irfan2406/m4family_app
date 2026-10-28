@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -275,7 +276,11 @@ class _CpHubInsightsScreenState extends ConsumerState<CpHubInsightsScreen> {
                 children: [
                   if (image != null && image.isNotEmpty)
                     Image.network(
-                      ref.read(apiClientProvider).resolveUrl(image),
+                      // The backend's card-size copy (image_variants.dart).
+                      sizedImageUrl(
+                        ref.read(apiClientProvider).resolveUrl(image),
+                        ImageSize.card,
+                      ),
                       fit: BoxFit.cover,
                       errorBuilder: (_, __, ___) =>
                           Container(color: scheme.surfaceContainerHighest),

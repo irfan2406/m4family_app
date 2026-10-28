@@ -1,3 +1,4 @@
+import 'package:m4_mobile/presentation/widgets/lazy_indexed_stack.dart';
 import 'package:m4_mobile/presentation/widgets/guest_sidebar_menu.dart';
 import 'package:m4_mobile/presentation/widgets/nav_swipe.dart';
 import 'package:m4_mobile/presentation/widgets/nav_style.dart';
@@ -78,7 +79,7 @@ class GuestMainShell extends ConsumerWidget {
               count: screens.length,
               onIndexChanged: (i) =>
                   ref.read(guestNavigationProvider.notifier).state = i,
-              child: IndexedStack(index: currentIndex, children: screens),
+              child: LazyIndexedStack(index: currentIndex, children: screens),
             ),
           ),
           if (!isDrawerOpen && !keyboardOpen)

@@ -30,6 +30,8 @@ import 'dart:math' as math;
 import 'package:m4_mobile/core/utils/support_handlers.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/widgets/gallery_prefetcher.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
+import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -1310,7 +1312,10 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen>
     // at full size (~90MB each) into a cache entry the 1600-wide pages never
     // read, so each swipe still paid its own decode; the prefetcher precaches
     // the exact provider the pages draw.
-    final prefetch = GalleryPrefetcher(urls: urls, memCacheWidth: 1600)
+    // Pages draw the backend's 1920 px copy (image_variants.dart) — sharper
+    // than the 1600 px they decode at — and the prefetcher warms that file.
+    final pageUrls = [for (final u in urls) sizedImageUrl(u, ImageSize.large)];
+    final prefetch = GalleryPrefetcher(urls: pageUrls, memCacheWidth: 1600)
       ..open(context, initialIndex);
 
     // A route of its own rather than a dialog laid over the detail page:
@@ -1336,7 +1341,7 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen>
                             // re-fetching the full-size file from /uploads every
                             // time the gallery is opened.
                             child: CachedNetworkImage(
-                              imageUrl: urls[index],
+                              imageUrl: pageUrls[index],
                               fit: BoxFit.contain,
                               // The catalog holds 6000px originals; decoding one
                               // at full size costs hundreds of milliseconds and
@@ -1787,10 +1792,9 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen>
     final hasExterior = extUrls.isNotEmpty;
     final hasInterior = intUrls.isNotEmpty;
 
-    // Decode the first picture of each gallery while the user is still
-    // reading the page, so opening one is instant rather than a spinner. The
-    // tiles already fetch these exact URLs, so this only pays for the
-    // full-size decode, and it runs once per screen.
+    // Fetch and decode the first picture of each gallery while the user is
+    // still reading the page, so opening one is instant rather than a spinner.
+    // It runs once per screen.
     if (!_galleryWarmed) {
       _galleryWarmed = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1801,7 +1805,15 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen>
         ]) {
           final url = apiClient.resolveUrl(first);
           if (url.isEmpty) continue;
-          precacheImage(CachedNetworkImageProvider(url), context);
+          // Exactly what a gallery page draws: its 1920 px copy at 1600 wide.
+          precacheImage(
+            ResizeImage.resizeIfNeeded(
+              1600,
+              null,
+              CachedNetworkImageProvider(sizedImageUrl(url, ImageSize.large)),
+            ),
+            context,
+          );
         }
       });
     }
@@ -2768,10 +2780,14 @@ class _ProjectImage extends StatelessWidget {
   final bool isDark;
   final int? memCacheWidth;
 
+  /// Which of the backend's small copies to download (image_variants.dart).
+  final ImageSize size;
+
   const _ProjectImage({
     required this.url,
     required this.isDark,
     this.memCacheWidth,
+    this.size = ImageSize.large,
   });
 
   Widget _fallback() => Container(
@@ -2804,11 +2820,13 @@ class _ProjectImage extends StatelessWidget {
     }
 
     return CachedNetworkImage(
-      imageUrl: url,
+      imageUrl: sizedImageUrl(url, size),
       fit: effFit,
       memCacheWidth: memCacheWidth,
       fadeInDuration: Duration.zero,
-      placeholder: (context, url) => _fallback(),
+      fadeOutDuration: Duration.zero,
+      placeholder: (context, _) =>
+          blurPlaceholder(url, fit: effFit, orElse: _fallback()),
       errorWidget: (context, url, error) => _fallback(),
     );
   }
@@ -3145,13 +3163,16 @@ class _FloorPlanItem extends StatelessWidget {
               child: AspectRatio(
                 aspectRatio: 16 / 9,
                 child: CachedNetworkImage(
-                  imageUrl: imageUrl,
+                  imageUrl: sizedImageUrl(imageUrl, ImageSize.card),
                   fit: BoxFit.cover,
                   width: double.infinity,
                   memCacheWidth: 900,
                   fadeInDuration: Duration.zero,
-                  placeholder: (context, url) =>
-                      Container(color: Colors.black12),
+                  fadeOutDuration: Duration.zero,
+                  placeholder: (context, url) => blurPlaceholder(
+                    imageUrl,
+                    orElse: Container(color: Colors.black12),
+                  ),
                   errorWidget: (context, url, error) => Container(
                     color: isDark
                         ? Colors.white.withOpacity(0.05)
@@ -3383,13 +3404,16 @@ class _ConstructionUpdateCard extends StatelessWidget {
                 AspectRatio(
                   aspectRatio: 16 / 9,
                   child: CachedNetworkImage(
-                    imageUrl: imageUrl,
+                    imageUrl: sizedImageUrl(imageUrl, ImageSize.card),
                     width: double.infinity,
                     fit: BoxFit.cover,
                     memCacheWidth: 900,
                     fadeInDuration: Duration.zero,
-                    placeholder: (context, url) =>
-                        Container(color: Colors.black12),
+                    fadeOutDuration: Duration.zero,
+                    placeholder: (context, url) => blurPlaceholder(
+                      imageUrl,
+                      orElse: Container(color: Colors.black12),
+                    ),
                     errorWidget: (context, url, error) => Container(
                       color: Colors.black.withOpacity(0.05),
                       child: Center(
@@ -4159,6 +4183,7 @@ class _HeroMediaThumb extends StatelessWidget {
                 // thumbnail, which is what made the row slow to appear.
                 memCacheWidth: (66 * MediaQuery.of(context).devicePixelRatio)
                     .round(),
+                size: ImageSize.thumb,
               ),
 
             if (!isVR) ...[
@@ -4862,14 +4887,17 @@ class _MediaFloatThumbnail extends StatelessWidget {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(10),
                   child: CachedNetworkImage(
-                    imageUrl: image,
+                    imageUrl: sizedImageUrl(image, ImageSize.thumb),
                     fit: BoxFit.cover,
                     width: double.infinity,
                     height: double.infinity,
                     memCacheWidth: 1080,
                     fadeInDuration: Duration.zero,
-                    placeholder: (context, url) =>
-                        Container(color: Colors.black12),
+                    fadeOutDuration: Duration.zero,
+                    placeholder: (context, url) => blurPlaceholder(
+                      image,
+                      orElse: Container(color: Colors.black12),
+                    ),
                     errorWidget: (context, url, error) =>
                         Container(color: Colors.black12),
                   ),

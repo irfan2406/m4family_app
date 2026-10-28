@@ -5,6 +5,8 @@ import 'package:m4_mobile/presentation/providers/live_sync_provider.dart';
 import 'package:m4_mobile/presentation/providers/project_provider.dart';
 import 'package:go_router/go_router.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
+import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
@@ -1142,8 +1144,10 @@ class _CpHubScreenState extends ConsumerState<CpHubScreen> {
                   fadeInDuration: Duration.zero,
                   fadeOutDuration: Duration.zero,
                   memCacheWidth: 1080,
-                  imageUrl: bg,
+                  // The backend's card-size copy (image_variants.dart).
+                  imageUrl: sizedImageUrl(bg, ImageSize.card),
                   fit: BoxFit.cover,
+                  placeholder: (_, __) => blurPlaceholder(bg),
                   errorWidget: (_, __, ___) =>
                       Container(color: scheme.surfaceContainerHighest),
                 )

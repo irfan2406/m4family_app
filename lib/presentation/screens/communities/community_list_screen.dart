@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:m4_mobile/presentation/widgets/image_loading_shimmer.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
+import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 import 'package:m4_mobile/presentation/widgets/conditional_drawer.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:m4_mobile/presentation/providers/live_sync_provider.dart';
@@ -347,9 +349,14 @@ Widget _communityImage(String url, {BoxFit fit = BoxFit.cover}) {
     fadeInDuration: Duration.zero,
     fadeOutDuration: Duration.zero,
     memCacheWidth: 1080,
-    imageUrl: url,
+    // The backend's card-size copy when it has one (see image_variants.dart).
+    imageUrl: sizedImageUrl(url, ImageSize.card),
     fit: fit,
-    placeholder: (context, u) => const ImageLoadingShimmer(),
+    placeholder: (context, u) => blurPlaceholder(
+      url,
+      fit: fit,
+      orElse: const ImageLoadingShimmer(),
+    ),
     errorWidget: (context, u, e) => _communityImagePlaceholder(),
   );
 }
@@ -379,6 +386,9 @@ class _CommunityCard extends ConsumerWidget {
         margin: const EdgeInsets.only(bottom: 20),
         image: (fit) => _communityImage(imageUrl, fit: fit),
         title: community['title']?.toString() ?? 'COMMUNITY',
+        // Softer cream strip on the Communities list (per request); every
+        // other card keeps the default 0.8.
+        panelOpacity: 0.6,
       ),
     );
   }

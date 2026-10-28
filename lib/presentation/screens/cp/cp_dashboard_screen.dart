@@ -1,4 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
+import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 import 'package:flutter/material.dart';
 import 'package:m4_mobile/core/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -580,7 +582,14 @@ class _CpDashboardScreenState extends ConsumerState<CpDashboardScreen> {
               // 16:9 thumbnail frame — the ratio every card image uses.
               const AspectRatio(aspectRatio: 16 / 9, child: SizedBox.expand()),
               img.isNotEmpty
-                  ? CachedNetworkImage(fadeInDuration: Duration.zero, fadeOutDuration: Duration.zero, imageUrl: img, fit: BoxFit.cover)
+                  ? CachedNetworkImage(
+                      fadeInDuration: Duration.zero,
+                      fadeOutDuration: Duration.zero,
+                      // The backend's card-size copy (image_variants.dart).
+                      imageUrl: sizedImageUrl(img, ImageSize.card),
+                      fit: BoxFit.cover,
+                      placeholder: (_, __) => blurPlaceholder(img),
+                    )
                   : Container(color: Colors.grey.shade200),
               Container(
                 decoration: BoxDecoration(

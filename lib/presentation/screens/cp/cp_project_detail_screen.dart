@@ -26,6 +26,8 @@ import 'package:intl/intl.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/widgets/gallery_prefetcher.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
+import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 import 'package:m4_mobile/presentation/providers/project_provider.dart';
 import 'package:m4_mobile/presentation/providers/cp_shell_provider.dart';
 import 'package:m4_mobile/presentation/widgets/cp_bottom_nav.dart';
@@ -325,6 +327,10 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
     /// paint a thumbnail.
     int cacheWidth = 1080,
     Widget? placeholder,
+
+    /// Which of the backend's small copies to download (image_variants.dart):
+    /// the 1920 px one for the hero and gallery, thumb for a small tile.
+    ImageSize size = ImageSize.large,
   }) {
     final fallback =
         errorWidget ??
@@ -363,10 +369,12 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
         : ref.read(apiClientProvider).resolveUrl(s);
     return CachedNetworkImage(
       memCacheWidth: cacheWidth,
-      imageUrl: url,
+      imageUrl: sizedImageUrl(url, size),
       fit: effFit,
       fadeInDuration: const Duration(milliseconds: 120),
-      placeholder: placeholder == null ? null : (_, __) => placeholder,
+      fadeOutDuration: Duration.zero,
+      placeholder: (_, __) =>
+          blurPlaceholder(url, fit: effFit, orElse: placeholder),
       errorWidget: (_, __, ___) => fallback,
     );
   }
@@ -491,10 +499,14 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
     final api = ref.read(apiClientProvider);
     _galleryPrefetch?.close();
     _galleryPrefetch = GalleryPrefetcher(
-      // Resolved exactly as _projectImage resolves a page's URL.
+      // Resolved exactly as _projectImage resolves a page's URL, in the size a
+      // page draws (its 1920 px copy, see image_variants.dart).
       urls: [
         for (final u in urls)
-          u.trim().startsWith('http') ? u.trim() : api.resolveUrl(u.trim()),
+          sizedImageUrl(
+            u.trim().startsWith('http') ? u.trim() : api.resolveUrl(u.trim()),
+            ImageSize.large,
+          ),
       ],
       // The pages draw through _projectImage's default cacheWidth.
       memCacheWidth: 1080,
@@ -1421,6 +1433,7 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
                   // The tile is 66dp: decode to that, in device pixels.
                   cacheWidth: (66 * MediaQuery.of(context).devicePixelRatio)
                       .round(),
+                  size: ImageSize.thumb,
                   placeholder: Container(
                     color: scheme.onSurface.withValues(alpha: 0.06),
                   ),

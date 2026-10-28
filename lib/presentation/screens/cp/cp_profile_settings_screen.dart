@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1065,9 +1066,13 @@ class _CpProfileSettingsScreenState
                       child: ClipOval(
                         child: _avatarUrl != null && _avatarUrl!.isNotEmpty
                             ? CachedNetworkImage(
-                                imageUrl: ref
-                                    .read(apiClientProvider)
-                                    .resolveUrl(_avatarUrl!),
+                                // The avatar's small copy (image_variants.dart).
+                                imageUrl: sizedImageUrl(
+                                  ref
+                                      .read(apiClientProvider)
+                                      .resolveUrl(_avatarUrl!),
+                                  ImageSize.thumb,
+                                ),
                                 fit: BoxFit.cover,
                                 alignment: Alignment.center,
                                 // Decode by WIDTH only. A width AND a height

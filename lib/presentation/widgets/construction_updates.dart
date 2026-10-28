@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
 import 'package:m4_mobile/core/utils/media_url.dart';
+import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 
 /// One month of one construction phase: the photos posted for it.
 class ConstructionMonth {
@@ -499,12 +501,19 @@ class _ConstructionUpdatesState extends State<ConstructionUpdates> {
                   else if (hasPhotos)
                     // The photo fills the whole frame, edge to edge.
                     CachedNetworkImage(
-                      imageUrl: widget.resolveUrl(entry.images.first),
+                      // The backend's card-size copy (see image_variants.dart).
+                      imageUrl: sizedImageUrl(
+                        widget.resolveUrl(entry.images.first),
+                        ImageSize.card,
+                      ),
                       fit: BoxFit.cover,
                       memCacheWidth: 1080,
                       fadeInDuration: Duration.zero,
                       fadeOutDuration: Duration.zero,
-                      placeholder: (_, __) => const SizedBox.shrink(),
+                      placeholder: (_, __) => blurPlaceholder(
+                        widget.resolveUrl(entry.images.first),
+                        orElse: const SizedBox.shrink(),
+                      ),
                       errorWidget: (_, __, ___) =>
                           Image.asset(widget.fallbackAsset, fit: BoxFit.cover),
                     )

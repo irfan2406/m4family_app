@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:m4_mobile/presentation/widgets/image_loading_shimmer.dart';
 import 'package:m4_mobile/core/utils/media_url.dart';
 import 'package:flutter/services.dart';
 import 'package:m4_mobile/core/utils/validators.dart';
@@ -20,6 +19,8 @@ import 'package:m4_mobile/presentation/widgets/main_shell.dart';
 import 'package:m4_mobile/core/utils/support_handlers.dart';
 import 'package:m4_mobile/core/network/api_client.dart';
 import 'package:m4_mobile/core/utils/image_prewarm.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
+import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/providers/hero_slider_provider.dart';
 import 'package:m4_mobile/presentation/providers/project_provider.dart';
@@ -221,7 +222,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       if (p is! Map) continue;
       // The card shows the Project Master Image (`heroImage`) only.
       final hero = projectHeroUrl(p);
-      if (hero.isNotEmpty) urls.add(api.resolveUrl(hero));
+      // The card's small copy — the file the card itself downloads.
+      if (hero.isNotEmpty) {
+        urls.add(sizedImageUrl(api.resolveUrl(hero), ImageSize.card));
+      }
     }
     prewarmImages(urls);
   }
@@ -625,7 +629,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                       fit: BoxFit.cover,
                                       width: double.infinity,
                                       height: double.infinity,
-                                      placeholder: const ImageLoadingShimmer(),
                                       errorWidget: Container(
                                         color: Colors.white10,
                                         child: const Center(
@@ -1062,7 +1065,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                               imageUrl: imageUrl,
                                               fit: BoxFit.cover,
                                               width: double.infinity,
-                                              placeholder: const ImageLoadingShimmer(),
+                                              size: ImageSize.card,
                                               errorWidget: Container(
                                                 width: double.infinity,
                                                 color: Colors.white.withOpacity(
@@ -1639,7 +1642,7 @@ class _ProjectCard extends StatelessWidget {
           height: double.infinity,
           width: double.infinity,
           fit: fit,
-          placeholder: const ImageLoadingShimmer(),
+          size: ImageSize.card,
           errorWidget: Container(color: Colors.white10),
         ),
         title: title,
@@ -2386,12 +2389,15 @@ class _UpdateCard extends StatelessWidget {
                 fadeInDuration: Duration.zero,
                 fadeOutDuration: Duration.zero,
                 memCacheWidth: 1080,
-                imageUrl: imageUrl,
+                imageUrl: sizedImageUrl(imageUrl, ImageSize.card),
                 height: 120,
                 width: double.infinity,
                 fit: BoxFit.cover,
-                placeholder: (context, url) =>
-                    Container(height: 120, color: Colors.black12),
+                placeholder: (context, url) => blurPlaceholder(
+                  imageUrl,
+                  height: 120,
+                  orElse: Container(height: 120, color: Colors.black12),
+                ),
                 errorWidget: (_, __, ___) => Container(color: Colors.white10),
               ),
             ),
@@ -2489,7 +2495,7 @@ class _MediaCard extends StatelessWidget {
           height: double.infinity,
           width: double.infinity,
           fit: fit,
-          placeholder: const ImageLoadingShimmer(),
+          size: ImageSize.card,
           errorWidget: Container(color: Colors.white10),
         ),
         title: title,
@@ -2571,7 +2577,7 @@ class _CommunityCard extends StatelessWidget {
           height: double.infinity,
           width: double.infinity,
           fit: fit,
-          placeholder: const ImageLoadingShimmer(),
+          size: ImageSize.card,
           errorWidget: Container(color: Colors.white10),
         ),
         title: title,

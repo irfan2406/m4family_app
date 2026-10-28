@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
 
 /// Flutter port of the web `components/shared/LuxuryAmenityIcon.tsx`, built to
 /// the backend team's amenity spec. Three tiers, in order:
@@ -34,6 +35,17 @@ bool _hasOwnAlpha(String url) {
 
 bool _isSvgIcon(String url) =>
     (Uri.tryParse(url)?.path ?? url).toLowerCase().endsWith('.svg');
+
+/// A few amenities arrive with a backend icon that is a solid/opaque image —
+/// e.g. "Floating Cinema" — where the luminance / srcIn tint fills the whole
+/// square with the accent colour instead of drawing line art (it shows as a
+/// plain green box). For those we ignore the upload and fall back to the
+/// hand-vectored icon for the name. The real fix is the backend re-uploading
+/// clean black-on-white / transparent line art.
+bool _uploadRendersAsSolidBox(String name) {
+  final n = name.toLowerCase().trim();
+  return n.contains('floating cinema');
+}
 
 /// Memory-cache width of a raster amenity icon. [precacheAmenityIcons] must use
 /// the same value as [LuxuryAmenityIcon], or the warmed image is a cache miss.
@@ -75,7 +87,8 @@ void precacheAmenityIcons(BuildContext context, Iterable<String?> urls) {
         ResizeImage.resizeIfNeeded(
           kAmenityIconCacheWidth,
           null,
-          CachedNetworkImageProvider(url),
+          // The icon's 400 px copy, as [LuxuryAmenityIcon] draws it.
+          CachedNetworkImageProvider(sizedImageUrl(url, ImageSize.thumb)),
         ),
         context,
         // Best-effort: a failed icon falls back to its glyph in the widget.
@@ -231,9 +244,10 @@ class LuxuryAmenityIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // TIER 1 — a backend-uploaded icon.
+    // TIER 1 — a backend-uploaded icon (skipped when that upload is known to
+    // render as a solid colour box; see [_uploadRendersAsSolidBox]).
     final url = iconUrl;
-    if (url != null && url.isNotEmpty) {
+    if (url != null && url.isNotEmpty && !_uploadRendersAsSolidBox(name)) {
       final hasAlpha = _hasOwnAlpha(url);
 
       if (_isSvgIcon(url)) {
@@ -259,7 +273,10 @@ class LuxuryAmenityIcon extends StatelessWidget {
       return _box(
         CachedNetworkImage(
           memCacheWidth: kAmenityIconCacheWidth,
-          imageUrl: url,
+          // The backend's 400 px copy (the uploads are 0.2–1 MB each; see
+          // image_variants.dart). The tint is still chosen from the original
+          // URL's type above — the copy keeps its transparency.
+          imageUrl: sizedImageUrl(url, ImageSize.thumb),
           width: size,
           height: size,
           fit: BoxFit.contain,

@@ -23,6 +23,7 @@ class HomeImageCard extends StatelessWidget {
     this.imageBadge,
     this.width = defaultWidth,
     this.margin = const EdgeInsets.only(right: 16, bottom: 10),
+    this.panelOpacity = 0.8,
   });
 
   /// Builds the picture at a given [BoxFit]. The card draws it twice: whole
@@ -51,6 +52,10 @@ class HomeImageCard extends StatelessWidget {
   final double? width;
 
   final EdgeInsets margin;
+
+  /// Opacity of the cream name panel. Default 0.8 for every card; a caller can
+  /// pass a lower value to make the strip read softer (e.g. community cards).
+  final double panelOpacity;
 
   /// Landscape width of the cards in the homes' horizontal rows.
   static const double defaultWidth = 320;
@@ -144,7 +149,7 @@ class HomeImageCard extends StatelessWidget {
             // Translucent cream so the name strip reads clearly softer against
             // the page behind it (same in every portal — one shared card). The
             // dark-green title/caption stay legible.
-            color: _cream.withValues(alpha: 0.8),
+            color: _cream.withValues(alpha: panelOpacity),
             padding: const EdgeInsets.only(left: 18, right: 9),
             child: Row(
               children: [

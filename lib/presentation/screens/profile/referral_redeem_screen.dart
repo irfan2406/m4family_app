@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
 import 'package:dio/dio.dart';
 
 class ReferralRedeemScreen extends ConsumerStatefulWidget {
@@ -340,7 +341,8 @@ class _ReferralRedeemScreenState extends ConsumerState<ReferralRedeemScreen> {
                     : CachedNetworkImage(
                         fadeInDuration: Duration.zero,
                         fadeOutDuration: Duration.zero,
-                        imageUrl: image,
+                        // The small tile's copy (image_variants.dart).
+                        imageUrl: sizedImageUrl(image, ImageSize.thumb),
                         fit: BoxFit.cover,
                         memCacheWidth: 200,
                         placeholder: (c, u) =>

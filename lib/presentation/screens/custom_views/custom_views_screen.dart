@@ -1,4 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
+import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -327,13 +329,23 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
                             // so the bundled one doesn't flash before it.
                             if (page.heroImage.isNotEmpty)
                               CachedNetworkImage(
-                                imageUrl: page.heroImage,
+                                // The backend's 1920 px copy
+                                // (image_variants.dart).
+                                imageUrl: sizedImageUrl(
+                                  page.heroImage,
+                                  ImageSize.large,
+                                ),
                                 fit: BoxFit.cover,
                                 fadeInDuration: Duration.zero,
                                 fadeOutDuration: Duration.zero,
-                                placeholder: (context, url) => Container(
-                                  color: Theme.of(context).colorScheme.onSurface
-                                      .withValues(alpha: 0.05),
+                                placeholder: (context, url) => blurPlaceholder(
+                                  page.heroImage,
+                                  orElse: Container(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurface
+                                        .withValues(alpha: 0.05),
+                                  ),
                                 ),
                                 errorWidget: (context, url, error) =>
                                     _bundledBanner(context),
@@ -1766,13 +1778,18 @@ class _MaterialsSelectionStep extends ConsumerWidget {
                                                     .trim()
                                                     .isNotEmpty
                                               ? Image.network(
-                                                  ref
-                                                      .read(apiClientProvider)
-                                                      .resolveUrl(
-                                                        opt['image']
-                                                            .toString()
-                                                            .trim(),
-                                                      ),
+                                                  // The backend's card-size
+                                                  // copy (image_variants.dart).
+                                                  sizedImageUrl(
+                                                    ref
+                                                        .read(apiClientProvider)
+                                                        .resolveUrl(
+                                                          opt['image']
+                                                              .toString()
+                                                              .trim(),
+                                                        ),
+                                                    ImageSize.card,
+                                                  ),
                                                   fit: BoxFit.cover,
                                                   errorBuilder:
                                                       (
