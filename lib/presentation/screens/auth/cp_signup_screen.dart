@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:m4_mobile/core/utils/validators.dart';
+import 'package:m4_mobile/core/utils/api_error.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -71,14 +72,13 @@ class _CpSignupScreenState extends ConsumerState<CpSignupScreen> {
       );
       return;
     }
-    // Format checks cover the required fields, plus e-mail only when one was
-    // actually typed — an untouched optional field must not raise an error.
+    // Format checks cover the required fields. E-mail is required too: CP
+    // Forgot Password works by e-mail only, so a partner who signed up
+    // without one could never reset a forgotten password.
     final formatErr =
         Validators.nameError(fn, field: 'full name') ??
         Validators.phoneError(_phone.text) ??
-        (_email.text.trim().isEmpty
-            ? null
-            : Validators.emailError(_email.text));
+        Validators.emailError(_email.text);
     if (formatErr != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -127,7 +127,13 @@ class _CpSignupScreenState extends ConsumerState<CpSignupScreen> {
 
       final res = await api.register(body);
       if (!mounted) return;
-      if (res.statusCode == 201 && res.data['status'] == true) {
+      // Any 2xx with the server's status:true is a success (a 200 used to be
+      // shown as "failed" although the account had been created).
+      final code = res.statusCode ?? 0;
+      if (code >= 200 &&
+          code < 300 &&
+          res.data is Map &&
+          res.data['status'] == true) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             backgroundColor: Color(0xFF163A2C),
@@ -148,23 +154,27 @@ class _CpSignupScreenState extends ConsumerState<CpSignupScreen> {
         );
       }
     } on DioException catch (e) {
-      final msg = e.response?.data is Map
-          ? (e.response?.data['message']?.toString())
-          : null;
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: const Color(0xFFC65B46),
-            content: Text(msg ?? e.message ?? 'Registration failed'),
+            // The server's reason when it gives one, else a plain sentence —
+            // never Dio's raw dump.
+            content: Text(
+              friendlyApiError(
+                e,
+                fallback: 'Registration failed. Please try again.',
+              ),
+            ),
           ),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: const Color(0xFFC65B46),
-            content: Text(e.toString()),
+          const SnackBar(
+            backgroundColor: Color(0xFFC65B46),
+            content: Text('Registration failed. Please try again.'),
           ),
         );
       }
@@ -296,7 +306,7 @@ class _CpSignupScreenState extends ConsumerState<CpSignupScreen> {
                     hint: 'Enter Company Name',
                   ),
                   _CpField(
-                    label: 'EMAIL',
+                    label: 'EMAIL *',
                     controller: _email,
                     icon: LucideIcons.mail,
                     keyboard: TextInputType.emailAddress,
@@ -365,8 +375,10 @@ class _CpSignupScreenState extends ConsumerState<CpSignupScreen> {
                               height: 22,
                               child: CircularProgressIndicator.adaptive(
                                 strokeWidth: 2,
+                                // Deep green: white was invisible on the cream
+                                // button, so loading looked like a frozen screen.
                                 valueColor: AlwaysStoppedAnimation<Color>(
-                                  Colors.white,
+                                  Color(0xFF0C312B),
                                 ),
                               ),
                             )

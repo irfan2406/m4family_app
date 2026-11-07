@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:m4_mobile/core/utils/validators.dart';
+import 'package:m4_mobile/core/utils/api_error.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
@@ -53,6 +54,7 @@ class _CpInquiryScreenState extends ConsumerState<CpInquiryScreen> {
   String? _validatePhone(String? v) => Validators.phoneError(v);
 
   Future<void> _submit() async {
+    if (_submitting) return; // one request at a time
     final name = _name.text.trim();
     final email = _email.text.trim();
     final phone = _phone.text.trim();
@@ -108,7 +110,9 @@ class _CpInquiryScreenState extends ConsumerState<CpInquiryScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: const Color(0xFFC65B46),
-            content: Text('$e'),
+            content: Text(
+              friendlyApiError(e, fallback: 'Failed to submit. Please try again.'),
+            ),
           ),
         );
       }

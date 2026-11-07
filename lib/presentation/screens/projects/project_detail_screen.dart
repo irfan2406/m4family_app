@@ -63,6 +63,9 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen>
   List<dynamic> _inventory = [];
   List<dynamic> _progressPhases = [];
   bool _isLoading = true;
+
+  /// True while a lead request is in flight (double-tap guard).
+  bool _sendingLead = false;
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
@@ -400,6 +403,10 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen>
   }
 
   Future<void> _submitInquiry(String type, [String? plan]) async {
+    // One request at a time: the sheet's button doesn't rebuild with the
+    // screen's state, so a quick double tap used to send two leads. (Its own
+    // flag — [_isLoading] is also the page's loading state.)
+    if (_sendingLead) return;
     final isVisit = type == 'VC' || type == 'Site Visit';
     // Web parity: VC/Site Visit uses the toggled visit type + a required
     // date/time + optional notes, on top of the shared contact fields.
@@ -445,6 +452,7 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen>
       }
     }
 
+    _sendingLead = true;
     setState(() => _isLoading = true);
     try {
       final apiClient = ref.read(apiClientProvider);
@@ -502,6 +510,7 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen>
     } catch (e) {
       _showMessage('Connection error. Please try again.');
     } finally {
+      _sendingLead = false;
       if (mounted) setState(() => _isLoading = false);
     }
   }

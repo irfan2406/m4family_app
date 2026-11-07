@@ -3,7 +3,9 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import 'package:m4_mobile/core/utils/api_error.dart';
 import 'package:m4_mobile/core/utils/validators.dart';
+import 'package:m4_mobile/presentation/widgets/top_toast.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:flutter/services.dart';
 import 'package:m4_mobile/presentation/screens/profile/referral_redeem_screen.dart';
@@ -1099,24 +1101,17 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
                                   (email.isEmpty
                                       ? null
                                       : Validators.emailError(email));
+                              // Above the sheet — a SnackBar here was drawn
+                              // behind it, so the user saw nothing.
                               if (selectedProjectName.isEmpty) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Please select a project.'),
-                                    backgroundColor: Colors.redAccent,
-                                    duration: Duration(seconds: 2),
-                                  ),
+                                showTopToast(
+                                  context,
+                                  'Please select a project.',
                                 );
                                 return;
                               }
                               if (vErr != null) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(vErr),
-                                    backgroundColor: Colors.redAccent,
-                                    duration: const Duration(seconds: 2),
-                                  ),
-                                );
+                                showTopToast(context, vErr);
                                 return;
                               }
                               setModalState(() => isLoading = true);
@@ -1134,9 +1129,11 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
                                   if (email.isNotEmpty) 'referralEmail': email,
                                 });
 
-                                if (response.data['status'] == true ||
-                                    response.statusCode == 200 ||
-                                    response.statusCode == 201) {
+                                // Only the server's own confirmation counts:
+                                // a 200 that says status:false is a refusal,
+                                // not a recorded referral.
+                                if (response.data is Map &&
+                                    response.data['status'] == true) {
                                   if (mounted) {
                                     Navigator.pop(context);
                                     _fetchReferralData();
@@ -1151,27 +1148,25 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
                                   }
                                 } else {
                                   if (mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        backgroundColor: const Color(
-                                          0xFFC65B46,
-                                        ),
-                                        content: Text(
-                                          response.data['message'] ??
-                                              'Submission failed.',
-                                        ),
-                                      ),
+                                    // The sheet stays open: show it above.
+                                    showTopToast(
+                                      context,
+                                      (response.data is Map
+                                              ? response.data['message']
+                                                    ?.toString()
+                                              : null) ??
+                                          'Submission failed.',
                                     );
                                   }
                                 }
                               } catch (e) {
                                 if (mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      backgroundColor: Color(0xFFC65B46),
-                                      content: Text(
-                                        'Submission error. Check your connection.',
-                                      ),
+                                  showTopToast(
+                                    context,
+                                    friendlyApiError(
+                                      e,
+                                      fallback:
+                                          'Submission error. Check your connection.',
                                     ),
                                   );
                                 }

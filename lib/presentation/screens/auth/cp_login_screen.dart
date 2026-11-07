@@ -307,10 +307,13 @@ class _CpLoginScreenState extends ConsumerState<CpLoginScreen> {
                                           child:
                                               CircularProgressIndicator.adaptive(
                                                 strokeWidth: 2,
+                                                // Deep green, like the button's
+                                                // text: white was invisible on
+                                                // this cream button.
                                                 valueColor:
                                                     AlwaysStoppedAnimation<
                                                       Color
-                                                    >(Colors.white),
+                                                    >(Color(0xFF0C312B)),
                                               ),
                                         )
                                       : Row(

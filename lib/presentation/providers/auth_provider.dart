@@ -206,6 +206,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
     String password,
   ) async {
     state = state.copyWith(status: AuthStatus.loading, error: null);
+    // Set once this attempt has saved a token, so a failure after that point
+    // (e.g. /me) removes it — otherwise the "failed" login silently came back
+    // on the next app start.
+    var tokenSaved = false;
     try {
       final response = await _apiClient.loginWithPassword(
         identifier.trim(),
@@ -225,6 +229,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       }
       final token = data['accessToken'] as String;
       await _storage.write(key: 'jwt_token', value: token);
+      tokenSaved = true;
       final userResponse = await _apiClient.getCurrentUser();
       final raw = userResponse.data['data'] ?? userResponse.data;
       Map<String, dynamic>? userMap;
@@ -236,13 +241,15 @@ class AuthNotifier extends StateNotifier<AuthState> {
       state = state.copyWith(status: AuthStatus.authenticated, user: userMap);
       return null;
     } on DioException catch (e) {
-      final data = e.response?.data;
-      final msg = data is Map ? data['message']?.toString() : null;
+      if (tokenSaved) await _storage.delete(key: 'jwt_token');
       state = state.copyWith(status: AuthStatus.initial, error: null);
-      return msg ?? e.message ?? 'Login failed';
+      // The server's own reason when it gives one, else a plain sentence —
+      // never Dio's raw dump.
+      return friendlyApiError(e, fallback: 'Login failed. Please try again.');
     } catch (e) {
+      if (tokenSaved) await _storage.delete(key: 'jwt_token');
       state = state.copyWith(status: AuthStatus.initial, error: null);
-      return e.toString();
+      return 'Login failed. Please try again.';
     }
   }
 
@@ -252,6 +259,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
     String password,
   ) async {
     state = state.copyWith(status: AuthStatus.loading, error: null);
+    // See loginCpWithPassword: a token saved by this attempt is removed again
+    // if the attempt fails afterwards.
+    var tokenSaved = false;
     try {
       final response = await _apiClient.investorLogin(
         identifier.trim(),
@@ -291,6 +301,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       }
 
       await _storage.write(key: 'jwt_token', value: token);
+      tokenSaved = true;
       final userResponse = await _apiClient.getCurrentUser();
       final raw = userResponse.data['data'] ?? userResponse.data;
       Map<String, dynamic>? userMap;
@@ -307,13 +318,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
       );
       return null;
     } on DioException catch (e) {
-      final data = e.response?.data;
-      final msg = data is Map ? data['message']?.toString() : null;
+      if (tokenSaved) await _storage.delete(key: 'jwt_token');
       state = state.copyWith(status: AuthStatus.initial, error: null);
-      return msg ?? e.message ?? 'Login failed';
+      return friendlyApiError(e, fallback: 'Login failed. Please try again.');
     } catch (e) {
+      if (tokenSaved) await _storage.delete(key: 'jwt_token');
       state = state.copyWith(status: AuthStatus.initial, error: null);
-      return e.toString();
+      return 'Login failed. Please try again.';
     }
   }
 
@@ -344,8 +355,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
         token: token,
         newPassword: newPassword,
       );
+      // Any 2xx with the server's status:true is a success (a 201 used to be
+      // shown as a failure after the password had already changed).
+      final code = res.statusCode ?? 0;
       final ok =
-          res.statusCode == 200 && (res.data is Map && res.data['status'] == true);
+          code >= 200 &&
+          code < 300 &&
+          (res.data is Map && res.data['status'] == true);
       if (!ok) {
         final msg = res.data is Map
             ? (res.data as Map)['message']?.toString()
@@ -358,10 +374,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       );
       return null;
     } on DioException catch (e) {
-      final m = e.response?.data is Map
-          ? (e.response!.data as Map)['message']?.toString()
-          : null;
-      return m ?? e.message ?? 'Failed to update password';
+      return friendlyApiError(e, fallback: 'Failed to update password');
     } catch (_) {
       return 'Failed to update password';
     }
@@ -379,6 +392,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<void> verifyOtp(String code) async {
     if (state.identifier == null) return;
     state = state.copyWith(status: AuthStatus.loading);
+    // A token saved by this attempt is removed again if the attempt fails
+    // afterwards (e.g. /me errors), so the next cold start can't restore a
+    // sign-in the user was told failed.
+    var tokenSaved = false;
     try {
       final response = await _apiClient.verifyOtp(
         state.identifier!,
@@ -398,6 +415,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
           return;
         }
         await _storage.write(key: 'jwt_token', value: token);
+        tokenSaved = true;
 
         // Resolve the account the token actually belongs to. Its own role
         // decides the portal — never the role this gateway asked for, since
@@ -462,6 +480,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         state = state.copyWith(status: AuthStatus.error, error: 'Invalid OTP');
       }
     } catch (e) {
+      if (tokenSaved) await _storage.delete(key: 'jwt_token');
       // Was e.toString(), which dumped the raw DioException at the user. A 400
       // here means a wrong/expired code; a 403 means the account isn't allowed
       // in this portal.

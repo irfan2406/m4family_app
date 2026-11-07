@@ -15,6 +15,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'dart:ui';
 import 'package:m4_mobile/core/theme/app_theme.dart';
 import 'package:m4_mobile/core/utils/validators.dart';
+import 'package:m4_mobile/core/utils/api_error.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/screens/projects/project_detail_screen.dart';
 import 'package:m4_mobile/presentation/screens/projects/guest_project_detail_screen.dart';
@@ -212,6 +213,7 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
   }
 
   Future<void> _handleLeadSubmission() async {
+    if (_isSubmitting) return; // one request at a time
     final validationError =
         Validators.nameError(_nameController.text, field: 'full name') ??
         Validators.emailError(_emailController.text) ??
@@ -229,7 +231,7 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
     setState(() => _isSubmitting = true);
     try {
       final apiClient = ref.read(apiClientProvider);
-      await apiClient.submitLead({
+      final res = await apiClient.submitLead({
         'name': _nameController.text,
         'email': _emailController.text,
         'phone': _phoneController.text,
@@ -247,6 +249,20 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
         'source': 'online',
       });
 
+      // Only confirm once the server says it saved the lead; a refusal used
+      // to show "success" and the enquiry was silently lost.
+      if (mounted && !(res.data is Map && res.data['status'] == true)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: const Color(0xFFC65B46),
+            content: Text(
+              (res.data is Map ? res.data['message']?.toString() : null) ??
+                  'Could not register your interest. Please try again.',
+            ),
+          ),
+        );
+        return;
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -265,7 +281,12 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: const Color(0xFFC65B46),
-            content: Text('Submission failed: $e'),
+            content: Text(
+              friendlyApiError(
+                e,
+                fallback: 'Submission failed. Please try again.',
+              ),
+            ),
           ),
         );
       }

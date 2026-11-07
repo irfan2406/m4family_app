@@ -3,7 +3,9 @@ import 'package:intl/intl.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:m4_mobile/core/utils/api_error.dart';
 import 'package:m4_mobile/core/utils/validators.dart';
+import 'package:m4_mobile/presentation/widgets/top_toast.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
@@ -765,13 +767,11 @@ class _CpReferralScreenState extends ConsumerState<CpReferralScreen> {
                                 ) ??
                                 Validators.phoneError(phoneCtrl.text);
                             if (vErr != null || selectedProjectId == null) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    vErr ?? 'Please select a project',
-                                  ),
-                                  backgroundColor: Colors.redAccent,
-                                ),
+                              // Above the sheet — a SnackBar here was drawn
+                              // behind it, so the user saw nothing.
+                              showTopToast(
+                                ctx,
+                                vErr ?? 'Please select a project',
                               );
                               return;
                             }
@@ -785,7 +785,12 @@ class _CpReferralScreenState extends ConsumerState<CpReferralScreen> {
                                 'notes': 'Submitted via Flutter CP Portal',
                               });
                               if (!mounted) return;
-                              if (res.statusCode == 201 &&
+                              // Any 2xx with the server's status:true is a
+                              // success (a 200 used to be shown as failed).
+                              final code = res.statusCode ?? 0;
+                              if (code >= 200 &&
+                                  code < 300 &&
+                                  res.data is Map &&
                                   res.data['status'] == true) {
                                 Navigator.pop(ctx);
                                 ScaffoldMessenger.of(context).showSnackBar(
@@ -795,23 +800,22 @@ class _CpReferralScreenState extends ConsumerState<CpReferralScreen> {
                                   ),
                                 );
                                 _load();
-                              } else {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    backgroundColor: const Color(0xFFC65B46),
-                                    content: Text(
-                                      res.data['message']?.toString() ??
-                                          'Failed',
-                                    ),
-                                  ),
+                              } else if (ctx.mounted) {
+                                showTopToast(
+                                  ctx,
+                                  (res.data is Map
+                                          ? res.data['message']?.toString()
+                                          : null) ??
+                                      'Failed',
                                 );
                               }
                             } catch (e) {
-                              if (mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    backgroundColor: Color(0xFFC65B46),
-                                    content: Text('Submission error.'),
+                              if (mounted && ctx.mounted) {
+                                showTopToast(
+                                  ctx,
+                                  friendlyApiError(
+                                    e,
+                                    fallback: 'Submission error.',
                                   ),
                                 );
                               }

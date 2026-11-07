@@ -577,11 +577,16 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
   }
 
   Future<void> _submitRegistration() async {
+    // One request at a time. The button only disables once [_regSubmitting]
+    // is set further down — after the employee fetch below — so a quick
+    // double tap used to slip through and register the customer twice.
+    if (_regSubmitting) return;
     final p = _project ?? widget.projectData;
     if (p == null) return;
 
     // Ensure we have employee list for the dropdown (same as web "Select a name from list")
     if (_employees.isEmpty) {
+      _regSubmitting = true;
       try {
         final res = await ref.read(apiClientProvider).getCpEmployees();
         final body = res.data;
@@ -590,7 +595,10 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
               .map((e) => Map<String, dynamic>.from(e as Map))
               .toList();
         }
-      } catch (_) {}
+      } catch (_) {
+      } finally {
+        _regSubmitting = false;
+      }
     }
 
     final typedEmp = _regEmployeeEntered.text.trim();
@@ -847,6 +855,9 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
   }
 
   Future<void> _submitVideoCallLead() async {
+    // One request at a time: a second tap before the button rebuilds as
+    // disabled used to send a second lead.
+    if (_leadSubmitting) return;
     final p = _project ?? widget.projectData;
     if (p == null) return;
 

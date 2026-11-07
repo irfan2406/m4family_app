@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:m4_mobile/core/theme/app_theme.dart';
 import 'package:m4_mobile/core/utils/project_highlights.dart';
 import 'package:m4_mobile/core/utils/validators.dart';
+import 'package:m4_mobile/core/utils/api_error.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'dart:io';
@@ -401,6 +402,7 @@ class _GuestDashboardScreenState extends ConsumerState<GuestDashboardScreen> {
   }
 
   Future<void> _submitInterest() async {
+    if (_submitting) return; // one request at a time
     if (!_validateInterest()) return;
     if (!_agreedToTerms) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -415,7 +417,7 @@ class _GuestDashboardScreenState extends ConsumerState<GuestDashboardScreen> {
     setState(() => _submitting = true);
     try {
       final apiClient = ref.read(apiClientProvider);
-      await apiClient.submitLead({
+      final res = await apiClient.submitLead({
         'name': _nameController.text,
         'email': _emailController.text,
         'phone': _phoneController.text,
@@ -427,6 +429,20 @@ class _GuestDashboardScreenState extends ConsumerState<GuestDashboardScreen> {
         'source': 'online',
       });
 
+      // Only confirm once the server says it saved the lead; a refusal used
+      // to show "success" and the enquiry was silently lost.
+      if (mounted && !(res.data is Map && res.data['status'] == true)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: const Color(0xFFC65B46),
+            content: Text(
+              (res.data is Map ? res.data['message']?.toString() : null) ??
+                  'Could not register your interest. Please try again.',
+            ),
+          ),
+        );
+        return;
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -441,10 +457,16 @@ class _GuestDashboardScreenState extends ConsumerState<GuestDashboardScreen> {
         setState(() => _agreedToTerms = false);
       }
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: const Color(0xFFC65B46),
-          content: Text('Submission failed: $e'),
+          content: Text(
+            friendlyApiError(
+              e,
+              fallback: 'Submission failed. Please try again.',
+            ),
+          ),
         ),
       );
     } finally {
@@ -519,13 +541,8 @@ class _GuestDashboardScreenState extends ConsumerState<GuestDashboardScreen> {
                   ColorFiltered(
                     colorFilter: ColorFilter.matrix(
                       Theme.of(context).brightness == Brightness.dark
-                          ? const [
-                              // Invert logo for dark mode
-                              -1, 0, 0, 0, 255,
-                              0, -1, 0, 0, 255,
-                              0, 0, -1, 0, 255,
-                              0, 0, 0, 1, 0,
-                            ]
+                          // The brand's cream logo on the dark showcase.
+                          ? M4Theme.logoCreamMatrix
                           : const [
                               // Identity matrix for light mode
                               1, 0, 0, 0, 0,

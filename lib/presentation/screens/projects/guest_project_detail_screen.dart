@@ -71,6 +71,9 @@ class _GuestProjectDetailScreenState
   List<String> _interiorImages = [];
   List<String> _exteriorImages = [];
   bool _isLoading = true;
+
+  /// True while a lead request is in flight (double-tap guard).
+  bool _sendingLead = false;
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
@@ -302,7 +305,9 @@ class _GuestProjectDetailScreenState
             style: GoogleFonts.inter(
               fontSize: 12,
               fontWeight: FontWeight.bold,
-              color: isError ? Colors.white : const Color(0xFF0C312B),
+              // Was dark ink on the dark-green success background — unreadable.
+              // White on both the green success and terracotta error backgrounds.
+              color: Colors.white,
             ),
           ),
           backgroundColor: isError
@@ -348,6 +353,9 @@ class _GuestProjectDetailScreenState
     String? plan,
     StateSetter? setModalState,
   ]) async {
+    // One request at a time: a quick double tap used to send two leads.
+    // (Its own flag — [_isLoading] is also the page's loading state.)
+    if (_sendingLead) return;
     final name = _nameController.text.trim();
     final phone = _phoneController.text.trim();
     // Format checks (was empty-only): valid name + phone; email only when given.
@@ -403,6 +411,7 @@ class _GuestProjectDetailScreenState
       }
     }
 
+    _sendingLead = true;
     setState(() => _isLoading = true);
     try {
       final apiClient = ref.read(apiClientProvider);
@@ -483,6 +492,7 @@ class _GuestProjectDetailScreenState
         _launchAction(err, null, true);
       }
     } finally {
+      _sendingLead = false;
       if (mounted) setState(() => _isLoading = false);
     }
   }

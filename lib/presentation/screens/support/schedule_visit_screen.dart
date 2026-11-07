@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:m4_mobile/core/utils/validators.dart';
+import 'package:m4_mobile/core/utils/api_error.dart';
 import 'package:m4_mobile/presentation/providers/project_provider.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/widgets/wheel_date_time_picker.dart';
@@ -74,6 +75,14 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
     } catch (_) {
       // Non-fatal: the field stays empty rather than blocking the booking.
     }
+  }
+
+  /// A customer / investor account with no phone number saved. The visit
+  /// request needs one, so the form asks for it in that case only.
+  bool get _needsPhone {
+    if (_isCp) return false;
+    final phone = ref.read(authProvider).user?['phone']?.toString().trim();
+    return phone == null || phone.isEmpty;
   }
 
   String get _employeeName {
@@ -216,6 +225,13 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
   }
 
   Future<void> _submit() async {
+    if (_isSubmitting) return; // one request at a time
+    // No phone on the account: the number typed above is required.
+    if (_needsPhone) {
+      final phoneErr = Validators.phoneError(_phoneController.text);
+      setState(() => _phoneError = phoneErr);
+      if (phoneErr != null) return;
+    }
     // The CP form asks for the visitor's name and number, so those are checked
     // with the same rules the app's other forms use, on the field itself.
     if (_isCp) {
@@ -304,7 +320,12 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: const Color(0xFFC65B46),
-          content: Text('Error: $e'),
+          content: Text(
+            friendlyApiError(
+              e,
+              fallback: 'Could not schedule the visit. Please try again.',
+            ),
+          ),
         ),
       );
     } finally {
@@ -448,6 +469,22 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
                 errorText: _nameError,
               ),
               const SizedBox(height: 24),
+              _buildLabel('PHONE NUMBER'),
+              const SizedBox(height: 12),
+              _buildTextField(
+                controller: _phoneController,
+                hint: '+91 XXXXX XXXXX',
+                icon: LucideIcons.phone,
+                keyboardType: TextInputType.phone,
+                inputFormatters: Validators.phoneFormatters,
+                errorText: _phoneError,
+              ),
+              const SizedBox(height: 24),
+            ],
+            // Customer / investor whose account has no phone saved: the API
+            // needs one, so ask for it here (the visit used to fail with an
+            // error instead).
+            if (_needsPhone) ...[
               _buildLabel('PHONE NUMBER'),
               const SizedBox(height: 12),
               _buildTextField(

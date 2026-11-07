@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:m4_mobile/core/utils/validators.dart';
+import 'package:m4_mobile/core/utils/api_error.dart';
 import 'package:m4_mobile/presentation/widgets/side_menu_button.dart';
 import 'package:m4_mobile/presentation/widgets/conditional_drawer.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
@@ -60,6 +61,7 @@ class _ContactScreenState extends ConsumerState<ContactScreen> {
   }
 
   Future<void> _submitForm() async {
+    if (_isSubmitting) return; // one request at a time
     final validationError =
         Validators.nameError(_nameController.text, field: 'full name') ??
         Validators.emailError(_emailController.text) ??
@@ -85,7 +87,7 @@ class _ContactScreenState extends ConsumerState<ContactScreen> {
     setState(() => _isSubmitting = true);
     try {
       final apiClient = ref.read(apiClientProvider);
-      await apiClient.submitLead({
+      final res = await apiClient.submitLead({
         'name': _nameController.text.trim(),
         'email': _emailController.text.trim(),
         'phone': _phoneController.text.trim(),
@@ -94,6 +96,20 @@ class _ContactScreenState extends ConsumerState<ContactScreen> {
         'source': 'online',
       });
       if (!mounted) return;
+      // Only thank the user once the server has confirmed it saved the lead;
+      // a refusal used to show "Thank you!" and the enquiry was silently lost.
+      if (!(res.data is Map && res.data['status'] == true)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: const Color(0xFFC65B46),
+            content: Text(
+              (res.data is Map ? res.data['message']?.toString() : null) ??
+                  'Could not send your enquiry. Please try again.',
+            ),
+          ),
+        );
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Thank you! We will get in touch with you shortly.'),
@@ -110,7 +126,12 @@ class _ContactScreenState extends ConsumerState<ContactScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: const Color(0xFFC65B46),
-          content: Text('Error: $e'),
+          content: Text(
+            friendlyApiError(
+              e,
+              fallback: 'Could not send your enquiry. Please try again.',
+            ),
+          ),
         ),
       );
     } finally {

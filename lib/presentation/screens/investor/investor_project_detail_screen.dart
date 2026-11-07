@@ -19,6 +19,8 @@ import 'package:m4_mobile/core/theme/app_theme.dart';
 import 'package:m4_mobile/core/utils/media_url.dart';
 import 'package:m4_mobile/core/utils/support_handlers.dart';
 import 'package:m4_mobile/core/utils/validators.dart';
+import 'package:m4_mobile/core/utils/api_error.dart';
+import 'package:m4_mobile/presentation/widgets/top_toast.dart';
 import 'package:m4_mobile/presentation/widgets/project_registration_form.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/widgets/hero_actions_top.dart';
@@ -185,7 +187,14 @@ class _InvestorProjectDetailScreenState
       SnackBar(
         content: Text(
           message,
-          style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.bold),
+          // Explicit dark ink: the background is the fixed gold accent, and
+          // the default text color follows the theme — white in dark mode,
+          // which was invisible on gold.
+          style: GoogleFonts.inter(
+            fontSize: 12,
+            fontWeight: FontWeight.bold,
+            color: const Color(0xFF0C312B),
+          ),
         ),
         backgroundColor: M4Theme.premiumBlue,
         behavior: SnackBarBehavior.floating,
@@ -266,6 +275,9 @@ class _InvestorProjectDetailScreenState
     String? visitTime,
     required VoidCallback onClose,
   }) async {
+    // One request at a time: the sheet's button doesn't rebuild with
+    // [_submitting], so a quick double tap used to send two leads.
+    if (_submitting) return;
     final name = _nameController.text.trim();
     final phone = _phoneController.text.trim();
     // Format checks (was empty-only): valid name + phone; email only if given
@@ -276,17 +288,19 @@ class _InvestorProjectDetailScreenState
         (_emailController.text.trim().isEmpty
             ? null
             : Validators.emailError(_emailController.text));
+    // The sheet is still open: show these above it, not behind it.
     if (err != null) {
-      _toast(err);
+      showTopToast(context, err);
       return;
     }
     if ((type == 'VC' || type == 'Site Visit') &&
         (visitDate == null || visitTime == null)) {
-      _toast('Please select a date and time');
+      showTopToast(context, 'Please select a date and time');
       return;
     }
 
-    setState(() => _submitting = true);
+    _submitting = true;
+    setState(() {});
     try {
       final apiClient = ref.read(apiClientProvider);
       final authUser = ref.read(authProvider).user;
@@ -328,13 +342,22 @@ class _InvestorProjectDetailScreenState
               ? 'Inquiry submitted! Our advisor will contact you shortly.'
               : 'Booking request received! Our team will call you to confirm the time.',
         );
-      } else {
-        _toast(res.data['message']?.toString() ?? 'Failed to submit inquiry');
+      } else if (mounted) {
+        showTopToast(
+          context,
+          res.data['message']?.toString() ?? 'Failed to submit inquiry',
+        );
       }
-    } catch (_) {
-      _toast('Connection error. Please try again.');
+    } catch (e) {
+      if (mounted) {
+        showTopToast(
+          context,
+          friendlyApiError(e, fallback: 'Connection error. Please try again.'),
+        );
+      }
     } finally {
-      if (mounted) setState(() => _submitting = false);
+      _submitting = false;
+      if (mounted) setState(() {});
     }
   }
 

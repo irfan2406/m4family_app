@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import 'package:m4_mobile/core/utils/api_error.dart';
 import 'package:m4_mobile/core/utils/validators.dart';
+import 'package:m4_mobile/presentation/widgets/top_toast.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/providers/project_provider.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_sheets.dart';
@@ -1093,12 +1095,17 @@ class _InvestorReferralScreenState
                                   ) ??
                                   Validators.phoneError(phoneCtrl.text) ??
                                   Validators.emailError(emailCtrl.text);
+                              // Above the sheet — a SnackBar here was drawn
+                              // behind it, so the user saw nothing.
                               if (selectedProjectId == null) {
-                                _toast('Please select a project to proceed');
+                                showTopToast(
+                                  ctx,
+                                  'Please select a project to proceed',
+                                );
                                 return;
                               }
                               if (vErr != null) {
-                                _toast(vErr);
+                                showTopToast(ctx, vErr);
                                 return;
                               }
                               setModalState(() => submitting = true);
@@ -1113,11 +1120,11 @@ class _InvestorReferralScreenState
                                       'referralEmail': emailCtrl.text.trim(),
                                     });
                                 if (!mounted) return;
+                                // Only the server's own confirmation counts:
+                                // a 200 that says status:false is a refusal.
                                 final ok =
                                     res.data is Map &&
-                                        res.data['status'] == true ||
-                                    res.statusCode == 200 ||
-                                    res.statusCode == 201;
+                                    res.data['status'] == true;
                                 if (ok) {
                                   navigator.pop();
                                   _toast('Referral registered!', success: true);
@@ -1126,12 +1133,26 @@ class _InvestorReferralScreenState
                                   final msg = res.data is Map
                                       ? res.data['message']?.toString()
                                       : null;
-                                  _toast(msg ?? 'Failed to register referral');
+                                  if (ctx.mounted) {
+                                    showTopToast(
+                                      ctx,
+                                      msg ?? 'Failed to register referral',
+                                    );
+                                  }
                                   setModalState(() => submitting = false);
                                 }
-                              } catch (_) {
+                              } catch (e) {
                                 if (mounted) {
-                                  _toast('Network error — referral not saved.');
+                                  if (ctx.mounted) {
+                                    showTopToast(
+                                      ctx,
+                                      friendlyApiError(
+                                        e,
+                                        fallback:
+                                            'Network error — referral not saved.',
+                                      ),
+                                    );
+                                  }
                                   setModalState(() => submitting = false);
                                 }
                               }
