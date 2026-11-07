@@ -8,6 +8,7 @@ import 'package:m4_mobile/presentation/screens/careers/job_apply_screen.dart';
 import 'package:m4_mobile/presentation/widgets/conditional_drawer.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 
 class JobDetailScreen extends ConsumerStatefulWidget {
   final Map<String, dynamic> job;
@@ -19,6 +20,37 @@ class JobDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
+  // Direct Recruitment Contact — editable in Admin › Careers › Recruitment
+  // Contact and served from `GET /api/config` (data.careers_email /
+  // data.careers_phone). Both fall back to the historic defaults whenever
+  // the server value is missing or empty.
+  String _careersEmail = 'HR@M4FAMILY.COM';
+  String _careersPhone = '+91 99308 50993';
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchRecruitmentContact();
+  }
+
+  Future<void> _fetchRecruitmentContact() async {
+    try {
+      final res = await ref.read(apiClientProvider).getPublicConfig();
+      final data = res.data is Map ? (res.data as Map)['data'] : null;
+      if (data is Map) {
+        final email = data['careers_email']?.toString().trim() ?? '';
+        final phone = data['careers_phone']?.toString().trim() ?? '';
+        if (!mounted) return;
+        setState(() {
+          if (email.isNotEmpty) _careersEmail = email;
+          if (phone.isNotEmpty) _careersPhone = phone;
+        });
+      }
+    } catch (_) {
+      // Offline or mis-shaped response — the defaults already rendered.
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final job = widget.job;
@@ -597,9 +629,11 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
   }
 
   // Web parity: one card with EMAIL RECRUITMENT + CAREER HELPLINE rows.
+  // Values come from GET /api/config (admin-editable), defaulting to the
+  // historic constants when the server sends nothing.
   Widget _buildRecruitmentContact(bool isDark) {
-    const email = 'HR@M4FAMILY.COM';
-    const helpline = '+91 99308 50993';
+    final email = _careersEmail;
+    final helpline = _careersPhone;
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
