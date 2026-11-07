@@ -69,7 +69,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                             'assets/m4_family_logo.png',
                             width: 220,
                             fit: BoxFit.contain,
-                            color: Colors.white,
+                            color: M4Theme.logoCream,
                           )
                           // Was 1500ms — LONGER than the 900ms splash itself, so
                           // the logo was still faded-out when we navigated away

@@ -533,13 +533,8 @@ class _InvestorHomeScreenState extends ConsumerState<InvestorHomeScreen> {
                   ColorFiltered(
                     colorFilter: ColorFilter.matrix(
                       Theme.of(context).brightness == Brightness.dark
-                          ? const [
-                              // Invert logo for dark mode
-                              -1, 0, 0, 0, 255,
-                              0, -1, 0, 0, 255,
-                              0, 0, -1, 0, 255,
-                              0, 0, 0, 1, 0,
-                            ]
+                          // The brand's cream logo on the dark showcase.
+                          ? M4Theme.logoCreamMatrix
                           : const [
                               // Identity matrix for light mode
                               1, 0, 0, 0, 0,

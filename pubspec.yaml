@@ -119,8 +119,9 @@ flutter_launcher_icons:
   ios: true
   image_path: "assets/app_icon.png"
   remove_alpha_ios: true
-  background_color_ios: "#FFFFFF"
-  adaptive_icon_background: "#FFFFFF"
+  # Brand artwork: cream logo on slate green.
+  background_color_ios: "#2B3B38"
+  adaptive_icon_background: "#2B3B38"
   adaptive_icon_foreground: "assets/app_icon_foreground.png"
 
 # Native boot splash — INTENTIONALLY BLANK (solid black, NO logo/icon). The

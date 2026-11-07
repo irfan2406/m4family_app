@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:m4_mobile/core/theme/app_theme.dart';
 import 'package:m4_mobile/core/utils/validators.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:go_router/go_router.dart';
@@ -124,7 +125,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         Image.asset(
           'assets/m4_family_logo.png',
           width: 80,
-          color: Colors.white,
+          color: M4Theme.logoCream,
         ),
       ],
     );

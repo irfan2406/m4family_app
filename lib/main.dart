@@ -1185,7 +1185,7 @@ class SplashScreen extends StatelessWidget {
               'assets/m4_family_logo.png',
               width: 200,
               fit: BoxFit.contain,
-              color: Colors.white,
+              color: M4Theme.logoCream,
             ).animate().fadeIn(duration: 400.ms, curve: Curves.easeOut),
             const SizedBox(height: 32),
             const SizedBox(

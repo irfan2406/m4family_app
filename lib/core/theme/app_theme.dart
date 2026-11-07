@@ -42,6 +42,20 @@ class M4Theme {
       ? taglineAccent
       : deepGreen;
 
+  /// The M4 Group Family logo's cream (brand artwork: cream logo on slate
+  /// green). The logo is drawn in it on every green / dark surface — splash,
+  /// loading, login and the home headers.
+  static const Color logoCream = Color(0xFFFAF5ED);
+
+  /// A ColorFilter matrix that paints the dark-ink logo asset in [logoCream],
+  /// keeping its transparency (for the headers' `ColorFilter.matrix`).
+  static const List<double> logoCreamMatrix = [
+    0, 0, 0, 0, 250, //
+    0, 0, 0, 0, 245, //
+    0, 0, 0, 0, 237, //
+    0, 0, 0, 1, 0, //
+  ];
+
   /// Coral / terracotta — destructive & the "EXIT APP" action.
   static const Color coral = Color(0xFFC65B46);
 
