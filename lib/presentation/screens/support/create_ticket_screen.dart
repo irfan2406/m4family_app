@@ -17,20 +17,34 @@ class _CreateTicketScreenState extends ConsumerState<CreateTicketScreen> {
   final _formKey = GlobalKey<FormState>();
   final _subjectController = TextEditingController();
   final _messageController = TextEditingController();
-  String _selectedCategory = 'Project / Possession';
+  // The backend's category code (web parity) — the label is display only.
+  // Sending the label ("Project / Possession") made every ticket fail (400).
+  String _selectedCategory = 'Project';
   String _selectedPriority = 'Medium';
   List<String> _selectedFilePaths = [];
-  bool _isCategoryOpen = false;
-  bool _isPriorityOpen = false;
 
-  final List<String> _categories = [
-    'Payment & Billing',
-    'Project / Possession',
-    'Legal & Technical',
-    'General Query',
+  /// Which select menu is open (its title), so its field shows the green ring.
+  String? _openPicker;
+
+  static const List<_TicketChoice> _categories = [
+    _TicketChoice('Billing', 'Payment & Billing', icon: LucideIcons.creditCard),
+    _TicketChoice(
+      'Project',
+      'Project / Possession',
+      icon: LucideIcons.building2,
+    ),
+    _TicketChoice('Technical', 'Legal & Technical', icon: LucideIcons.scale),
+    _TicketChoice('Other', 'General Query', icon: LucideIcons.helpCircle),
   ];
 
-  final List<String> _priorities = ['Low', 'Medium', 'High'];
+  static const List<_TicketChoice> _priorities = [
+    _TicketChoice('Low', 'Low', dot: Color(0xFF65AEA0)),
+    _TicketChoice('Medium', 'Medium', dot: Color(0xFF155A4F)),
+    _TicketChoice('High', 'High', dot: Color(0xFFC65B46)),
+  ];
+
+  static String _labelOf(List<_TicketChoice> list, String value) =>
+      list.firstWhere((c) => c.value == value, orElse: () => list.first).label;
 
   @override
   void dispose() {
@@ -45,9 +59,10 @@ class _CreateTicketScreenState extends ConsumerState<CreateTicketScreen> {
     final success = await ref
         .read(supportProvider.notifier)
         .createTicket(
-          subject: _subjectController.text,
+          subject: _subjectController.text.trim(),
           category: _selectedCategory,
-          message: _messageController.text,
+          message: _messageController.text.trim(),
+          priority: _selectedPriority,
           attachments: _selectedFilePaths,
         );
 
@@ -137,7 +152,8 @@ class _CreateTicketScreenState extends ConsumerState<CreateTicketScreen> {
                 controller: _subjectController,
                 hint: 'Enter Issue Summary',
                 isDark: isDark,
-                validator: (v) => v!.isEmpty ? 'Please enter a subject' : null,
+                validator: (v) =>
+                    (v ?? '').trim().isEmpty ? 'Please enter a subject' : null,
               ),
 
               const SizedBox(height: 32),
@@ -151,7 +167,19 @@ class _CreateTicketScreenState extends ConsumerState<CreateTicketScreen> {
                       children: [
                         _buildLabel('CATEGORY', isDark),
                         const SizedBox(height: 12),
-                        _buildCategoryDropdown(isDark),
+                        _buildSelectField(
+                          label: _labelOf(_categories, _selectedCategory),
+                          isDark: isDark,
+                          open: _openPicker == 'SELECT CATEGORY',
+                          onTap: (anchor) => _pick(
+                            anchor: anchor,
+                            title: 'SELECT CATEGORY',
+                            choices: _categories,
+                            current: _selectedCategory,
+                            onPicked: (v) =>
+                                setState(() => _selectedCategory = v),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -162,7 +190,22 @@ class _CreateTicketScreenState extends ConsumerState<CreateTicketScreen> {
                       children: [
                         _buildLabel('PRIORITY', isDark),
                         const SizedBox(height: 12),
-                        _buildPriorityDropdown(isDark),
+                        _buildSelectField(
+                          label: _labelOf(_priorities, _selectedPriority),
+                          dot: _priorities
+                              .firstWhere((c) => c.value == _selectedPriority)
+                              .dot,
+                          isDark: isDark,
+                          open: _openPicker == 'SELECT PRIORITY',
+                          onTap: (anchor) => _pick(
+                            anchor: anchor,
+                            title: 'SELECT PRIORITY',
+                            choices: _priorities,
+                            current: _selectedPriority,
+                            onPicked: (v) =>
+                                setState(() => _selectedPriority = v),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -178,7 +221,8 @@ class _CreateTicketScreenState extends ConsumerState<CreateTicketScreen> {
                 hint: 'Enter Detailed Description',
                 isDark: isDark,
                 maxLines: 5,
-                validator: (v) => v!.isEmpty ? 'Please enter a message' : null,
+                validator: (v) =>
+                    (v ?? '').trim().isEmpty ? 'Please enter a message' : null,
               ),
 
               const SizedBox(height: 8),
@@ -290,7 +334,11 @@ class _CreateTicketScreenState extends ConsumerState<CreateTicketScreen> {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: Color(0xFFC5A35B), width: 1.5),
+          // Brand green focus ring (was gold).
+          borderSide: BorderSide(
+            color: isDark ? Colors.white54 : const Color(0xFF155A4F),
+            width: 1.5,
+          ),
         ),
         errorStyle: GoogleFonts.inter(
           fontSize: 10,
@@ -300,251 +348,217 @@ class _CreateTicketScreenState extends ConsumerState<CreateTicketScreen> {
     ).animate().fadeIn(delay: 100.ms);
   }
 
-  Widget _buildCategoryDropdown(bool isDark) {
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        GestureDetector(
-          onTap: () => setState(() {
-            _isCategoryOpen = !_isCategoryOpen;
-            _isPriorityOpen = false;
-          }),
+  /// A closed select box (the chosen label + a chevron) that opens [_pick]
+  /// right below itself. [open] gives it the green ring while its menu shows.
+  Widget _buildSelectField({
+    required String label,
+    required bool isDark,
+    required bool open,
+    required ValueChanged<BuildContext> onTap,
+    Color? dot,
+  }) {
+    final ink = isDark ? Colors.white : const Color(0xFF155A4F);
+    return Builder(
+      builder: (fieldContext) => Material(
+        color: (isDark ? Colors.white : const Color(0xFF0C312B)).withOpacity(
+          0.03,
+        ),
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          onTap: () => onTap(fieldContext),
+          borderRadius: BorderRadius.circular(16),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
             decoration: BoxDecoration(
-              color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                  .withOpacity(0.03),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: _isCategoryOpen
-                    ? const Color(0xFFC5A35B)
+                color: open
+                    ? ink
                     : (isDark ? Colors.white : const Color(0xFF0C312B))
-                          .withOpacity(0.05),
+                          .withOpacity(0.08),
+                width: open ? 1.5 : 1,
               ),
             ),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
+                if (dot != null) ...[
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: dot,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                ],
                 Expanded(
                   child: Text(
-                    _selectedCategory.toUpperCase(),
+                    label.toUpperCase(),
                     style: GoogleFonts.inter(
-                      color: isDark ? Colors.white : const Color(0xFF155A4F),
+                      color: ink,
                       fontSize: 11,
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w600,
                       letterSpacing: 0.5,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
+                const SizedBox(width: 6),
                 Icon(
-                  _isCategoryOpen
-                      ? LucideIcons.chevronUp
-                      : LucideIcons.chevronDown,
-                  color: isDark ? Colors.white24 : const Color(0x420C312B),
+                  open ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+                  color: ink,
                   size: 16,
                 ),
               ],
             ),
           ),
         ),
-        if (_isCategoryOpen)
-          Positioned(
-            top: 60,
-            left: 0,
-            right: 0,
-            child: Material(
-              color: Colors.transparent,
-              child: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF141B3A)
-                      : const Color(0xFFF4EFE3),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                        .withOpacity(0.05),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(isDark ? 0.5 : 0.1),
-                      blurRadius: 20,
-                      offset: const Offset(0, 10),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: _categories.map((category) {
-                    final isSelected = _selectedCategory == category;
-                    return InkWell(
-                      onTap: () {
-                        setState(() {
-                          _selectedCategory = category;
-                          _isCategoryOpen = false;
-                        });
-                      },
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 14,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? const Color(0xFFC5A35B).withOpacity(0.1)
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          category.toUpperCase(),
-                          style: GoogleFonts.inter(
-                            color: isSelected
-                                ? const Color(0xFFC5A35B)
-                                : (isDark
-                                      ? Colors.white38
-                                      : const Color(0xFF155A4F)),
-                            fontSize: 10,
-                            fontWeight: isSelected
-                                ? FontWeight.w600
-                                : FontWeight.w700,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ),
-            ),
-          ).animate().fadeIn(duration: 200.ms).slideY(begin: -0.05, end: 0),
-      ],
+      ),
     );
   }
 
-  Widget _buildPriorityDropdown(bool isDark) {
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        GestureDetector(
-          onTap: () => setState(() {
-            _isPriorityOpen = !_isPriorityOpen;
-            _isCategoryOpen = false;
-          }),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-            decoration: BoxDecoration(
-              color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                  .withOpacity(0.03),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: _isPriorityOpen
-                    ? const Color(0xFFC5A35B)
-                    : (isDark ? Colors.white : const Color(0xFF0C312B))
-                          .withOpacity(0.05),
-              ),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Text(
-                    _selectedPriority.toUpperCase(),
-                    style: GoogleFonts.inter(
-                      color: isDark ? Colors.white : const Color(0xFF155A4F),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: 0.5,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                Icon(
-                  _isPriorityOpen
-                      ? LucideIcons.chevronUp
-                      : LucideIcons.chevronDown,
-                  color: isDark ? Colors.white24 : const Color(0x420C312B),
-                  size: 16,
-                ),
-              ],
+  /// The select menu: a cream card that opens directly under the tapped field
+  /// (the app's dropdown style — see M4FilterDropdown), one row per choice,
+  /// the current one on a soft green row with a check. It is drawn above the
+  /// whole page, so the fields below can never cover it.
+  Future<void> _pick({
+    required BuildContext anchor,
+    required String title,
+    required List<_TicketChoice> choices,
+    required String current,
+    required ValueChanged<String> onPicked,
+  }) async {
+    FocusScope.of(context).unfocus();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    const green = Color(0xFF0C312B);
+    final ink = isDark ? Colors.white : green;
+
+    final box = anchor.findRenderObject() as RenderBox;
+    final overlay =
+        Navigator.of(anchor).overlay!.context.findRenderObject() as RenderBox;
+    final topLeft = box.localToGlobal(
+      Offset(0, box.size.height + 8),
+      ancestor: overlay,
+    );
+    final bottomRight = box.localToGlobal(
+      box.size.bottomRight(Offset.zero),
+      ancestor: overlay,
+    );
+    final width = box.size.width < 230 ? 230.0 : box.size.width;
+
+    setState(() => _openPicker = title);
+    final picked = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        Rect.fromPoints(topLeft, bottomRight),
+        Offset.zero & overlay.size,
+      ),
+      color: isDark ? const Color(0xFF141B3A) : const Color(0xFFF4EFE3),
+      surfaceTintColor: Colors.transparent,
+      elevation: 14,
+      shadowColor: Colors.black.withOpacity(0.25),
+      constraints: BoxConstraints(minWidth: width, maxWidth: width),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: ink.withOpacity(0.08)),
+      ),
+      menuPadding: const EdgeInsets.symmetric(vertical: 8),
+      items: [
+        PopupMenuItem<String>(
+          enabled: false,
+          height: 34,
+          padding: const EdgeInsets.fromLTRB(18, 6, 18, 4),
+          child: Text(
+            title,
+            style: GoogleFonts.inter(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1.6,
+              color: ink.withOpacity(0.5),
             ),
           ),
         ),
-        if (_isPriorityOpen)
-          Positioned(
-            top: 60,
-            left: 0,
-            right: 0,
-            child: Material(
-              color: Colors.transparent,
-              child: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF141B3A)
-                      : const Color(0xFFF4EFE3),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                        .withOpacity(0.05),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(isDark ? 0.5 : 0.1),
-                      blurRadius: 20,
-                      offset: const Offset(0, 10),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: _priorities.map((priority) {
-                    final isSelected = _selectedPriority == priority;
-                    return InkWell(
-                      onTap: () {
-                        setState(() {
-                          _selectedPriority = priority;
-                          _isPriorityOpen = false;
-                        });
-                      },
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 14,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? const Color(0xFFC5A35B).withOpacity(0.1)
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          priority.toUpperCase(),
-                          style: GoogleFonts.inter(
-                            color: isSelected
-                                ? const Color(0xFFC5A35B)
-                                : (isDark
-                                      ? Colors.white38
-                                      : const Color(0xFF155A4F)),
-                            fontSize: 10,
-                            fontWeight: isSelected
-                                ? FontWeight.w600
-                                : FontWeight.w700,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
+        for (final choice in choices)
+          PopupMenuItem<String>(
+            value: choice.value,
+            height: 50,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: _choiceRow(
+              choice: choice,
+              selected: choice.value == current,
+              isDark: isDark,
+            ),
+          ),
+      ],
+    );
+    if (!mounted) return;
+    setState(() => _openPicker = null);
+    if (picked != null) onPicked(picked);
+  }
+
+  Widget _choiceRow({
+    required _TicketChoice choice,
+    required bool selected,
+    required bool isDark,
+  }) {
+    const green = Color(0xFF0C312B);
+    final ink = isDark ? Colors.white : green;
+    return Container(
+      height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: selected ? ink.withOpacity(0.08) : Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 28,
+            child: choice.icon != null
+                ? Icon(choice.icon, size: 16, color: ink)
+                : Center(
+                    child: Container(
+                      width: 9,
+                      height: 9,
+                      decoration: BoxDecoration(
+                        color: choice.dot,
+                        shape: BoxShape.circle,
                       ),
-                    );
-                  }).toList(),
-                ),
+                    ),
+                  ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              choice.label.toUpperCase(),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.inter(
+                color: ink,
+                fontSize: 11,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                letterSpacing: 0.5,
               ),
             ),
-          ).animate().fadeIn(duration: 200.ms).slideY(begin: -0.05, end: 0),
-      ],
+          ),
+          if (selected)
+            Container(
+              width: 20,
+              height: 20,
+              decoration: BoxDecoration(
+                color: isDark ? Colors.white : green,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                LucideIcons.check,
+                size: 12,
+                color: isDark ? green : const Color(0xFFF4EFE3),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -730,4 +744,15 @@ class _CreateTicketScreenState extends ConsumerState<CreateTicketScreen> {
       ),
     ).animate().fadeIn(delay: 300.ms).slideY(begin: 0.2);
   }
+}
+
+/// One choice in the ticket select popups: the value sent to the backend,
+/// its label, and an icon (category) or colour dot (priority).
+class _TicketChoice {
+  const _TicketChoice(this.value, this.label, {this.icon, this.dot});
+
+  final String value;
+  final String label;
+  final IconData? icon;
+  final Color? dot;
 }

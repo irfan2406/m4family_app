@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:m4_mobile/core/utils/api_error.dart';
 import 'package:m4_mobile/data/models/ticket_model.dart';
 import 'package:m4_mobile/core/models/activity_log.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
@@ -92,6 +93,7 @@ class SupportNotifier extends StateNotifier<SupportState> {
     required String subject,
     required String category,
     required String message,
+    String priority = 'Medium',
     List<String> attachments = const [],
   }) async {
     state = state.copyWith(isLoading: true, error: null);
@@ -99,10 +101,12 @@ class SupportNotifier extends StateNotifier<SupportState> {
       final apiClient = _ref.read(apiClientProvider);
       final response = await apiClient.createTicket({
         'subject': subject,
+        // The backend's category codes (web parity): Billing / Project /
+        // Technical / Other — not the display labels.
         'category': category,
         'message': message,
-        'priority': 'Medium', // Default priority as seen in web
-        'attachments': attachments,
+        'priority': priority,
+        if (attachments.isNotEmpty) 'attachments': attachments,
       });
 
       if (response.statusCode == 200 || response.statusCode == 201) {
@@ -116,7 +120,14 @@ class SupportNotifier extends StateNotifier<SupportState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString());
+      // A short, human message — never the raw Dio dump.
+      state = state.copyWith(
+        isLoading: false,
+        error: friendlyApiError(
+          e,
+          fallback: 'Could not raise your ticket. Please try again.',
+        ),
+      );
       return false;
     }
   }
