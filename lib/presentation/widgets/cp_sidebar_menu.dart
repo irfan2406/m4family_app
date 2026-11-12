@@ -316,6 +316,15 @@ class _CpSidebarMenuState extends ConsumerState<CpSidebarMenu> {
                           isActive: false,
                           onTap: () => _go('/cp/booking/my-bookings'),
                         ),
+                        // The referral page (refer a client, wallet, history)
+                        // had no entry anywhere in the CP app — it was only
+                        // linked from the unreachable Partner Hub.
+                        _SidebarItem(
+                          icon: LucideIcons.users,
+                          label: 'Referrals',
+                          isActive: false,
+                          onTap: () => _go('/cp/referral'),
+                        ),
                         _SidebarItem(
                           icon: LucideIcons.headphones,
                           label: 'Support Hub',

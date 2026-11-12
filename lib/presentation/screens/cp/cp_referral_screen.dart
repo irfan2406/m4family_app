@@ -58,7 +58,7 @@ class _CpReferralScreenState extends ConsumerState<CpReferralScreen> {
   }
 
   String _name(dynamic r) =>
-      (r['referralName'] ?? r['clientName'] ?? '').toString();
+      (r['referralName'] ?? r['clientName'] ?? r['name'] ?? '').toString();
   String _status(dynamic r) => (r['status'] ?? 'Pending').toString();
 
   /// Points come from the admin only (PDF): a referral that is CLOSED or
@@ -779,6 +779,11 @@ class _CpReferralScreenState extends ConsumerState<CpReferralScreen> {
                             try {
                               final api = ref.read(apiClientProvider);
                               final res = await api.createCpReferral({
+                                // POST /api/cp/referrals saves a lead, which
+                                // requires `name` and `phone`; without them
+                                // every referral was refused with a 400.
+                                'name': nameCtrl.text.trim(),
+                                'phone': phoneCtrl.text.trim(),
                                 'referralName': nameCtrl.text.trim(),
                                 'referralPhone': phoneCtrl.text.trim(),
                                 'projectId': selectedProjectId,
