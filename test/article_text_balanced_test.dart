@@ -21,6 +21,7 @@ void main() {
     WidgetTester tester, {
     double width = 411,
     int collapsedLines = 100,
+    TextAlign textAlign = TextAlign.start,
   }) async {
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = Size(width, 1600);
@@ -37,6 +38,7 @@ void main() {
                 style: const TextStyle(fontSize: 14, height: 1.55),
                 linkColor: Colors.green,
                 collapsedLines: collapsedLines,
+                textAlign: textAlign,
                 balancedJustify: true,
                 paragraphGap: 4,
               ),
@@ -115,4 +117,31 @@ void main() {
     expect(lines(tester).length, greaterThan(4));
     expect(find.text('Read less'), findsOneWidget);
   });
+  for (final align in [TextAlign.start, TextAlign.center]) {
+    testWidgets('${align.name}: where a short last line sits', (tester) async {
+      await pump(tester, textAlign: align);
+      final last = lines(tester).last;
+      expect(last.data, endsWith('living.'));
+      final line = tester.getRect(find.byWidget(last));
+      final box = tester.getRect(find.byType(ArticleText));
+      expect(line.width, lessThan(box.width - 20), reason: 'a short line');
+      if (align == TextAlign.center) {
+        // Centred copy (e.g. a centred caption): in the middle.
+        expect((line.center.dx - box.center.dx).abs(), lessThan(1));
+        // Every line reaches the edge, or keeps its natural spacing: never
+        // opened up and still short (wider gaps for nothing).
+        for (final l in lines(tester)) {
+          final full = widthOf(tester, l) >= box.width - 1.5;
+          final natural =
+              (l.style?.wordSpacing ?? 0) <= 0 &&
+              (l.style?.letterSpacing ?? 0) <= 0;
+          expect(full || natural, isTrue, reason: '"${l.data}"');
+        }
+      } else {
+        // Everything else is unchanged: at the start.
+        expect(line.left, box.left);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

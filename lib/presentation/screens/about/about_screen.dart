@@ -3,6 +3,7 @@ import 'package:m4_mobile/core/theme/app_theme.dart';
 import 'package:m4_mobile/core/utils/media_url.dart';
 import 'package:m4_mobile/core/utils/image_variants.dart';
 import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
+import 'package:m4_mobile/presentation/widgets/article_text.dart';
 import 'package:m4_mobile/core/utils/validators.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -77,6 +78,34 @@ void _showTopToast(
 /// active step fill). The theme's light `primary` is a near-black green, which
 /// made the step and section icons read as black.
 const Color _kIconGreen = Color(0xFF155A4F);
+
+/// The step icons (About … Custom Views): 24px, dark green and bold, so the
+/// admin's fine line art reads clearly (at 16px it looked faint and grey).
+/// Its alpha is raised as the amenity icons' is, and the drawing is painted
+/// again [_kStepIconStroke] points to each side, which thickens every line
+/// evenly without changing the icon's shape.
+const double _kStepIconSize = 24;
+const double _kStepIconStroke = 0.35;
+const double _kStepIconAlphaGain = 1.25;
+
+/// Body copy here never folds behind a "Read more".
+const int _kNeverCollapse = 1 << 30;
+
+/// The Admin Panel's Who We Are step icons: `aboutTabIcons` in the public
+/// config — `{about, journey, pillars, philosophy, custom}`, each an uploaded
+/// picture path or an icon name (web parity). Re-read on every open of the
+/// page; the last answer stays on screen while it reloads, so the default
+/// icons never flash back in between.
+final _aboutTabIconsProvider = FutureProvider<Map<String, dynamic>>((
+  ref,
+) async {
+  final res = await ref.read(apiClientProvider).getPublicConfig();
+  final data = res.data is Map ? res.data['data'] : null;
+  // Not a config reply: an error keeps the icons already shown.
+  if (data is! Map) throw StateError('config unavailable');
+  final icons = data['aboutTabIcons'];
+  return icons is Map ? Map<String, dynamic>.from(icons) : const {};
+});
 
 class AboutScreen extends ConsumerStatefulWidget {
   /// True when this is a tab inside a portal shell (guest, customer, CP or
@@ -219,6 +248,14 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
   /// in the Admin Panel show straight away (backend: testing point 8). A
   /// failed reload keeps what is already on screen.
   Future<void> _fetchAboutContent() async {
+    // The step icons live in the config, not in this page: re-read them too.
+    // (No-op before their first load; the reload itself is deferred.) Via
+    // the container, without listening: `ref.invalidate` may not be called
+    // from initState, which is where the first open lands.
+    ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).invalidate(_aboutTabIconsProvider);
     try {
       final apiClient = ref.read(apiClientProvider);
       final response = await apiClient.getCmsPage('about-us');
@@ -386,6 +423,7 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
   Widget _buildStepIndicator() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final colorScheme = Theme.of(context).colorScheme;
+    final tabIcons = ref.watch(_aboutTabIconsProvider);
 
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 24),
@@ -486,18 +524,19 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
                                 width: 2,
                               ),
                             ),
-                            child: Icon(
-                              step['icon'],
+                            child: _stepIcon(
+                              step,
+                              tabIcons,
                               color: isActive
                                   ? (isDark
                                         ? const Color(0xFF141B3A)
                                         : const Color(0xFFF4EFE3))
                                   : !isDark
-                                  ? _kIconGreen
+                                  // Dark green, as the amenity icons.
+                                  ? M4Theme.deepGreen
                                   : isCompleted
                                   ? colorScheme.primary.withOpacity(0.62)
                                   : Colors.white60,
-                              size: 16,
                             ),
                           ),
                           const SizedBox(height: 8),
@@ -583,40 +622,22 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
             // at the left edge instead of being centred as a block.
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Figma: Inter 400, 12px, line-height 168%, #0C312B, and the
-              // copy starts at the left edge (not centred).
-              Text(
-                '"M4 Family, with over a decade of excellence in Mumbai’s real estate landscape, has established itself as a trusted name in premium residential development."',
-                textAlign: TextAlign.start,
-                style: GoogleFonts.inter(
-                  color: isDark ? Colors.white : M4Theme.figmaHeading,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w400,
-                  height: 1.68,
+              // The Admin Panel's story (`storyParagraphs`), else the app's
+              // own three paragraphs (web parity).
+              for (final (i, paragraph) in _storyParagraphs().indexed) ...[
+                if (i > 0) const SizedBox(height: 6),
+                // Figma: Inter 400, 12px, line-height 168%, #0C312B; lines
+                // run edge to edge (see _evenText).
+                _evenText(
+                  paragraph,
+                  GoogleFonts.inter(
+                    color: isDark ? Colors.white : M4Theme.figmaHeading,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w400,
+                    height: 1.68,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Renowned for delivering homes that blend contemporary design with enduring quality, we take pride in creating spaces that inspire modern living while retaining timeless value.',
-                textAlign: TextAlign.start,
-                style: GoogleFonts.inter(
-                  color: isDark ? Colors.white : M4Theme.figmaHeading,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w400,
-                  height: 1.68,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Every development we undertake reflects meticulous planning, uncompromising quality, and a commitment to delivering on promises. From Aura Heights to our latest offering Ocean View, we continue to redefine what it means to call a place home.',
-                textAlign: TextAlign.start,
-                style: GoogleFonts.inter(
-                  color: isDark ? Colors.white : M4Theme.figmaHeading,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w400,
-                  height: 1.68,
-                ),
-              ),
+              ],
             ],
           ),
         ),
@@ -642,88 +663,95 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
           itemCount: milestones.length,
           itemBuilder: (context, idx) {
             final item = milestones[idx];
-            return IntrinsicHeight(
-              child: Row(
-                children: [
-                  Column(
-                    children: [
-                      Container(
-                        width: 24,
-                        height: 24,
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).scaffoldBackgroundColor,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: markColor, width: 4),
+            // The connector runs from under the marker to the bottom of this
+            // milestone. It is drawn behind the row, not stretched by an
+            // IntrinsicHeight, because the even-edged description lays itself
+            // out against the real width (which intrinsic sizing forbids).
+            return Stack(
+              children: [
+                if (idx < _milestones.length - 1)
+                  Positioned(
+                    left: 11, // centred under the 24px marker
+                    top: 24,
+                    bottom: 0,
+                    child: Container(
+                      width: 2,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [markColor, markColor.withOpacity(0.1)],
                         ),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: markColor,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      ),
-                      if (idx < _milestones.length - 1)
-                        Expanded(
-                          child: Container(
-                            width: 2,
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [markColor, markColor.withOpacity(0.1)],
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(width: 24),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 40, top: 4),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item['year']!,
-                            style: GoogleFonts.gelasio(
-                              color: colorScheme.primary,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 2,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            item['title']!.toUpperCase(),
-                            style: GoogleFonts.inter(
-                              color: isDark
-                                  ? Colors.white
-                                  : const Color(0xFF155A4F),
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: -0.5,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            (item['desc'] ?? item['content'] ?? '').toString(),
-                            style: GoogleFonts.inter(
-                              color: isDark
-                                  ? Colors.white70
-                                  : const Color(0xFF155A4F),
-                              fontSize: 12,
-                              height: 1.6,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
                       ),
                     ),
                   ),
-                ],
-              ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 24,
+                      height: 24,
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).scaffoldBackgroundColor,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: markColor, width: 4),
+                      ),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: markColor,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 24),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 40, top: 4),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item['year']!,
+                              style: GoogleFonts.gelasio(
+                                color: colorScheme.primary,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 2,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              item['title']!.toUpperCase(),
+                              style: GoogleFonts.inter(
+                                color: isDark
+                                    ? Colors.white
+                                    : const Color(0xFF155A4F),
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: -0.5,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            // Lines run edge to edge (see _evenText).
+                            _evenText(
+                              (item['desc'] ?? item['content'] ?? '').toString(),
+                              GoogleFonts.inter(
+                                color: isDark
+                                    ? Colors.white70
+                                    : const Color(0xFF155A4F),
+                                fontSize: 12,
+                                height: 1.6,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             );
           },
         ),
@@ -879,11 +907,12 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
         const SizedBox(height: 24),
         _buildPhilosophyQuote(),
         const SizedBox(height: 32),
-        Text(
+        // Lines run edge to edge; the last one stays centred.
+        _evenText(
           'EXPERIENCE THE FUTURE OF HOME PERSONALISATION. OUR PROPRIETARY CUSTOM VIEWS SUITE ALLOWS YOU TO VISUALISE AND CRAFT YOUR DREAM SPACE BEFORE IT\'S EVEN BUILT.',
-          textAlign: TextAlign.center,
+          align: TextAlign.center,
           // Was 11px at 60% — too faint to read on the cream page.
-          style: GoogleFonts.inter(
+          GoogleFonts.inter(
             color: (isDark ? Colors.white : M4Theme.lightForeground)
                 .withOpacity(0.82),
             fontSize: 13,
@@ -927,15 +956,15 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          Text(
-            // Sentence case, like the OUR STORY copy: at the same 15pt, all
-            // caps render a size larger because every glyph sits at cap
-            // height, so the case is what made this card look bigger.
-            '"At M4 Family, we believe that luxury is deeply personal. Our \'Customer Views\' philosophy ensures that every resident\'s perspective is valued, allowing for a collaborative approach to creating living spaces that reflect individual lifestyles and aspirations. We invite you to explore our bespoke personalisation options, where your vision meets our architectural excellence."',
-            // Figma: Inter 400, 12px, line-height 168%, #0C312B, starting at
-            // the left edge — same body spec as the OUR STORY card.
-            textAlign: TextAlign.start,
-            style: GoogleFonts.inter(
+          // Sentence case, like the OUR STORY copy: at the same 15pt, all
+          // caps render a size larger because every glyph sits at cap
+          // height, so the case is what made this card look bigger.
+          // The Admin Panel's `customViewsText`, else the app's own.
+          _evenText(
+            _quoted(_customViewsText()),
+            // Figma: Inter 400, 12px, line-height 168%, #0C312B — same body
+            // spec as the OUR STORY card; lines run edge to edge.
+            GoogleFonts.inter(
               color: isDark ? Colors.white : M4Theme.figmaHeading,
               fontSize: 12,
               fontWeight: FontWeight.w400,
@@ -974,6 +1003,157 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
     }
     return '';
   }
+
+  /// A step's icon (`aboutTabIcons[step id]`), by the web's rule: an uploaded
+  /// picture or a known icon name; anything else (empty, unknown, "removed")
+  /// that step's default icon. Nothing until the config has answered once,
+  /// so the default icons never flash up before the admin's.
+  ///
+  /// Every icon is drawn in [color] (dark green; cream on the filled active
+  /// step, where green would vanish) and an uploaded picture is drawn bold
+  /// (see [_kStepIconStroke]).
+  Widget? _stepIcon(
+    Map<String, dynamic> step,
+    AsyncValue<Map<String, dynamic>> tabIcons, {
+    required Color color,
+  }) {
+    if (tabIcons.isLoading && !tabIcons.hasValue) return null;
+    // Lucide glyphs carry their own inner margin: 22 matches a 24 picture.
+    final fallback = Icon(step['icon'] as IconData, color: color, size: 22);
+    final raw = tabIcons.valueOrNull?[step['id']];
+    final s = raw is String ? raw.trim() : '';
+    if (s.isEmpty) return fallback;
+    final url = _cmsImageUrl(s);
+    if (url.isNotEmpty) {
+      // The picture in [color], its alpha raised: dark, even line art.
+      final tint = ColorFilter.matrix(<double>[
+        0, 0, 0, 0, color.r * 255.0, //
+        0, 0, 0, 0, color.g * 255.0, //
+        0, 0, 0, 0, color.b * 255.0, //
+        0, 0, 0, _kStepIconAlphaGain * color.a, 0,
+      ]);
+      const d = _kStepIconStroke;
+      // Centred: the step circle hands its child a tight size, which would
+      // stretch the picture over the whole circle (an Icon centres itself).
+      return Center(
+        child: SizedBox(
+          width: _kStepIconSize,
+          height: _kStepIconSize,
+          child: CachedNetworkImage(
+            // The backend's small copy (image_variants.dart).
+            imageUrl: sizedImageUrl(url, ImageSize.thumb),
+            memCacheWidth: 128,
+            fit: BoxFit.contain,
+            fadeInDuration: Duration.zero,
+            fadeOutDuration: Duration.zero,
+            placeholder: (c, u) => const SizedBox.shrink(),
+            errorWidget: (c, u, e) => fallback,
+            // Bold: the drawing painted again a fraction of a point left,
+            // right, up and down, which widens every line evenly.
+            imageBuilder: (c, provider) => Stack(
+              fit: StackFit.expand,
+              children: [
+                for (final o in const [
+                  Offset(-d, 0),
+                  Offset(d, 0),
+                  Offset(0, -d),
+                  Offset(0, d),
+                  Offset.zero,
+                ])
+                  Transform.translate(
+                    offset: o,
+                    child: ColorFiltered(
+                      colorFilter: tint,
+                      child: Image(image: provider, fit: BoxFit.contain),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    final named = _namedIcon(s);
+    return named == null ? fallback : Icon(named, color: color, size: 22);
+  }
+
+  /// Body copy with even edges: each line runs edge to edge through small,
+  /// capped letter and word spacing (ArticleText's balanced justify; plain
+  /// justify opened big gaps between words on a phone width), never behind a
+  /// "Read more". The admin's own line breaks stay: each line starts a new
+  /// paragraph, and a blank line still leaves a blank line. A paragraph's
+  /// last line keeps its natural spacing, centred for centred copy.
+  Widget _evenText(
+    String text,
+    TextStyle style, {
+    TextAlign align = TextAlign.start,
+  }) {
+    final blocks = text
+        .replaceAll('\r\n', '\n')
+        .split(RegExp(r'\n[ \t]*\n+'))
+        .map((b) => b.trim())
+        .where((b) => b.isNotEmpty)
+        .toList();
+    final blankLine = (style.fontSize ?? 14) * (style.height ?? 1.0);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < blocks.length; i++) ...[
+          if (i > 0) SizedBox(height: blankLine),
+          ArticleText(
+            text: blocks[i].split('\n').join('\n\n'),
+            style: style,
+            linkColor: style.color ?? _kIconGreen,
+            collapsedLines: _kNeverCollapse,
+            textAlign: align,
+            paragraphGap: 0,
+            balancedJustify: true,
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// The icon for a name the web knows (ShieldCheck, Eye, Target, Users,
+  /// Award, Trophy, Milestone, Sparkles, Compass, Heart, Briefcase), or null.
+  IconData? _namedIcon(String name) {
+    final icon = _getIconData(name);
+    return icon == LucideIcons.helpCircle ? null : icon;
+  }
+
+  static const List<String> _defaultStory = [
+    'M4 Family, with over a decade of excellence in Mumbai’s real estate landscape, has established itself as a trusted name in premium residential development.',
+    'Renowned for delivering homes that blend contemporary design with enduring quality, we take pride in creating spaces that inspire modern living while retaining timeless value.',
+    'Every development we undertake reflects meticulous planning, uncompromising quality, and a commitment to delivering on promises. From Aura Heights to our latest offering Ocean View, we continue to redefine what it means to call a place home.',
+  ];
+
+  static const String _defaultCustomViewsText =
+      "At M4 Family, we believe that luxury is deeply personal. Our 'Customer Views' philosophy ensures that every resident's perspective is valued, allowing for a collaborative approach to creating living spaces that reflect individual lifestyles and aspirations. We invite you to explore our bespoke personalisation options, where your vision meets our architectural excellence.";
+
+  /// OUR STORY: the Admin Panel's `storyParagraphs`, else the app's own
+  /// three. Each in quotes, as on the web.
+  List<String> _storyParagraphs() {
+    final raw = _cmsData?['storyParagraphs'];
+    final fromCms = raw is List
+        ? raw.map(_plainText).where((p) => p.isNotEmpty).toList()
+        : const <String>[];
+    return (fromCms.isEmpty ? _defaultStory : fromCms).map(_quoted).toList();
+  }
+
+  /// The Customer Views card text: `customViewsText`, else the app's own.
+  String _customViewsText() {
+    final s = _plainText(_cmsData?['customViewsText']);
+    return s.isNotEmpty ? s : _defaultCustomViewsText;
+  }
+
+  /// Admin text as the web page shows it: a run of spaces or line breaks
+  /// reads as one space (the saved story ends in two line breaks).
+  String _plainText(Object? v) =>
+      (v?.toString() ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
+
+  /// Wrapped in quotes as on the web, unless it already starts with one.
+  String _quoted(String s) =>
+      s.startsWith('"') || s.startsWith('“') ? s : '"$s"';
 
   /// A pillar's icon (`pillars[].icon`), by the backend's rule: an icon name
   /// (ShieldCheck, Eye, Milestone, Heart, …) or an uploaded picture path;
@@ -1217,25 +1397,29 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
   }
 
   // Web parity: IconMap[section.icon] || Users (matches AboutContent.tsx).
-  IconData _sectionIcon(String? name) {
-    switch (name) {
-      case 'Users':
-        return LucideIcons.users;
-      case 'Target':
-        return LucideIcons.target;
-      case 'Trophy':
-        return LucideIcons.trophy;
-      case 'Award':
-        return LucideIcons.award;
-      case 'ShieldCheck':
-        return LucideIcons.shieldCheck;
-      case 'Compass':
-        return LucideIcons.compass;
-      case 'Sparkles':
-        return LucideIcons.sparkles;
-      default:
-        return LucideIcons.users; // web default fallback
-    }
+  // The web's map has all eleven names; Eye, Milestone, Heart and Briefcase
+  // were missing here, so "Our Vision" (icon Eye) showed the people icon.
+  IconData _sectionIcon(String? name) =>
+      _namedIcon(name ?? '') ?? LucideIcons.users;
+
+  /// A section's icon (`sections[].icon`): an uploaded picture fills the
+  /// tile (32px inside the 48px tile, as on the web), else the named icon.
+  Widget _sectionIconWidget(dynamic raw, Color color) {
+    final s = raw?.toString().trim() ?? '';
+    final fallback = Icon(_sectionIcon(s), color: color, size: 22);
+    final url = _cmsImageUrl(s);
+    if (url.isEmpty) return fallback;
+    return CachedNetworkImage(
+      // The backend's small copy (image_variants.dart).
+      imageUrl: sizedImageUrl(url, ImageSize.thumb),
+      width: 32,
+      height: 32,
+      fit: BoxFit.contain,
+      fadeInDuration: Duration.zero,
+      fadeOutDuration: Duration.zero,
+      placeholder: (c, u) => const SizedBox.shrink(),
+      errorWidget: (c, u, e) => fallback,
+    );
   }
 
   Widget _buildPhilosophyCard(Map<String, dynamic> section) {
@@ -1262,10 +1446,9 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
                   ),
                 ),
                 child: Center(
-                  child: Icon(
-                    _sectionIcon(section['icon']?.toString()),
-                    color: isDark ? colorScheme.primary : _kIconGreen,
-                    size: 22,
+                  child: _sectionIconWidget(
+                    section['icon'],
+                    isDark ? colorScheme.primary : _kIconGreen,
                   ),
                 ),
               ),
@@ -1298,10 +1481,11 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
             ],
           ),
           const SizedBox(height: 24),
-          Text(
+          // Lines run edge to edge; the admin's line breaks are kept.
+          _evenText(
             section['content'].toString().toUpperCase(),
             // Web parity: lighter, less heavy body copy inside the card.
-            style: GoogleFonts.inter(
+            GoogleFonts.inter(
               color: (isDark ? Colors.white : const Color(0xFF0C312B))
                   .withOpacity(0.5),
               fontSize: 11,

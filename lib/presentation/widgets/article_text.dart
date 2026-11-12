@@ -113,8 +113,9 @@ class ArticleText extends StatefulWidget {
   /// Lines run edge to edge without widening the gaps between words: each
   /// line is filled mostly with fractional letter spacing and only a little
   /// word spacing (see [_kMaxExtraLetterSpacing] / [_kMaxExtraWordSpacing]).
-  /// The last line of every paragraph keeps its natural spacing. Overrides
-  /// [textAlign].
+  /// The last line of every paragraph keeps its natural spacing; it sits at
+  /// the start, or in the middle when [textAlign] is [TextAlign.center] (for
+  /// centred copy). Otherwise overrides [textAlign].
   final bool balancedJustify;
 
   @override
@@ -174,6 +175,7 @@ class _ArticleTextState extends State<ArticleText> {
     )..layout()).width;
     // A hair of slack so rounding can never push a line past the edge.
     final target = maxWidth - 0.5;
+    final centred = widget.textAlign == TextAlign.center;
     final space = measure('x x') - measure('xx');
 
     final lines = <_ArticleLine>[];
@@ -253,10 +255,14 @@ class _ArticleTextState extends State<ArticleText> {
         // line keeps the same texture (no airy line next to a tight one).
         var letter = 0.0;
         var word = 0.0;
-        if (fits && delta > 0 && !isLast) {
-          final capacity =
-              text.length * _kMaxExtraLetterSpacing +
-              spaces * _kMaxExtraWordSpacing;
+        final capacity =
+            text.length * _kMaxExtraLetterSpacing +
+            spaces * _kMaxExtraWordSpacing;
+        // Centred copy: a line the limits cannot carry to the edge keeps its
+        // natural spacing and is centred, instead of being opened up and
+        // still falling short (wider gaps for nothing).
+        final centredShort = centred && delta > capacity;
+        if (fits && delta > 0 && !isLast && !centredShort) {
           final share = (delta / capacity).clamp(0.0, 1.0);
           letter = share * _kMaxExtraLetterSpacing;
           word = spaces > 0 ? share * _kMaxExtraWordSpacing : 0;
@@ -313,6 +319,7 @@ class _ArticleTextState extends State<ArticleText> {
     final gap = widget.paragraphGap ?? lineHeight;
     final baseLetter = widget.style.letterSpacing ?? 0;
     final baseWord = widget.style.wordSpacing ?? 0;
+    final centred = widget.textAlign == TextAlign.center;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -321,6 +328,7 @@ class _ArticleTextState extends State<ArticleText> {
           constraints.maxWidth,
           widget.style,
           direction,
+          widget.textAlign,
         );
         if (key != _linesKey) {
           _lines = _balancedLines(paragraphs, constraints.maxWidth, direction);
@@ -371,9 +379,16 @@ class _ArticleTextState extends State<ArticleText> {
             Semantics(
               label: text.replaceAll('\n\n', '\n'),
               child: ExcludeSemantics(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: children,
+                // Centred copy: full width, so a short last line is centred
+                // under the full ones. Start-aligned copy is unchanged.
+                child: SizedBox(
+                  width: centred ? constraints.maxWidth : null,
+                  child: Column(
+                    crossAxisAlignment: centred
+                        ? CrossAxisAlignment.center
+                        : CrossAxisAlignment.start,
+                    children: children,
+                  ),
                 ),
               ),
             ),

@@ -10,6 +10,7 @@ import 'package:m4_mobile/core/network/api_client.dart';
 import 'package:m4_mobile/core/utils/media_url.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/screens/about/about_screen.dart';
+import 'package:m4_mobile/presentation/widgets/article_text.dart';
 import 'package:m4_mobile/presentation/widgets/guest_main_shell.dart';
 
 /// About M4 (testing point 8): GET /api/cms/about-us, fresh on every open.
@@ -19,10 +20,28 @@ import 'package:m4_mobile/presentation/widgets/guest_main_shell.dart';
 const _bucket = 'https://pub-5a1384bd1cd04b29bc2523807d384a92.r2.dev/m4/';
 
 class _FakeApi extends ApiClient {
-  _FakeApi(this.page) : super(baseUrl: 'http://api.example.com');
+  _FakeApi(this.page, {this.tabIcons})
+    : super(baseUrl: 'http://api.example.com');
 
   Map<String, dynamic> page;
+
+  /// The config's `aboutTabIcons` (the step icons); null = none saved.
+  Map<String, dynamic>? tabIcons;
   int calls = 0;
+  int configCalls = 0;
+
+  @override
+  Future<Response> getPublicConfig() async {
+    configCalls++;
+    return Response(
+      requestOptions: RequestOptions(path: '/api/config'),
+      statusCode: 200,
+      data: {
+        'status': true,
+        'data': {if (tabIcons != null) 'aboutTabIcons': tabIcons},
+      },
+    );
+  }
 
   @override
   Future<Response> getCmsPage(String slug, {String portal = 'guest'}) async {
@@ -59,10 +78,7 @@ void main() {
   });
 
   test('uploads load straight from the media bucket', () {
-    expect(
-      directUploadUrl('/uploads/media/med-1.jpg'),
-      '${_bucket}med-1.jpg',
-    );
+    expect(directUploadUrl('/uploads/media/med-1.jpg'), '${_bucket}med-1.jpg');
     expect(directUploadUrl('/uploads/other/x.jpg'), isEmpty);
     expect(directUploadUrl('removed'), isEmpty);
     expect(directUploadUrl(''), isEmpty);
@@ -101,9 +117,18 @@ void main() {
       .map((w) => w.imageUrl)
       .toList();
 
+  /// Body copy is laid out line by line (even edges), so it is matched on
+  /// the paragraph handed to ArticleText rather than on one Text widget.
+  bool shows(WidgetTester tester, String s) => tester
+      .widgetList<ArticleText>(find.byType(ArticleText))
+      .any((w) => w.text.contains(s));
+
   bool hasAsset(WidgetTester tester, String name) => tester
       .widgetList<Image>(find.byType(Image))
-      .any((w) => w.image is AssetImage && (w.image as AssetImage).assetName == name);
+      .any(
+        (w) =>
+            w.image is AssetImage && (w.image as AssetImage).assetName == name,
+      );
 
   group('main banner (media[0])', () {
     testWidgets('an upload is shown, from the media bucket', (tester) async {
@@ -130,7 +155,13 @@ void main() {
     testWidgets('both uploads shown side by side', (tester) async {
       await pump(
         tester,
-        _FakeApi(_page(['', '/uploads/media/living.jpg', '/uploads/media/kitchen.jpg'])),
+        _FakeApi(
+          _page([
+            '',
+            '/uploads/media/living.jpg',
+            '/uploads/media/kitchen.jpg',
+          ]),
+        ),
       );
       await openStep(tester, 'CUSTOM VIEWS');
       final urls = networkUrls(tester);
@@ -138,12 +169,14 @@ void main() {
       expect(urls, contains('${_bucket}kitchen.jpg'));
       final living = tester.getRect(
         find.byWidgetPredicate(
-          (w) => w is CachedNetworkImage && w.imageUrl == '${_bucket}living.jpg',
+          (w) =>
+              w is CachedNetworkImage && w.imageUrl == '${_bucket}living.jpg',
         ),
       );
       final kitchen = tester.getRect(
         find.byWidgetPredicate(
-          (w) => w is CachedNetworkImage && w.imageUrl == '${_bucket}kitchen.jpg',
+          (w) =>
+              w is CachedNetworkImage && w.imageUrl == '${_bucket}kitchen.jpg',
         ),
       );
       expect(living.top, kitchen.top);
@@ -152,10 +185,7 @@ void main() {
 
     testWidgets('empty: the defaults; "removed": hidden', (tester) async {
       // The live record: living room uploaded, kitchen removed.
-      await pump(
-        tester,
-        _FakeApi(_page(['', '', 'removed'])),
-      );
+      await pump(tester, _FakeApi(_page(['', '', 'removed'])));
       await openStep(tester, 'CUSTOM VIEWS');
       expect(networkUrls(tester), isEmpty);
       expect(hasAsset(tester, 'assets/custom_view_1.png'), isTrue);
@@ -215,6 +245,210 @@ void main() {
         findsNothing,
         reason: 'no unknown-icon "?" for a path or a blank',
       );
+    });
+  });
+
+  group('step icons (config aboutTabIcons)', () {
+    testWidgets('uploads, icon names and defaults, as on the web', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        _FakeApi(
+          _page(['']),
+          tabIcons: {
+            'about': '/uploads/media/about.png',
+            'journey': 'Heart',
+            'pillars': '',
+            'philosophy': '/uploads/media/philosophy.png',
+            'custom': 'NoSuchIcon',
+          },
+        ),
+      );
+      expect(
+        networkUrls(tester),
+        containsAll(['${_bucket}about.png', '${_bucket}philosophy.png']),
+      );
+      // Uploads replace the default icons.
+      expect(find.byIcon(LucideIcons.users), findsNothing);
+      expect(find.byIcon(LucideIcons.eye), findsNothing);
+      // A known name is that icon; empty or unknown keeps the default.
+      expect(find.byIcon(LucideIcons.heart), findsOneWidget);
+      expect(find.byIcon(LucideIcons.milestone), findsNothing);
+      expect(find.byIcon(LucideIcons.shieldCheck), findsOneWidget);
+      expect(find.byIcon(LucideIcons.compass), findsOneWidget);
+    });
+
+    testWidgets('none saved: the five default icons', (tester) async {
+      await pump(tester, _FakeApi(_page([''])));
+      for (final icon in [
+        LucideIcons.users,
+        LucideIcons.milestone,
+        LucideIcons.shieldCheck,
+        LucideIcons.eye,
+        LucideIcons.compass,
+      ]) {
+        expect(find.byIcon(icon), findsOneWidget);
+      }
+    });
+
+    testWidgets('re-read on every open of the tab', (tester) async {
+      final api = _FakeApi(
+        _page(['']),
+        tabIcons: {'about': '/uploads/media/old-icon.png'},
+      );
+      await pump(tester, api);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(AboutScreen)),
+      );
+      container.read(guestNavigationProvider.notifier).state = 2;
+      await settle(tester);
+      container.read(guestNavigationProvider.notifier).state = 0;
+      await settle(tester);
+      final calls = api.configCalls;
+
+      api.tabIcons = {'about': '/uploads/media/new-icon.png'};
+      container.read(guestNavigationProvider.notifier).state = 2;
+      await settle(tester);
+
+      expect(api.configCalls, greaterThan(calls));
+      expect(networkUrls(tester), contains('${_bucket}new-icon.png'));
+      expect(networkUrls(tester), isNot(contains('${_bucket}old-icon.png')));
+    });
+  });
+
+  group('OUR STORY (storyParagraphs)', () {
+    testWidgets('the admin story, each paragraph in quotes', (tester) async {
+      await pump(
+        tester,
+        _FakeApi({
+          ..._page(['']),
+          'storyParagraphs': [
+            'At M4 Group, we believe.\n\n',
+            '  Second   one. ',
+          ],
+        }),
+      );
+      expect(shows(tester, '"At M4 Group, we believe."'), isTrue);
+      expect(shows(tester, '"Second one."'), isTrue);
+      expect(shows(tester, 'over a decade'), isFalse);
+    });
+
+    testWidgets('none saved: the app default story', (tester) async {
+      await pump(
+        tester,
+        _FakeApi({
+          ..._page(['']),
+          'storyParagraphs': <String>[],
+        }),
+      );
+      expect(shows(tester, 'over a decade'), isTrue);
+    });
+  });
+
+  group('Customer Views text (customViewsText)', () {
+    testWidgets('the admin text', (tester) async {
+      await pump(
+        tester,
+        _FakeApi({
+          ..._page(['']),
+          'customViewsText': 'Custom View is a  service.\n',
+        }),
+      );
+      await openStep(tester, 'CUSTOM VIEWS');
+      expect(shows(tester, '"Custom View is a service."'), isTrue);
+      expect(shows(tester, 'luxury is deeply personal'), isFalse);
+    });
+
+    testWidgets('none saved: the app default text', (tester) async {
+      await pump(
+        tester,
+        _FakeApi({
+          ..._page(['']),
+          'customViewsText': '',
+        }),
+      );
+      await openStep(tester, 'CUSTOM VIEWS');
+      expect(shows(tester, 'luxury is deeply personal'), isTrue);
+    });
+  });
+
+  group('philosophy section icons', () {
+    testWidgets('an upload, a known name (Eye) and an unknown one', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        _FakeApi({
+          ..._page(['']),
+          'sections': [
+            {
+              'title': 'Our Philosophy',
+              'icon': '/uploads/media/sprout.png',
+              'content': 'c',
+            },
+            {'title': 'Our Vision', 'icon': 'Eye', 'content': 'c'},
+            {'title': 'Our Mission', 'icon': 'Nope', 'content': 'c'},
+          ],
+        }),
+      );
+      await openStep(tester, 'PHILOSOPHY');
+      expect(networkUrls(tester), contains('${_bucket}sprout.png'));
+      // Eye: the step strip, the section header and Our Vision (it showed
+      // the people icon before). Users: the strip and the unknown name.
+      expect(find.byIcon(LucideIcons.eye), findsNWidgets(3));
+      expect(find.byIcon(LucideIcons.users), findsNWidgets(2));
+    });
+  });
+
+  group('even paragraph edges', () {
+    testWidgets('every step: even body copy, no Read more', (tester) async {
+      await pump(
+        tester,
+        _FakeApi({
+          ..._page(['']),
+          'milestones': [
+            {
+              'year': '2011',
+              'title': 'Foundation',
+              'desc': 'Our journey began.',
+            },
+          ],
+          'sections': [
+            {
+              'title': 'Our Mission',
+              'icon': 'Target',
+              'content': 'Line one\nLine two\n\nAfter a gap',
+            },
+          ],
+        }),
+      );
+      expect(shows(tester, 'over a decade'), isTrue);
+      for (final step in [
+        'JOURNEY',
+        '4 PILLARS',
+        'PHILOSOPHY',
+        'CUSTOM VIEWS',
+      ]) {
+        await openStep(tester, step);
+        expect(tester.takeException(), isNull, reason: step);
+        expect(find.text('Read more'), findsNothing, reason: step);
+        if (step == 'JOURNEY') {
+          expect(shows(tester, 'Our journey began.'), isTrue);
+        }
+        if (step == 'PHILOSOPHY') {
+          // The admin's line breaks stay: each line its own paragraph, and
+          // the blank line still separates the next block.
+          final texts = tester
+              .widgetList<ArticleText>(find.byType(ArticleText))
+              .map((w) => w.text)
+              .toList();
+          expect(texts, containsAll(['LINE ONE\n\nLINE TWO', 'AFTER A GAP']));
+        }
+        if (step == 'CUSTOM VIEWS') {
+          expect(shows(tester, 'EXPERIENCE THE FUTURE'), isTrue);
+        }
+      }
     });
   });
 
