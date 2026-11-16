@@ -110,7 +110,8 @@ class GuestMainShell extends ConsumerWidget {
 /// the same bar (see PortalBottomNav).
 const List<IconData> guestNavIcons = <IconData>[
   LucideIcons.home,
-  LucideIcons.building2,
+  // Properties: the compass, as on the customer, CP and investor bars.
+  LucideIcons.compass,
   LucideIcons.info,
   LucideIcons.briefcase,
   LucideIcons.headphones,
