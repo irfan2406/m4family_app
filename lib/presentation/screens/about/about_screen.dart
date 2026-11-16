@@ -91,6 +91,10 @@ const double _kStepIconAlphaGain = 1.25;
 /// Body copy here never folds behind a "Read more".
 const int _kNeverCollapse = 1 << 30;
 
+/// The 4 Pillars cards' side paddings tried, largest (the usual) first; the
+/// first at which every card's lines end together is used (_pillarLayout).
+const List<double> _kPillarSidePaddings = [20, 16, 14, 12, 10];
+
 /// The Admin Panel's Who We Are step icons: `aboutTabIcons` in the public
 /// config — `{about, journey, pillars, philosophy, custom}`, each an uploaded
 /// picture path or an icon name (web parity). Re-read on every open of the
@@ -136,6 +140,13 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
   int _currentStep = 0;
   Map<String, dynamic>? _cmsData;
   bool _isLoading = true;
+
+  /// The last 4 Pillars card layout and what it was worked out for.
+  Object? _pillarLayoutKey;
+  ({double sidePad, double height}) _pillarLayoutValue = (
+    sidePad: 20,
+    height: 0,
+  );
   String? _error;
 
   final _nameController = TextEditingController();
@@ -146,6 +157,7 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
 
   @override
   void dispose() {
+    PaintingBinding.instance.systemFonts.removeListener(_fontsChanged);
     _nameController.dispose();
     _phoneController.dispose();
     _emailController.dispose();
@@ -242,6 +254,13 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
   void initState() {
     super.initState();
     _fetchAboutContent();
+    PaintingBinding.instance.systemFonts.addListener(_fontsChanged);
+  }
+
+  /// The 4 Pillars layout is measured in the app's fonts, which Google Fonts
+  /// may deliver after the first layout: work it out again when they arrive.
+  void _fontsChanged() {
+    if (mounted) setState(() => _pillarLayoutKey = null);
   }
 
   /// `GET /api/cms/about-us`, fresh on every open so pictures and text saved
@@ -763,6 +782,22 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final colorScheme = Theme.of(context).colorScheme;
     final List pillars = (_cmsData?['pillars'] as List?) ?? _pillars;
+    final titleStyle = GoogleFonts.gelasio(
+      color: isDark ? Colors.white : const Color(0xFF0C312B),
+      fontSize: 11,
+      fontWeight: FontWeight.w700,
+      letterSpacing: 2,
+    );
+    // Readable, and shown in full: it was 9px at 68% with the letters
+    // squeezed together (-0.5), and cut off after three lines with "…".
+    final descStyle = GoogleFonts.inter(
+      color: (isDark ? Colors.white : const Color(0xFF0C312B)).withOpacity(
+        0.8,
+      ),
+      fontSize: 11,
+      fontWeight: FontWeight.w500,
+      height: 1.5,
+    );
 
     return Column(
       key: const ValueKey('step_2'),
@@ -770,110 +805,279 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
       children: [
         _buildSectionHeader(LucideIcons.shieldCheck, 'THE 4 PILLARS'),
         const SizedBox(height: 40),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            mainAxisSpacing: 16,
-            crossAxisSpacing: 16,
-            childAspectRatio: 0.8,
-          ),
-          itemCount: pillars.length,
-          itemBuilder: (context, idx) {
-            final pillar = pillars[idx];
-            final iconContent = _pillarIcon(
-              pillar['icon'],
-              idx,
-              isDark ? colorScheme.primary : _kIconGreen,
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final layout = _pillarLayout(
+              context,
+              pillars,
+              (constraints.maxWidth - 16) / 2,
+              titleStyle,
+              descStyle,
             );
+            return GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisSpacing: 16,
+                crossAxisSpacing: 16,
+                // Every card as tall as the one with the most text, so each
+                // description shows in full and the cards stay equal.
+                mainAxisExtent: layout.height,
+              ),
+              itemCount: pillars.length,
+              itemBuilder: (context, idx) {
+                final pillar = pillars[idx];
+                final iconContent = _pillarIcon(
+                  pillar['icon'],
+                  idx,
+                  isDark ? colorScheme.primary : _kIconGreen,
+                );
 
-            return Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: isDark
-                    ? Colors.white.withOpacity(0.03)
-                    : const Color(0xFFF4EFE3),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: isDark
-                      ? Colors.white.withOpacity(0.05)
-                      : Colors.black.withOpacity(0.05),
-                ),
-                boxShadow: isDark
-                    ? null
-                    : [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.04),
-                          blurRadius: 16,
-                          offset: const Offset(0, 6),
+                return Container(
+                  // Sides: room for the lines of every card to end together
+                  // (see _pillarLayout); top and bottom unchanged.
+                  padding: EdgeInsets.symmetric(
+                    horizontal: layout.sidePad,
+                    vertical: 20,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? Colors.white.withOpacity(0.03)
+                        : const Color(0xFFF4EFE3),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: isDark
+                          ? Colors.white.withOpacity(0.05)
+                          : Colors.black.withOpacity(0.05),
+                    ),
+                    boxShadow: isDark
+                        ? null
+                        : [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.04),
+                              blurRadius: 16,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      // "removed" in the Admin Panel: no icon tile at all.
+                      if (iconContent != null) ...[
+                        Container(
+                          width: 44,
+                          height: 44,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: (isDark ? colorScheme.primary : _kIconGreen)
+                                .withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: iconContent,
                         ),
+                        const SizedBox(height: 16),
                       ],
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  // "removed" in the Admin Panel: no icon tile at all.
-                  if (iconContent != null) ...[
-                    Container(
-                      width: 44,
-                      height: 44,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: (isDark ? colorScheme.primary : _kIconGreen)
-                            .withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(14),
+                      // A pillar title is one label and has to read as one line.
+                      // Wrapping put the longest one over two lines and, having no
+                      // space to break at, split it mid-word ("TRANSPARE / NCY").
+                      // The grid fixes each cell's width, so the title keeps its
+                      // designed size whenever it fits and scales down just enough
+                      // when it does not — at any card width and any system font
+                      // size, and whatever length a CMS-supplied title is.
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          pillar['title'].toString().toUpperCase(),
+                          maxLines: 1,
+                          softWrap: false,
+                          textAlign: TextAlign.center,
+                          style: titleStyle,
+                        ),
                       ),
-                      child: iconContent,
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                  // A pillar title is one label and has to read as one line.
-                  // Wrapping put the longest one over two lines and, having no
-                  // space to break at, split it mid-word ("TRANSPARE / NCY").
-                  // The grid fixes each cell's width, so the title keeps its
-                  // designed size whenever it fits and scales down just enough
-                  // when it does not — at any card width and any system font
-                  // size, and whatever length a CMS-supplied title is.
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      pillar['title'].toString().toUpperCase(),
-                      maxLines: 1,
-                      softWrap: false,
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.gelasio(
-                        color: isDark ? Colors.white : const Color(0xFF0C312B),
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 2,
+                      const SizedBox(height: 8),
+                      // Every line (the last too) starts at the same place,
+                      // all but the last end together, and the block is
+                      // centred (see _evenText / ArticleText.evenBlock).
+                      _evenText(
+                        _pillarDesc(pillar),
+                        descStyle,
+                        align: TextAlign.center,
+                        evenBlock: true,
                       ),
-                    ),
+                    ],
                   ),
-                  const SizedBox(height: 8),
-                  Flexible(
-                    child: Text(
-                      pillar['desc'],
-                      textAlign: TextAlign.center,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.inter(
-                        color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                            .withOpacity(0.68),
-                        fontSize: 9,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: -0.5,
-                        height: 1.4,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+                );
+              },
             );
           },
         ),
       ],
     ).animate().fadeIn();
+  }
+
+  /// [_evenText]'s blocks: the copy split at blank lines, each trimmed.
+  List<String> _evenBlocks(String text) => text
+      .replaceAll('\r\n', '\n')
+      .split(RegExp(r'\n[ \t]*\n+'))
+      .map((b) => b.trim())
+      .where((b) => b.isNotEmpty)
+      .toList();
+
+  /// The height [_evenText] takes for [text] at [width]: the same blocks,
+  /// line breaks and spacing it draws with (ArticleText.balancedHeight), at
+  /// the phone's text size. [at] is where the text will sit, for the default
+  /// text style it inherits there.
+  double _evenTextHeight(
+    BuildContext at,
+    String text,
+    TextStyle style,
+    double width, {
+    TextAlign align = TextAlign.start,
+    bool evenBlock = false,
+  }) {
+    final scaler = MediaQuery.textScalerOf(at);
+    final direction = Directionality.of(at);
+    final inherited = DefaultTextStyle.of(at).style;
+    final blankLine = (style.fontSize ?? 14) * (style.height ?? 1.0);
+    final blocks = _evenBlocks(text);
+    var height = 0.0;
+    for (var i = 0; i < blocks.length; i++) {
+      if (i > 0) height += blankLine;
+      height += ArticleText.balancedHeight(
+        blocks[i].split('\n').join('\n\n'),
+        style: style,
+        maxWidth: width,
+        direction: direction,
+        textScaler: scaler,
+        textAlign: align,
+        paragraphGap: 0,
+        inheritedStyle: inherited,
+        evenBlock: evenBlock,
+      );
+    }
+    return height;
+  }
+
+  /// A pillar's description as shown (`pillars[].desc`, trimmed).
+  String _pillarDesc(dynamic pillar) =>
+      (pillar['desc'] ?? '').toString().replaceAll('\r\n', '\n').trim();
+
+  /// Whether [_evenText] with `evenBlock` sets [text] at [width] with every
+  /// line but the last ending together without splitting a word (see
+  /// ArticleText.evenBlockIsEven) — used to give the cards more room before
+  /// any word is split.
+  bool _evenTextIsEven(
+    BuildContext at,
+    String text,
+    TextStyle style,
+    double width,
+  ) {
+    final scaler = MediaQuery.textScalerOf(at);
+    final direction = Directionality.of(at);
+    return _evenBlocks(text).every(
+      (block) => ArticleText.evenBlockIsEven(
+        block.split('\n').join('\n\n'),
+        style: style,
+        maxWidth: width,
+        direction: direction,
+        textScaler: scaler,
+        allowHyphens: false,
+      ),
+    );
+  }
+
+  /// The 4 Pillars cards' side padding and height.
+  ///
+  /// Side padding: the largest of [_kPillarSidePaddings] at which the text
+  /// of every card comes out even — each line but the last ending with the
+  /// others, at the phone's own font and text size. The "Touch" text needs
+  /// about 16px more room than 20px padding leaves: its first line can only
+  /// end evenly once "Building human connections" fits. When no padding
+  /// does it, the usual 20 — and the text that cannot end evenly in whole
+  /// words gets a long word split instead (ArticleText.evenBlock).
+  ///
+  /// Height: the tallest card's content (icon tile, title, text), the text
+  /// measured with the even-edged layout's own breaks (plain wrapping
+  /// under-counted its lines and the cards overflowed).
+  ///
+  /// [at] is the grid's own context: its default text style is the one the
+  /// cards' text inherits (this State's context sits above the Scaffold).
+  ({double sidePad, double height}) _pillarLayout(
+    BuildContext at,
+    List pillars,
+    double cardWidth,
+    TextStyle titleStyle,
+    TextStyle descStyle,
+  ) {
+    const vPad = 20.0 + 1.0; // the card's top/bottom padding and border
+    final scaler = MediaQuery.textScalerOf(at);
+    final direction = Directionality.of(at);
+    final inherited = DefaultTextStyle.of(at).style;
+    // Laying out the even-length lines tries several measures: work it out
+    // once per text, width and text size, not on every rebuild.
+    final key = Object.hashAll([
+      cardWidth,
+      scaler,
+      direction,
+      inherited,
+      titleStyle,
+      descStyle,
+      for (final pillar in pillars) ...[
+        pillar['title']?.toString(),
+        pillar['desc']?.toString(),
+        pillar['icon'] is String ? pillar['icon'] : pillar['icon'] != null,
+      ],
+    ]);
+    if (key == _pillarLayoutKey) return _pillarLayoutValue;
+    var sidePad = _kPillarSidePaddings.first;
+    for (final pad in _kPillarSidePaddings) {
+      final width = cardWidth - 2 * (pad + 1);
+      if (width > 0 &&
+          pillars.every(
+            (pillar) =>
+                _evenTextIsEven(at, _pillarDesc(pillar), descStyle, width),
+          )) {
+        sidePad = pad;
+        break;
+      }
+    }
+    final textWidth = cardWidth - 2 * (sidePad + 1);
+    if (textWidth <= 0) return (sidePad: sidePad, height: 0);
+    var tallest = 0.0;
+    for (final pillar in pillars) {
+      final rawIcon = pillar['icon'];
+      final hasIcon = !(rawIcon is String &&
+          rawIcon.trim().toLowerCase() == 'removed');
+      final title = TextPainter(
+        text: TextSpan(
+          text: pillar['title'].toString().toUpperCase(),
+          // As the title's Text resolves it (inherits its line height).
+          style: inherited.merge(titleStyle),
+        ),
+        textDirection: direction,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      final desc = _evenTextHeight(
+        at,
+        _pillarDesc(pillar),
+        descStyle,
+        textWidth,
+        align: TextAlign.center,
+        evenBlock: true,
+      );
+      final h = (hasIcon ? 44 + 16 : 0) + title.height + 8 + desc;
+      title.dispose();
+      if (h > tallest) tallest = h;
+    }
+    // +1 so sub-pixel rounding can never make the content a hair too tall.
+    _pillarLayoutKey = key;
+    return _pillarLayoutValue = (
+      sidePad: sidePad,
+      height: tallest + 2 * vPad + 1,
+    );
   }
 
   Widget _buildPhilosophyStep() {
@@ -1083,17 +1287,17 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
   /// "Read more". The admin's own line breaks stay: each line starts a new
   /// paragraph, and a blank line still leaves a blank line. A paragraph's
   /// last line keeps its natural spacing, centred for centred copy.
+  ///
+  /// [evenBlock] (centred copy in a narrow card): a centred block whose
+  /// lines all start together and, but for the last, end together — see
+  /// ArticleText.evenBlock.
   Widget _evenText(
     String text,
     TextStyle style, {
     TextAlign align = TextAlign.start,
+    bool evenBlock = false,
   }) {
-    final blocks = text
-        .replaceAll('\r\n', '\n')
-        .split(RegExp(r'\n[ \t]*\n+'))
-        .map((b) => b.trim())
-        .where((b) => b.isNotEmpty)
-        .toList();
+    final blocks = _evenBlocks(text);
     final blankLine = (style.fontSize ?? 14) * (style.height ?? 1.0);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1108,6 +1312,7 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
             textAlign: align,
             paragraphGap: 0,
             balancedJustify: true,
+            evenBlock: evenBlock,
           ),
         ],
       ],

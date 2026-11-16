@@ -56,6 +56,8 @@ class _ArticleLine {
     required this.wordSpacing,
     required this.paragraph,
     this.fits = true,
+    this.full = false,
+    this.splitsWord = false,
   });
 
   /// The words on this line.
@@ -75,6 +77,144 @@ class _ArticleLine {
   /// False for a single word wider than the column even when tightened (a
   /// long link): that line wraps normally instead of running off the edge.
   final bool fits;
+
+  /// True when the line is set exactly to the measure (not a paragraph's
+  /// last line, and within the spacing limits).
+  final bool full;
+
+  /// True when the line ends inside a word split across lines
+  /// ([ArticleText.evenBlock]'s last resort).
+  final bool splitsWord;
+}
+
+/// [ArticleText.evenBlock]: the narrowest measure tried, as a share of the
+/// available width.
+const double _kEvenBlockMinShare = 0.75;
+
+/// [ArticleText.evenBlock]: the opening-up limits tried, as multiples of the
+/// normal ones, smallest first. A narrow card column often cannot take one
+/// line length within the normal limits (a long word forces a short line);
+/// the smallest raise that can is used, so only a card that needs wider
+/// spacing gets it — at most 2x: beyond that the gaps read as holes (the
+/// "Touch" pillar needed 3.5x), so such copy has a long word split instead
+/// (see [ArticleText.evenBlock]). Tightening is never raised: words would
+/// touch.
+const List<double> _kEvenBlockLimitScales = [1.0, 1.25, 1.5, 1.75, 2.0];
+
+/// [ArticleText.evenBlock]'s last resort: what a split word costs in the
+/// line breaking, so lines break between words whenever that is as good.
+const double _kHyphenPenalty = 1.0;
+
+/// Prefixes a long word may be split after. The short ones only before a
+/// consonant ("re-lationships", never "re-ality").
+const List<String> _kHyphenPrefixes = [
+  'trans', 'inter', 'under', 'over', 'con', 'com', 'dis', 'pre', //
+  'ex', 'in', 'im', 're', 'de', 'un',
+];
+const Set<String> _kShortPrefixes = {'ex', 'in', 'im', 're', 'de', 'un'};
+
+/// Endings a long word may be split before, by how the split sits:
+/// - [_kSuffixesPlain]: right before the ending ("connec-tions",
+///   "build-ing");
+/// - [_kSuffixesAfterT]: before it, or one letter earlier after a "t"
+///   ("authentic-ity", "iden-tity");
+/// - [_kSuffixesTakeConsonant]: the consonant before goes with the ending
+///   ("confi-dence", "experi-ence").
+/// A doubled consonant before any ending is split between ("run-ning",
+/// "excel-lence").
+const List<String> _kSuffixesPlain = [
+  'tions', 'tion', 'sions', 'sion', 'ments', 'ment', 'nesses', 'ness', //
+  'ships', 'ship', 'fully', 'ful', 'less', 'ings', 'ing', 'ables', 'able',
+];
+const List<String> _kSuffixesAfterT = ['ities', 'ity'];
+const List<String> _kSuffixesTakeConsonant = [
+  'ences',
+  'ence',
+  'ances',
+  'ance',
+  'ible',
+  'ously',
+  'ous',
+  'ively',
+  'ive',
+];
+
+/// Where [ArticleText.evenBlock] may split a long word, as a last resort:
+/// the word's parts in order (joined, they give the word back). Only safe
+/// points — after a hyphen the word already has ("buyer-" / "first"),
+/// between a doubled consonant ("con-nections"), after a common prefix or
+/// before a common ending — and every part keeps at least two letters (the
+/// last at least three). Words under seven letters, and words with digits
+/// or marks inside, stay whole.
+List<String> _hyphenParts(String word) {
+  if (word.contains('-')) {
+    final parts = <String>[];
+    var start = 0;
+    for (var i = 0; i < word.length - 1; i++) {
+      if (word[i] == '-' && i > start) {
+        parts.add(word.substring(start, i + 1));
+        start = i + 1;
+      }
+    }
+    parts.add(word.substring(start));
+    return parts;
+  }
+  final m = RegExp(r'^([^A-Za-z]*)([A-Za-z]+)([^A-Za-z]*)$').firstMatch(word);
+  if (m == null) return [word];
+  final lead = m.group(1)!;
+  final core = m.group(2)!;
+  final tail = m.group(3)!;
+  if (core.length < 7) return [word];
+  final lower = core.toLowerCase();
+  const vowels = 'aeiouy';
+  bool consonant(int i) => !vowels.contains(lower[i]);
+  bool doubled(int c) =>
+      c >= 2 && lower[c - 1] == lower[c - 2] && consonant(c - 1);
+  final cuts = <int>{};
+  for (final pre in _kHyphenPrefixes) {
+    final c = pre.length;
+    if (!lower.startsWith(pre) || lower.length - c < 4) continue;
+    if (_kShortPrefixes.contains(pre) && !consonant(c)) continue;
+    cuts.add(c);
+  }
+  void ending(String suf, int Function(int c) place) {
+    if (!lower.endsWith(suf) || lower.length - suf.length < 4) return;
+    var c = lower.length - suf.length;
+    c = doubled(c) ? c - 1 : place(c);
+    cuts.add(c);
+  }
+
+  for (final suf in _kSuffixesPlain) {
+    ending(suf, (c) => c);
+  }
+  for (final suf in _kSuffixesAfterT) {
+    ending(suf, (c) => lower[c - 1] == 't' ? c - 1 : c);
+  }
+  for (final suf in _kSuffixesTakeConsonant) {
+    ending(suf, (c) => consonant(c - 1) ? c - 1 : c);
+  }
+  for (var c = 2; c < lower.length - 2; c++) {
+    if (lower[c - 1] == lower[c] && consonant(c)) cuts.add(c);
+  }
+  final kept = <int>[];
+  var last = 0;
+  for (final c in cuts.toList()..sort()) {
+    if (c - last >= 2 && core.length - c >= 3) {
+      kept.add(c);
+      last = c;
+    }
+  }
+  if (kept.isEmpty) return [word];
+  final parts = <String>[];
+  var s = 0;
+  for (final c in kept) {
+    parts.add(core.substring(s, c));
+    s = c;
+  }
+  parts.add(core.substring(s));
+  parts[0] = lead + parts[0];
+  parts[parts.length - 1] = parts.last + tail;
+  return parts;
 }
 
 class ArticleText extends StatefulWidget {
@@ -87,6 +227,7 @@ class ArticleText extends StatefulWidget {
     this.textAlign = TextAlign.start,
     this.paragraphGap,
     this.balancedJustify = false,
+    this.evenBlock = false,
   });
 
   /// The article copy (may contain its own paragraph breaks).
@@ -118,6 +259,106 @@ class ArticleText extends StatefulWidget {
   /// centred copy). Otherwise overrides [textAlign].
   final bool balancedJustify;
 
+  /// With [balancedJustify] and [TextAlign.center], for a narrow column
+  /// (e.g. a card): a centred block whose lines — the last too — all start
+  /// at its start, and all but a paragraph's last share one length. The
+  /// measure is narrowed (down to [_kEvenBlockMinShare] of the width) until
+  /// each of those lines can be set to it within the small spacing limits;
+  /// when no measure can, the opening-up limits are raised a step at a time
+  /// ([_kEvenBlockLimitScales], at most 2x) — the smallest raise that gives
+  /// equal lines. Copy that would need more has a long word split at a safe
+  /// point ("con-" / "nections"; [_hyphenParts]) — as few as possible — and
+  /// only if even that cannot give equal lines keeps the normal spacing
+  /// with a few short lines. Without [evenBlock], a line that cannot reach
+  /// the full width stays short and centred.
+  final bool evenBlock;
+
+  /// The height a [balancedJustify] [ArticleText] takes for [text] at
+  /// [maxWidth], shown in full (no Read more): the same line breaks and the
+  /// same per-line spacing it draws with, measured line by line. For a
+  /// parent that must size a box to fit it, e.g. equal-height cards.
+  ///
+  /// [inheritedStyle] is the [DefaultTextStyle] where the text will sit: a
+  /// drawn line takes from it whatever [style] leaves unset (its line height,
+  /// say), so the measure must too.
+  static double balancedHeight(
+    String text, {
+    required TextStyle style,
+    required double maxWidth,
+    TextDirection direction = TextDirection.ltr,
+    TextScaler textScaler = TextScaler.noScaling,
+    TextAlign textAlign = TextAlign.start,
+    double? paragraphGap,
+    TextStyle? inheritedStyle,
+    bool evenBlock = false,
+  }) {
+    // What a drawn line's Text resolves to: the inherited style under ours.
+    final drawn = inheritedStyle?.merge(style) ?? style;
+    final normal = _normalizeArticle(text);
+    if (normal.isEmpty || maxWidth <= 0) return 0;
+    final layout = _ArticleTextState._layoutLines(
+      normal.split('\n\n'),
+      maxWidth,
+      direction,
+      textScaler,
+      style,
+      textAlign == TextAlign.center,
+      evenBlock,
+    );
+    final lines = layout.lines;
+    final gap = paragraphGap ?? (style.fontSize ?? 14) * (style.height ?? 1.0);
+    var height = 0.0;
+    for (var i = 0; i < lines.length; i++) {
+      final line = lines[i];
+      if (i > 0 && line.paragraph != lines[i - 1].paragraph) height += gap;
+      // As drawn: a fitting line on one line with its own spacing; a word
+      // too wide for the column wraps at the natural spacing.
+      final painter = TextPainter(
+        text: TextSpan(
+          text: line.text,
+          style: line.fits
+              ? drawn.copyWith(
+                  letterSpacing:
+                      (style.letterSpacing ?? 0) + line.letterSpacing,
+                  wordSpacing: (style.wordSpacing ?? 0) + line.wordSpacing,
+                )
+              : drawn,
+        ),
+        textDirection: direction,
+        textScaler: textScaler,
+        maxLines: line.fits ? 1 : null,
+        // (a too-wide word wraps within the block it is drawn in)
+      )..layout(maxWidth: line.fits ? double.infinity : layout.measure);
+      height += painter.height;
+      painter.dispose();
+    }
+    return height;
+  }
+
+  /// Whether an [evenBlock] layout of [text] at [maxWidth] sets every line
+  /// but each paragraph's last to one length within its spacing limits. For
+  /// a parent choosing room for the text, e.g. a card's side padding.
+  static bool evenBlockIsEven(
+    String text, {
+    required TextStyle style,
+    required double maxWidth,
+    TextDirection direction = TextDirection.ltr,
+    TextScaler textScaler = TextScaler.noScaling,
+    bool allowHyphens = true,
+  }) {
+    final normal = _normalizeArticle(text);
+    if (normal.isEmpty) return true;
+    if (maxWidth <= 0) return false;
+    return _ArticleTextState._evenBlockLines(
+      normal.split('\n\n'),
+      maxWidth,
+      direction,
+      textScaler,
+      style,
+      hyphenation: allowHyphens,
+    ).even;
+  }
+
   @override
   State<ArticleText> createState() => _ArticleTextState();
 }
@@ -125,11 +366,34 @@ class ArticleText extends StatefulWidget {
 class _ArticleTextState extends State<ArticleText> {
   bool _expanded = false;
 
+  @override
+  void initState() {
+    super.initState();
+    PaintingBinding.instance.systemFonts.addListener(_fontsChanged);
+  }
+
+  @override
+  void dispose() {
+    PaintingBinding.instance.systemFonts.removeListener(_fontsChanged);
+    super.dispose();
+  }
+
+  /// A font that arrives after the lines were laid out (Google Fonts are
+  /// fetched at runtime) changes every width: lay them out again, rather
+  /// than keep spacing worked out with the fallback font.
+  void _fontsChanged() {
+    if (mounted) setState(() => _linesKey = null);
+  }
+
   /// The last balanced layout and what it was computed for: breaking the
   /// lines measures every word, so it is redone only when the copy, width,
   /// style or direction changes — not on every rebuild (e.g. Read more).
   Object? _linesKey;
   List<_ArticleLine> _lines = const [];
+
+  /// The measure [_lines] are set to (the full width, or an
+  /// [ArticleText.evenBlock]'s narrower block).
+  double _measure = 0;
 
   /// The normalised copy as one span. With [ArticleText.paragraphGap] set, the
   /// blank line between paragraphs is drawn from a small, fixed-height newline
@@ -163,55 +427,107 @@ class _ArticleTextState extends State<ArticleText> {
   /// [_kMaxExtraLetterSpacing] / [_kMaxExtraWordSpacing] or tightening within
   /// [_kMaxShrinkLetterSpacing] / [_kMaxShrinkWordSpacing]. Breaking word by
   /// word instead left a line well short whenever a long word came next.
-  List<_ArticleLine> _balancedLines(
+  ///
+  /// Static (given the [style] and whether the copy is [centred]) so that
+  /// [ArticleText.balancedHeight] measures with exactly the same breaks.
+  static List<_ArticleLine> _balancedLines(
     List<String> paragraphs,
     double maxWidth,
     TextDirection direction,
-  ) {
-    double measure(String s) => (TextPainter(
-      text: TextSpan(text: s, style: widget.style),
+    TextScaler scaler,
+    TextStyle style,
+    bool centred, [
+    Map<String, double>? widthCache,
+    double limitScale = 1.0,
+    bool hyphenate = false,
+  ]) {
+    // The opening-up limits, raised by [limitScale] only when
+    // [_evenBlockLines] cannot set every line to one length within the
+    // normal ones. The tightening limits never change (words would touch).
+    final maxLetter = _kMaxExtraLetterSpacing * limitScale;
+    final maxWord = _kMaxExtraWordSpacing * limitScale;
+    const shrinkLetter = _kMaxShrinkLetterSpacing;
+    const shrinkWord = _kMaxShrinkWordSpacing;
+    // Measured at the phone's text size, as the lines are drawn: measuring
+    // at 1.0 let lines run past the edge with a larger system font.
+    double layoutWidth(String s) => (TextPainter(
+      text: TextSpan(text: s, style: style),
       textDirection: direction,
+      textScaler: scaler,
       maxLines: 1,
     )..layout()).width;
+    // [widthCache]: one cache across the measures [_evenBlockLines] tries.
+    double measure(String s) => widthCache == null
+        ? layoutWidth(s)
+        : widthCache.putIfAbsent(s, () => layoutWidth(s));
     // A hair of slack so rounding can never push a line past the edge.
     final target = maxWidth - 0.5;
-    final centred = widget.textAlign == TextAlign.center;
     final space = measure('x x') - measure('xx');
 
     final lines = <_ArticleLine>[];
+    final hyphenWidth = hyphenate ? measure('-') : 0.0;
     for (var p = 0; p < paragraphs.length; p++) {
-      final words = paragraphs[p].split(' ');
-      final n = words.length;
-      final widths = [for (final w in words) measure(w)];
+      // The pieces lines are built from: whole words, or — with [hyphenate]
+      // — the parts a long word may be split into ([_hyphenParts]).
+      // wordEnd[k]: tokens[k] ends a word (a space follows it). Without
+      // [hyphenate] every token is a whole word, as it always was.
+      final tokens = <String>[];
+      final wordEnd = <bool>[];
+      for (final word in paragraphs[p].split(' ')) {
+        final parts = hyphenate ? _hyphenParts(word) : [word];
+        for (var k = 0; k < parts.length; k++) {
+          tokens.add(parts[k]);
+          wordEnd.add(k == parts.length - 1);
+        }
+      }
+      final n = tokens.length;
+      final widths = [for (final t in tokens) measure(t)];
 
-      // Cost of setting words [i, j) on one line: the squared share of the
+      // A line ending at token j splits a word when that token does not end
+      // one; a hyphen is then added, unless the part already ends in one
+      // ("buyer-" of "buyer-first").
+      bool splitsWord(int j) => !wordEnd[j - 1];
+      bool addsHyphen(int j) => splitsWord(j) && !tokens[j - 1].endsWith('-');
+      String lineText(int i, int j) {
+        final b = StringBuffer();
+        for (var k = i; k < j; k++) {
+          b.write(tokens[k]);
+          if (k < j - 1 && wordEnd[k]) b.write(' ');
+        }
+        if (addsHyphen(j)) b.write('-');
+        return b.toString();
+      }
+
+      // Cost of setting tokens [i, j) on one line: the squared share of the
       // allowed adjustment it needs. A line that needs more than the limits
       // allow is still possible (it is then only partly filled) but costs
-      // heavily, so it is chosen only when nothing better exists.
+      // heavily, so it is chosen only when nothing better exists. A split
+      // word adds [_kHyphenPenalty].
       double lineCost(int i, int j) {
-        var natural = space * (j - i - 1);
-        var chars = j - i - 1;
+        var natural = addsHyphen(j) ? hyphenWidth : 0.0;
+        var chars = addsHyphen(j) ? 1 : 0;
+        var spaces = 0;
         for (var k = i; k < j; k++) {
           natural += widths[k];
-          chars += words[k].length;
+          chars += tokens[k].length;
+          if (k < j - 1 && wordEnd[k]) spaces++;
         }
-        final spaces = j - i - 1;
+        natural += space * spaces;
+        chars += spaces;
+        final split = splitsWord(j) ? _kHyphenPenalty : 0.0;
         final delta = target - natural;
         final isLast = j == n;
         if (delta < 0) {
-          final shrink =
-              chars * _kMaxShrinkLetterSpacing +
-              spaces * _kMaxShrinkWordSpacing;
+          final shrink = chars * shrinkLetter + spaces * shrinkWord;
           final ratio = shrink > 0 ? -delta / shrink : double.infinity;
           // Too wide even when tightened: only a lone word may do that.
           if (ratio > 1) return j - i == 1 ? 1e6 : double.infinity;
-          return ratio * ratio;
+          return ratio * ratio + split;
         }
         if (isLast) return 0; // A paragraph's last line is never stretched.
-        final stretch =
-            chars * _kMaxExtraLetterSpacing + spaces * _kMaxExtraWordSpacing;
+        final stretch = chars * maxLetter + spaces * maxWord;
         final ratio = stretch > 0 ? delta / stretch : 1e3;
-        return ratio <= 1 ? ratio * ratio : 1e3 * ratio * ratio;
+        return (ratio <= 1 ? ratio * ratio : 1e3 * ratio * ratio) + split;
       }
 
       // best[j] = lowest total cost of setting words [0, j).
@@ -234,60 +550,207 @@ class _ArticleTextState extends State<ArticleText> {
       for (var j = n; j > 0; j = from[j]) {
         breaks.add(j);
       }
-      final lineWords = <List<String>>[];
+      final spans = <(int, int)>[];
       var start = 0;
       for (final end in breaks.reversed) {
-        lineWords.add(words.sublist(start, end));
+        spans.add((start, end));
         start = end;
       }
 
-      for (var i = 0; i < lineWords.length; i++) {
-        final text = lineWords[i].join(' ');
-        final spaces = lineWords[i].length - 1;
-        final isLast = i == lineWords.length - 1;
+      for (var i = 0; i < spans.length; i++) {
+        final (lineStart, lineEnd) = spans[i];
+        final text = lineText(lineStart, lineEnd);
+        final spaces = ' '.allMatches(text).length;
+        final isLast = i == spans.length - 1;
         final delta = target - measure(text);
         final fits =
-            delta +
-                text.length * _kMaxShrinkLetterSpacing +
-                spaces * _kMaxShrinkWordSpacing >=
-            0;
+            delta + text.length * shrinkLetter + spaces * shrinkWord >= 0;
         // Letters and spaces take the same share of their limits, so every
         // line keeps the same texture (no airy line next to a tight one).
         var letter = 0.0;
         var word = 0.0;
-        final capacity =
-            text.length * _kMaxExtraLetterSpacing +
-            spaces * _kMaxExtraWordSpacing;
+        final capacity = text.length * maxLetter + spaces * maxWord;
         // Centred copy: a line the limits cannot carry to the edge keeps its
         // natural spacing and is centred, instead of being opened up and
         // still falling short (wider gaps for nothing).
         final centredShort = centred && delta > capacity;
         if (fits && delta > 0 && !isLast && !centredShort) {
           final share = (delta / capacity).clamp(0.0, 1.0);
-          letter = share * _kMaxExtraLetterSpacing;
-          word = spaces > 0 ? share * _kMaxExtraWordSpacing : 0;
+          letter = share * maxLetter;
+          word = spaces > 0 ? share * maxWord : 0;
         } else if (fits && delta < 0) {
           // Tighten (any line, the last included) just enough to fit.
-          final capacity =
-              text.length * _kMaxShrinkLetterSpacing +
-              spaces * _kMaxShrinkWordSpacing;
+          final capacity = text.length * shrinkLetter + spaces * shrinkWord;
           final share = (-delta / capacity).clamp(0.0, 1.0);
-          letter = -share * _kMaxShrinkLetterSpacing;
-          word = spaces > 0 ? -share * _kMaxShrinkWordSpacing : 0;
+          letter = -share * shrinkLetter;
+          word = spaces > 0 ? -share * shrinkWord : 0;
         }
         lines.add(
           _ArticleLine(
             text: text,
-            rest: lineWords.sublist(i).expand((w) => w).join(' '),
+            rest: lineText(lineStart, n),
             letterSpacing: letter,
             wordSpacing: word,
             paragraph: p,
             fits: fits,
+            // Set to the measure: tightened to it, or opened up to it within
+            // the limits.
+            full: !isLast && fits && delta <= capacity,
+            splitsWord: splitsWord(lineEnd),
           ),
         );
       }
     }
     return lines;
+  }
+
+  /// [ArticleText.evenBlock]: the widest measure, from [maxWidth] down to
+  /// [_kEvenBlockMinShare] of it, at which every line but each paragraph's
+  /// last reaches the measure within the spacing limits, so all of them
+  /// share one length. When none does even at the largest raise, the copy
+  /// keeps the normal spacing: the measure (at the normal limits) with the
+  /// fewest short lines. Returns the lines and the measure — the block's
+  /// width, which the lines start against.
+  ///
+  /// With [hyphenation], whole words are tried first (every limit, every
+  /// measure); only when they cannot give equal lines may a long word be
+  /// split ([_hyphenParts]) — the last resort, at the normal limits first.
+  static ({List<_ArticleLine> lines, double measure, bool even})
+  _evenBlockLines(
+    List<String> paragraphs,
+    double maxWidth,
+    TextDirection direction,
+    TextScaler scaler,
+    TextStyle style, {
+    bool hyphenation = true,
+  }) {
+    final cache = <String, double>{};
+    // Every line set out at one measure and spacing; null when one of its
+    // words would have to wrap inside the measure.
+    List<_ArticleLine>? layOut(double measure, double scale, bool split) {
+      final lines = _balancedLines(
+        paragraphs,
+        measure,
+        direction,
+        scaler,
+        style,
+        true,
+        cache,
+        scale,
+        split,
+      );
+      // Never narrower than a word: it would have to wrap mid-word.
+      if (measure < maxWidth && lines.any((l) => !l.fits)) return null;
+      return lines;
+    }
+
+    int shortLines(List<_ArticleLine> lines) {
+      var short = 0;
+      for (var i = 0; i < lines.length; i++) {
+        final paragraphEnd =
+            i == lines.length - 1 ||
+            lines[i + 1].paragraph != lines[i].paragraph;
+        if (!paragraphEnd && !lines[i].full) short++;
+      }
+      return short;
+    }
+
+    // Whole words: the normal limits first, raised a step at a time only
+    // when no measure in range sets every line to one length — so the
+    // spacing stays as small as equal lines allow. Meanwhile keep the
+    // fallback: normal spacing, fewest short lines, widest measure.
+    List<_ArticleLine>? best;
+    var bestMeasure = maxWidth;
+    var fewestShort = -1;
+    for (final scale in _kEvenBlockLimitScales) {
+      for (
+        var measure = maxWidth;
+        measure >= maxWidth * _kEvenBlockMinShare;
+        measure -= 1
+      ) {
+        final lines = layOut(measure, scale, false);
+        if (lines == null) continue;
+        final short = shortLines(lines);
+        if (short == 0) return (lines: lines, measure: measure, even: true);
+        if (scale == 1.0 && (best == null || short < fewestShort)) {
+          best = lines;
+          bestMeasure = measure;
+          fewestShort = short;
+        }
+      }
+    }
+
+    // Last resort: split long words — the layout with the fewest splits,
+    // then the smallest spacing, then the widest measure.
+    if (hyphenation) {
+      List<_ArticleLine>? split;
+      var splitMeasure = maxWidth;
+      var fewestSplits = -1;
+      search:
+      for (final scale in _kEvenBlockLimitScales) {
+        for (
+          var measure = maxWidth;
+          measure >= maxWidth * _kEvenBlockMinShare;
+          measure -= 1
+        ) {
+          final lines = layOut(measure, scale, true);
+          if (lines == null || shortLines(lines) != 0) continue;
+          final splits = lines.where((l) => l.splitsWord).length;
+          if (split == null || splits < fewestSplits) {
+            split = lines;
+            splitMeasure = measure;
+            fewestSplits = splits;
+            // Whole words could not do it: one split is the least there is.
+            if (splits <= 1) break search;
+          }
+        }
+      }
+      if (split != null) {
+        return (lines: split, measure: splitMeasure, even: true);
+      }
+    }
+    return (
+      lines:
+          best ??
+          _balancedLines(paragraphs, maxWidth, direction, scaler, style, true),
+      measure: bestMeasure,
+      even: false,
+    );
+  }
+
+  /// The lines a [balancedJustify] layout draws, and the measure they are
+  /// set to: [_evenBlockLines] for an [ArticleText.evenBlock] centred block,
+  /// else [_balancedLines] at the full width.
+  static ({List<_ArticleLine> lines, double measure}) _layoutLines(
+    List<String> paragraphs,
+    double maxWidth,
+    TextDirection direction,
+    TextScaler scaler,
+    TextStyle style,
+    bool centred,
+    bool evenBlock,
+  ) {
+    if (evenBlock && centred) {
+      final even = _evenBlockLines(
+        paragraphs,
+        maxWidth,
+        direction,
+        scaler,
+        style,
+      );
+      return (lines: even.lines, measure: even.measure);
+    }
+    return (
+      lines: _balancedLines(
+        paragraphs,
+        maxWidth,
+        direction,
+        scaler,
+        style,
+        centred,
+      ),
+      measure: maxWidth,
+    );
   }
 
   Widget _readMoreToggle() {
@@ -323,15 +786,28 @@ class _ArticleTextState extends State<ArticleText> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
+        final scaler = MediaQuery.textScalerOf(context);
         final key = Object.hash(
           text,
           constraints.maxWidth,
           widget.style,
           direction,
           widget.textAlign,
+          scaler,
+          widget.evenBlock,
         );
         if (key != _linesKey) {
-          _lines = _balancedLines(paragraphs, constraints.maxWidth, direction);
+          final layout = _layoutLines(
+            paragraphs,
+            constraints.maxWidth,
+            direction,
+            scaler,
+            widget.style,
+            centred,
+            widget.evenBlock,
+          );
+          _lines = layout.lines;
+          _measure = layout.measure;
           _linesKey = key;
         }
         final lines = _lines;
@@ -380,15 +856,27 @@ class _ArticleTextState extends State<ArticleText> {
               label: text.replaceAll('\n\n', '\n'),
               child: ExcludeSemantics(
                 // Centred copy: full width, so a short last line is centred
-                // under the full ones. Start-aligned copy is unchanged.
+                // under the full ones. An even block: the block (its
+                // measure wide) centred, every line — the last too —
+                // starting at its start. Start-aligned copy is unchanged.
                 child: SizedBox(
                   width: centred ? constraints.maxWidth : null,
-                  child: Column(
-                    crossAxisAlignment: centred
-                        ? CrossAxisAlignment.center
-                        : CrossAxisAlignment.start,
-                    children: children,
-                  ),
+                  child: centred && widget.evenBlock
+                      ? Center(
+                          child: SizedBox(
+                            width: _measure,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: children,
+                            ),
+                          ),
+                        )
+                      : Column(
+                          crossAxisAlignment: centred
+                              ? CrossAxisAlignment.center
+                              : CrossAxisAlignment.start,
+                          children: children,
+                        ),
                 ),
               ),
             ),

@@ -94,10 +94,16 @@ void main() {
     WidgetTester tester,
     _FakeApi api, {
     bool embedded = true,
+    double width = 411,
+    double textScale = 1.0,
   }) async {
     tester.view.devicePixelRatio = 1.0;
-    tester.view.physicalSize = const Size(411, 3000);
-    addTearDown(tester.view.reset);
+    tester.view.physicalSize = Size(width, 3000);
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
+    addTearDown(() {
+      tester.view.reset();
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+    });
     await tester.pumpWidget(
       ProviderScope(
         overrides: [apiClientProvider.overrideWithValue(api)],
@@ -399,6 +405,51 @@ void main() {
       expect(find.byIcon(LucideIcons.eye), findsNWidgets(3));
       expect(find.byIcon(LucideIcons.users), findsNWidgets(2));
     });
+  });
+
+  group('4 pillars cards', () {
+    // The live descriptions (102–122 characters), one with the leading space
+    // and trailing line break the admin saved.
+    const descs = [
+      'Integrity is our identity, transparency is our reality. We '
+          'communicate with clarity that delivers confidence.\n',
+      'We value time and maintain its sanctity by delivering not just '
+          'on-time but ahead of agreed timelines.\n',
+      ' Building human connections founded in authenticity, crafting '
+          'buyer-first experiences that lead to lasting relationships.\n',
+      'We do not claim trust; we build it, one home at a time. Honoring '
+          'our commitments and pursuing excellence.',
+    ];
+    final page = {
+      ..._page(['']),
+      'pillars': [
+        for (final (i, t) in [
+          'TRANSPARENCY',
+          'TIMELY DELIVERY',
+          'TOUCH',
+          'TRUST',
+        ].indexed)
+          {'title': t, 'desc': descs[i], 'icon': 'ShieldCheck'},
+      ],
+    };
+
+    for (final width in [320.0, 360.0, 411.0]) {
+      for (final scale in [1.0, 1.3, 1.5]) {
+        testWidgets('${width.toInt()}dp @ ${scale}x: whole text, cards fit', (
+          tester,
+        ) async {
+          await pump(tester, _FakeApi(page), width: width, textScale: scale);
+          await openStep(tester, '4 PILLARS');
+          // No card overflows (a RenderFlex overflow is reported here).
+          expect(tester.takeException(), isNull);
+          // Every description in full: no three-line cut with "…".
+          for (final d in descs) {
+            expect(shows(tester, d.trim()), isTrue, reason: d);
+          }
+          expect(find.textContaining('…'), findsNothing);
+        });
+      }
+    }
   });
 
   group('even paragraph edges', () {
