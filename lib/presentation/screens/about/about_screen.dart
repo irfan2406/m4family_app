@@ -1609,6 +1609,8 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
 
   /// A section's icon (`sections[].icon`): an uploaded picture fills the
   /// tile (32px inside the 48px tile, as on the web), else the named icon.
+  /// Both in [color]: the picture's own dark grey-green line art stood out
+  /// next to the green named icons ("Our Vision", "Our Mission").
   Widget _sectionIconWidget(dynamic raw, Color color) {
     final s = raw?.toString().trim() ?? '';
     final fallback = Icon(_sectionIcon(s), color: color, size: 22);
@@ -1620,6 +1622,10 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
       width: 32,
       height: 32,
       fit: BoxFit.contain,
+      // The drawing in [color], its transparency kept (the uploads are line
+      // art on a transparent background).
+      color: color,
+      colorBlendMode: BlendMode.srcIn,
       fadeInDuration: Duration.zero,
       fadeOutDuration: Duration.zero,
       placeholder: (c, u) => const SizedBox.shrink(),

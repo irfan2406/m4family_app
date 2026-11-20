@@ -400,6 +400,12 @@ void main() {
       );
       await openStep(tester, 'PHILOSOPHY');
       expect(networkUrls(tester), contains('${_bucket}sprout.png'));
+      // The uploaded picture is drawn in the same green as the named icons.
+      final sprout = tester
+          .widgetList<CachedNetworkImage>(find.byType(CachedNetworkImage))
+          .firstWhere((w) => w.imageUrl == '${_bucket}sprout.png');
+      expect(sprout.color, const Color(0xFF155A4F));
+      expect(sprout.colorBlendMode, BlendMode.srcIn);
       // Eye: the step strip, the section header and Our Vision (it showed
       // the people icon before). Users: the strip and the unknown name.
       expect(find.byIcon(LucideIcons.eye), findsNWidgets(3));
