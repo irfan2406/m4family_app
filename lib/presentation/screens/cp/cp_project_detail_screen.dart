@@ -4,6 +4,7 @@ import 'package:m4_mobile/presentation/widgets/hero_actions_top.dart';
 import 'package:m4_mobile/presentation/widgets/youtube_embed.dart';
 import 'package:m4_mobile/presentation/widgets/project_status_badge.dart';
 import 'package:m4_mobile/presentation/widgets/construction_updates.dart';
+import 'package:m4_mobile/presentation/widgets/phase_progress_rings.dart';
 import 'package:m4_mobile/presentation/widgets/article_text.dart';
 import 'package:m4_mobile/presentation/widgets/m4_map_view.dart';
 import 'dart:convert';
@@ -2190,8 +2191,8 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
     );
   }
 
-  // "PHASE TRACKING" — header + milestone count badge, then a scrollable list
-  // of phase cards (index, name, status dot, percentage, progress bar).
+  // "PHASE TRACKING" — header + milestone count badge, then one progress ring
+  // per phase (shared PhaseProgressRings: percentage, name, status).
   Widget _phaseTrackingSection(ColorScheme scheme) {
     final isLight = scheme.brightness == Brightness.light;
     // M4 deep green, not black, on the light surfaces.
@@ -2263,144 +2264,7 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
           ],
         ),
         const SizedBox(height: 16),
-        SizedBox(
-          height: 112,
-          // Exactly ONE full-width card at a time — the next only appears when
-          // you swipe (was a 220-wide list that showed two side by side).
-          child: PageView.builder(
-            physics: const BouncingScrollPhysics(),
-            itemCount: phases.length,
-            itemBuilder: (context, i) {
-              final ph = phases[i];
-              final status = (ph['status'] ?? 'In Progress').toString();
-              final name = (ph['name'] ?? ph['phaseName'] ?? 'Phase')
-                  .toString();
-              final pct = (ph['progressPercent'] is num)
-                  ? (ph['progressPercent'] as num).toInt().clamp(0, 100)
-                  : 0;
-
-              Color dotColor;
-              if (status == 'Completed') {
-                dotColor = Colors.green;
-              } else if (status == 'In Progress') {
-                dotColor = accent;
-              } else {
-                dotColor = scheme.onSurfaceVariant.withValues(alpha: 0.4);
-              }
-
-              return Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: scheme.brightness == Brightness.light
-                        ? Colors.black.withValues(alpha: 0.06)
-                        : Colors.white.withValues(alpha: 0.08),
-                  ),
-                  // Theme surface (warm cream), not a hardcoded white.
-                  color: scheme.brightness == Brightness.light
-                      ? scheme.surface
-                      : Colors.white.withValues(alpha: 0.05),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          width: 30,
-                          height: 30,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(10),
-                            color: scheme.onSurface.withValues(alpha: 0.05),
-                            border: Border.all(
-                              color: scheme.outlineVariant.withValues(
-                                alpha: 0.3,
-                              ),
-                            ),
-                          ),
-                          child: Text(
-                            (i + 1).toString().padLeft(2, '0'),
-                            style: GoogleFonts.inter(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                name.toUpperCase(),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: GoogleFonts.inter(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
-                                  letterSpacing: 0.6,
-                                  color: scheme.onSurface,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Row(
-                                children: [
-                                  Container(
-                                    width: 6,
-                                    height: 6,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: dotColor,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    status.toUpperCase(),
-                                    style: GoogleFonts.inter(
-                                      fontSize: 8,
-                                      fontWeight: FontWeight.w500,
-                                      letterSpacing: 0.6,
-                                      color: scheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        Text(
-                          '$pct%',
-                          style: GoogleFonts.inter(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: scheme.onSurface,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(999),
-                      child: LinearProgressIndicator(
-                        value: pct / 100.0,
-                        minHeight: 6,
-                        color: accent,
-                        backgroundColor: scheme.onSurface.withValues(
-                          alpha: 0.08,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        ),
+        PhaseProgressRings(phases: phases),
       ],
     );
   }

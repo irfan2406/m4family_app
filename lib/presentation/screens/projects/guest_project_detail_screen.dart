@@ -3,6 +3,7 @@ import 'package:m4_mobile/presentation/widgets/hero_actions_top.dart';
 import 'package:m4_mobile/presentation/widgets/youtube_embed.dart';
 import 'package:m4_mobile/presentation/widgets/project_status_badge.dart';
 import 'package:m4_mobile/presentation/widgets/construction_updates.dart';
+import 'package:m4_mobile/presentation/widgets/phase_progress_rings.dart';
 import 'package:m4_mobile/presentation/widgets/article_text.dart';
 import 'package:m4_mobile/presentation/widgets/m4_map_view.dart';
 import 'package:dio/dio.dart';
@@ -3226,7 +3227,8 @@ class _ConstructionDashboardCard extends ConsumerWidget {
                   : 'assets/cledor_phase_demolition.jpg',
             ),
             const SizedBox(height: 64),
-            // Phase Tracking List
+            // Phase Tracking — one progress ring per phase (shared with every
+            // portal).
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -3291,196 +3293,11 @@ class _ConstructionDashboardCard extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 24),
-            SizedBox(
-              // Web parity: compact milestone card.
-              height: 116,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                itemCount: phases.length,
-                itemBuilder: (context, index) {
-                  final phase = phases[index];
-                  final progress =
-                      (phase['progressPercent'] ?? phase['progress'] ?? 0)
-                          .toDouble();
-                  final status =
-                      phase['status']?.toString().toUpperCase() ?? 'UPCOMING';
-
-                  return Container(
-                    width: 280,
-                    margin: const EdgeInsets.only(right: 16),
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? Colors.white.withValues(alpha: 0.05)
-                          // Theme surface (warm cream), not a hardcoded white.
-                          : Theme.of(context).colorScheme.surface,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: isDark
-                            ? Colors.white.withValues(alpha: 0.05)
-                            : Colors.black.withValues(alpha: 0.05),
-                      ),
-                      boxShadow: isDark
-                          ? []
-                          : [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.03),
-                                blurRadius: 15,
-                                offset: const Offset(0, 6),
-                              ),
-                            ],
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                color: isDark
-                                    ? Colors.white.withValues(alpha: 0.05)
-                                    : const Color(0xFFF4EFE3),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Center(
-                                child: Text(
-                                  (index + 1).toString().padLeft(2, '0'),
-                                  style: GoogleFonts.inter(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w600,
-                                    color: isDark
-                                        ? Colors.white38
-                                        : const Color(0xFF155A4F),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    (phase['name'] ??
-                                            phase['phaseName'] ??
-                                            'PHASE')
-                                        .toString()
-                                        .toUpperCase(),
-                                    style: GoogleFonts.inter(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w600,
-                                      color: isDark
-                                          ? Colors.white
-                                          : const Color(0xFF141B3A),
-                                    ),
-                                  ),
-                                  Row(
-                                    children: [
-                                      Container(
-                                        width: 6,
-                                        height: 6,
-                                        decoration: BoxDecoration(
-                                          // M4 palette, the same mapping the
-                                          // Customer screen uses. In-progress
-                                          // was M4Theme.premiumBlue — a legacy
-                                          // alias that actually resolves to the
-                                          // gold accent — and the other two
-                                          // were Material's generic green and
-                                          // grey, none of them from the app's
-                                          // own colours.
-                                          color: progress >= 100
-                                              ? M4Theme.forestGreen
-                                              : (progress > 0
-                                                    ? M4Theme.deepGreen
-                                                    : (isDark
-                                                          ? Colors.white38
-                                                          : Colors.black26)),
-                                          shape: BoxShape.circle,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        status,
-                                        style: GoogleFonts.inter(
-                                          fontSize: 8,
-                                          fontWeight: FontWeight.bold,
-                                          color: isDark
-                                              ? Colors.white38
-                                              : const Color(0xFF155A4F),
-                                          letterSpacing: 0.5,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Text(
-                              '${progress.toInt()}%',
-                              style: GoogleFonts.inter(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                                color: isDark
-                                    ? Colors.white
-                                    : const Color(0xFF141B3A),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        Stack(
-                          children: [
-                            Container(
-                              height: 6,
-                              width: double.infinity,
-                              decoration: BoxDecoration(
-                                color: isDark
-                                    ? Colors.white.withValues(alpha: 0.05)
-                                    : const Color(0xFFF4EFE3),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                            TweenAnimationBuilder<double>(
-                              duration: const Duration(milliseconds: 1500),
-                              curve: Curves.easeOutQuart,
-                              tween: Tween<double>(
-                                begin: 0,
-                                end: progress / 100,
-                              ),
-                              builder: (context, value, _) =>
-                                  FractionallySizedBox(
-                                    widthFactor: value,
-                                    child: Container(
-                                      height: 6,
-                                      decoration: BoxDecoration(
-                                        // Web parity: solid black progress bar.
-                                        color: isDark
-                                            ? Colors.white
-                                            : const Color(0xFF0C312B),
-                                        borderRadius: BorderRadius.circular(10),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: Colors.black.withValues(
-                                              alpha: 0.2,
-                                            ),
-                                            blurRadius: 8,
-                                            offset: const Offset(0, 2),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
+            PhaseProgressRings(
+              phases: phases
+                  .whereType<Map>()
+                  .map((m) => Map<String, dynamic>.from(m))
+                  .toList(),
             ),
           ],
         ],

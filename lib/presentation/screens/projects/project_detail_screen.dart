@@ -5,6 +5,7 @@ import 'package:m4_mobile/presentation/widgets/hero_actions_top.dart';
 import 'package:m4_mobile/presentation/widgets/youtube_embed.dart';
 import 'package:m4_mobile/presentation/widgets/project_status_badge.dart';
 import 'package:m4_mobile/presentation/widgets/construction_updates.dart';
+import 'package:m4_mobile/presentation/widgets/phase_progress_rings.dart';
 import 'package:m4_mobile/presentation/widgets/article_text.dart';
 import 'package:m4_mobile/presentation/widgets/m4_map_view.dart';
 import 'package:dio/dio.dart';
@@ -4575,7 +4576,8 @@ class _ConstructionDashboardCard extends ConsumerWidget {
             ),
             const SizedBox(height: 32),
           ],
-          // Web parity: PHASE TRACKING — real-time milestone list.
+          // PHASE TRACKING — one progress ring per phase (shared with every
+          // portal).
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -4662,169 +4664,11 @@ class _ConstructionDashboardCard extends ConsumerWidget {
               ),
             )
           else
-            SizedBox(
-              height: 96,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                itemCount: phases.length,
-                itemBuilder: (context, index) {
-                  final phase = phases[index];
-                  final pct =
-                      (phase['progressPercent'] ?? phase['progress'] ?? 0)
-                          .toDouble();
-                  final status = phase['status']?.toString() ?? 'Upcoming';
-                  final s = status.toLowerCase();
-                  final dotColor = s == 'completed'
-                      ? const Color(0xFF163A2C)
-                      : s == 'in progress'
-                      ? (isDark ? Colors.white : const Color(0xFF0C312B))
-                      : (isDark ? Colors.white38 : Colors.black26);
-                  return Container(
-                    width: 240,
-                    margin: const EdgeInsets.only(right: 16),
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? Colors.white.withOpacity(0.05)
-                          // Theme surface (warm cream), not a hardcoded white.
-                          : Theme.of(context).colorScheme.surface,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                            .withOpacity(0.08),
-                      ),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 34,
-                                    height: 34,
-                                    alignment: Alignment.center,
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(
-                                        color:
-                                            (isDark
-                                                    ? Colors.white
-                                                    : const Color(0xFF0C312B))
-                                                .withOpacity(0.15),
-                                      ),
-                                    ),
-                                    child: Text(
-                                      (index + 1).toString().padLeft(2, '0'),
-                                      style: GoogleFonts.inter(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w600,
-                                        color:
-                                            (isDark
-                                                    ? Colors.white
-                                                    : const Color(0xFF0C312B))
-                                                .withOpacity(0.72),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          (phase['name'] ??
-                                                  phase['phaseName'] ??
-                                                  'PHASE')
-                                              .toString()
-                                              .toUpperCase(),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: GoogleFonts.inter(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w600,
-                                            color: isDark
-                                                ? Colors.white
-                                                : const Color(0xFF0C312B),
-                                            letterSpacing: 1,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Row(
-                                          children: [
-                                            Container(
-                                              width: 6,
-                                              height: 6,
-                                              decoration: BoxDecoration(
-                                                shape: BoxShape.circle,
-                                                color: dotColor,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 6),
-                                            Text(
-                                              status.toUpperCase(),
-                                              style: GoogleFonts.gelasio(
-                                                fontSize: 9,
-                                                fontWeight: FontWeight.w700,
-                                                color:
-                                                    (isDark
-                                                            ? Colors.white
-                                                            : const Color(
-                                                                0xFF0C312B,
-                                                              ))
-                                                        .withOpacity(0.5),
-                                                letterSpacing: 1.5,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '${pct.toInt()}%',
-                              style: GoogleFonts.gelasio(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
-                                color: isDark
-                                    ? Colors.white
-                                    : const Color(0xFF0C312B),
-                                letterSpacing: -0.5,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(999),
-                          child: LinearProgressIndicator(
-                            value: (pct / 100).clamp(0.0, 1.0),
-                            minHeight: 6,
-                            backgroundColor:
-                                (isDark
-                                        ? Colors.white
-                                        : const Color(0xFF0C312B))
-                                    .withOpacity(0.08),
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              isDark ? Colors.white : const Color(0xFF0C312B),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
+            PhaseProgressRings(
+              phases: phases
+                  .whereType<Map>()
+                  .map((m) => Map<String, dynamic>.from(m))
+                  .toList(),
             ),
         ],
       ),

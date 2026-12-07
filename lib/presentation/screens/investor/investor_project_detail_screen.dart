@@ -27,6 +27,7 @@ import 'package:m4_mobile/presentation/widgets/hero_actions_top.dart';
 import 'package:m4_mobile/presentation/widgets/youtube_embed.dart';
 import 'package:m4_mobile/presentation/widgets/project_status_badge.dart';
 import 'package:m4_mobile/presentation/widgets/construction_updates.dart';
+import 'package:m4_mobile/presentation/widgets/phase_progress_rings.dart';
 import 'package:m4_mobile/presentation/widgets/article_text.dart';
 import 'package:m4_mobile/presentation/widgets/gallery_prefetcher.dart';
 import 'package:m4_mobile/core/utils/image_variants.dart';
@@ -1995,8 +1996,8 @@ class _InvestorProjectDetailScreenState
   }
 
   // Web parity (image 4 / CP properties): "PHASE TRACKING" summary — a header
-  // with a milestone-count badge, then one card per phase showing index, name,
-  // status and a progress bar.
+  // with a milestone-count badge, then one progress ring per phase (shared
+  // PhaseProgressRings: percentage, name, status).
   /// Empty state for a project with no construction phases (same words as the
   /// guest and customer project screens).
   Widget _buildNoPhasesRecorded(bool isDark) {
@@ -2090,136 +2091,7 @@ class _InvestorProjectDetailScreenState
           ],
         ),
         const SizedBox(height: 16),
-        ...phases.asMap().entries.map((entry) {
-          final i = entry.key;
-          final ph = entry.value;
-          final status = (ph['status'] ?? 'In Progress').toString();
-          final name = (ph['name'] ?? ph['phaseName'] ?? 'Phase').toString();
-          final pctRaw = ph['progressPercent'] ?? ph['progress'] ?? 0;
-          final pct = (pctRaw is num)
-              ? pctRaw.toInt().clamp(0, 100)
-              : (int.tryParse('$pctRaw') ?? 0).clamp(0, 100);
-          final isCompleted = status.toUpperCase() == 'COMPLETED';
-          final statusColor = isCompleted
-              ? Colors.green
-              : (isDark ? Colors.white : const Color(0xFF0C312B));
-          return Container(
-            margin: const EdgeInsets.only(bottom: 12),
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.05)
-                  : const Color(0xFFF4EFE3),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: isDark
-                    ? Colors.white.withValues(alpha: 0.08)
-                    : Colors.black.withValues(alpha: 0.06),
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 34,
-                      height: 34,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(10),
-                        color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                            .withValues(alpha: 0.05),
-                        border: Border.all(
-                          color:
-                              (isDark ? Colors.white : const Color(0xFF0C312B))
-                                  .withValues(alpha: 0.08),
-                        ),
-                      ),
-                      child: Text(
-                        (i + 1).toString().padLeft(2, '0'),
-                        style: GoogleFonts.inter(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: isDark
-                              ? Colors.white54
-                              : const Color(0xFF155A4F),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            name.toUpperCase(),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.inter(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 0.5,
-                              color: isDark
-                                  ? Colors.white
-                                  : const Color(0xFF155A4F),
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Row(
-                            children: [
-                              Container(
-                                width: 6,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                  color: statusColor,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                status.toUpperCase(),
-                                style: GoogleFonts.inter(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
-                                  letterSpacing: 1,
-                                  color: statusColor,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    Text(
-                      '$pct%',
-                      style: GoogleFonts.inter(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: isDark ? Colors.white : const Color(0xFF155A4F),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    value: pct / 100,
-                    minHeight: 6,
-                    backgroundColor:
-                        (isDark ? Colors.white : const Color(0xFF0C312B))
-                            .withValues(alpha: 0.08),
-                    // Bar is always black/white (was green when completed).
-                    valueColor: AlwaysStoppedAnimation<Color>(
-                      isDark ? Colors.white : const Color(0xFF0C312B),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
-        }),
+        PhaseProgressRings(phases: phases),
       ],
     );
   }
