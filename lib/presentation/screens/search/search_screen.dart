@@ -119,11 +119,21 @@ final searchResultsProvider = FutureProvider.family<List<dynamic>, SearchQuery>(
         final matchesBudget =
             q.budgets.isEmpty ||
             q.budgets.any((budget) {
-              final priceValue =
-                  double.tryParse(
-                    startingPrice.replaceAll(RegExp(r'[^\d.]'), ''),
-                  ) ??
-                  0;
+              // Prefer the backend's numeric `priceValue` (in rupees); it is
+              // reliable regardless of how `startingPrice` is formatted. Fall
+              // back to parsing `startingPrice` (assumed in Cr) only when
+              // `priceValue` is absent/null, preserving the old behaviour for
+              // projects the backend has not populated yet.
+              final pvRaw = p['priceValue'];
+              final num? priceRupees = pvRaw is num
+                  ? pvRaw
+                  : (pvRaw is String ? num.tryParse(pvRaw.trim()) : null);
+              final double priceValue = priceRupees != null
+                  ? priceRupees / 10000000.0 // rupees -> crore (1 Cr = 1e7)
+                  : (double.tryParse(
+                          startingPrice.replaceAll(RegExp(r'[^\d.]'), ''),
+                        ) ??
+                        0);
               switch (budget) {
                 case '< 5 Cr':
                   return priceValue < 5;

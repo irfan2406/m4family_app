@@ -58,7 +58,7 @@ void main() {
 
   group('cards', () {
     test('one phase with photos from three months makes three cards, '
-        'month by month from the earliest', () {
+        'newest month first', () {
       final months = constructionMonths([
         {
           'phaseName': 'STRUCTURAL',
@@ -72,9 +72,9 @@ void main() {
         },
       ]);
       expect(months.map((m) => m.month), [
-        DateTime(2025, 12),
-        DateTime(2026, 1),
         DateTime(2026, 2),
+        DateTime(2026, 1),
+        DateTime(2025, 12),
       ]);
       // January's two photos share one card, newest first.
       expect(months[1].images, [
@@ -83,8 +83,7 @@ void main() {
       ]);
     });
 
-    test('every card of one phase comes before the next phase'
-        's', () {
+    test('cards are ordered newest month first, across phases', () {
       final months = constructionMonths([
         {
           'phaseName': 'MEAP',
@@ -109,15 +108,17 @@ void main() {
           ],
         },
       ]);
+      // Newest month first regardless of phase; a same-month tie keeps the
+      // phases in their incoming order.
       expect(
         months.map(
           (m) => '${m.phase['phaseName']} ${m.month!.year}-${m.month!.month}',
         ),
         [
-          'DEMOLITION 2026-9',
-          'DEMOLITION 2026-10',
-          'FOUNDATION 2025-6',
           'MEAP 2026-10',
+          'DEMOLITION 2026-10',
+          'DEMOLITION 2026-9',
+          'FOUNDATION 2025-6',
         ],
       );
     });
@@ -145,6 +146,191 @@ void main() {
       expect(months.single.month, isNull);
       expect(months.single.images, hasLength(1));
     });
+
+    test('empty "coming soon" cards sort after cards with photos', () {
+      final months = constructionMonths([
+        {
+          // Newest month, but no photo yet.
+          'phaseName': 'STRUCTURAL',
+          'phaseOrder': 1,
+          'images': [],
+          'updatedAt': '2026-12-01T00:00:00.000Z',
+        },
+        {
+          'phaseName': 'DEMOLITION',
+          'phaseOrder': 2,
+          'images': [
+            {'url': upload(DateTime(2026, 10, 2))},
+          ],
+        },
+      ]);
+      // The photo card comes first even though the empty card's month (Dec) is
+      // newer than the photo card's (Oct).
+      expect(months.map((m) => m.images.isEmpty), [false, true]);
+      expect(months.first.month, DateTime(2026, 10));
+      expect(months.last.month, DateTime(2026, 12));
+    });
+  });
+
+  group('the line under the ring (web parity)', () {
+    // Clédor's live Site and Foundation photos for November 2026, in the
+    // order the progress API sends them (no upload time in these names).
+    final cledorNov = {
+      'phaseName': 'Site and Foundation',
+      'phaseOrder': 1,
+      'status': 'In Progress',
+      'images': [
+        {
+          'url': '/uploads/media/Untitled-design-2.jpg',
+          'caption': 'Pile Foundation',
+          'month': '2026-11',
+        },
+        {
+          'url': '/uploads/media/Untitled-design-4.jpg',
+          'caption': 'Piling Foundation Casting',
+          'month': '2026-11',
+        },
+        {
+          'url': '/uploads/media/Untitled-design-5.jpg',
+          'caption': 'Pile Cap',
+          'month': '2026-11',
+        },
+      ],
+    };
+
+    test('the caption of the photo on the card', () {
+      final m = constructionMonths([cledorNov]).single;
+      expect(m.images.first, '/uploads/media/Untitled-design-2.jpg');
+      expect(m.captions, [
+        'Pile Foundation',
+        'Piling Foundation Casting',
+        'Pile Cap',
+      ]);
+      expect(m.footnote, 'Pile Foundation');
+    });
+
+    test('captions stay with their photos when sorted newest first', () {
+      final m = constructionMonths([
+        {
+          'phaseName': 'STRUCTURAL',
+          'images': [
+            {'url': upload(DateTime(2026, 1, 9)), 'caption': 'Older'},
+            {'url': upload(DateTime(2026, 1, 20)), 'caption': 'Newer'},
+          ],
+        },
+      ]).single;
+      expect(m.images.first, upload(DateTime(2026, 1, 20)));
+      expect(m.captions, ['Newer', 'Older']);
+      expect(m.footnote, 'Newer');
+    });
+
+    test("the month's update note wins over the caption", () {
+      final m = constructionMonths([
+        {
+          ...cledorNov,
+          'updates': [
+            {'month': '2026-10', 'note': 'Not this month'},
+            {'month': '2026-11', 'progressPercent': 12, 'note': ' Piling done '},
+          ],
+        },
+      ]).single;
+      expect(m.footnote, 'Piling done');
+    });
+
+    test('an empty note falls back to the caption', () {
+      final m = constructionMonths([
+        {
+          ...cledorNov,
+          'updates': [
+            {'month': '2026-11', 'note': '  '},
+          ],
+        },
+      ]).single;
+      expect(m.footnote, 'Pile Foundation');
+    });
+
+    test('no note and no caption: no line', () {
+      final m = constructionMonths([
+        {
+          'phaseName': 'MEP',
+          'images': [
+            {'url': upload(DateTime(2026, 10, 2)), 'caption': ''},
+            upload(DateTime(2026, 10, 1)),
+          ],
+        },
+      ]).single;
+      expect(m.footnote, isEmpty);
+    });
+
+    for (final width in [320.0, 400.0]) {
+      for (final scale in [1.0, 1.3]) {
+        testWidgets('shown under the ring at ${width.toInt()} px, '
+            'text x$scale, without overflow', (tester) async {
+          GoogleFonts.config.allowRuntimeFetching = false;
+          tester.view.devicePixelRatio = 1.0;
+          tester.view.physicalSize = Size(width, 1000);
+          addTearDown(tester.view.reset);
+
+          await tester.pumpWidget(
+            MaterialApp(
+              home: MediaQuery(
+                data: MediaQueryData(
+                  size: Size(width, 1000),
+                  textScaler: TextScaler.linear(scale),
+                ),
+                child: Scaffold(
+                  body: SingleChildScrollView(
+                    child: ConstructionUpdates(
+                      projectTitle: 'Clédor',
+                      phases: [
+                        {
+                          ...cledorNov,
+                          'images': const [
+                            {
+                              'url': '/uploads/media/a.jpg',
+                              'caption':
+                                  '4th Slab – Reinforcement Steel Binding & '
+                                  'Bent-Up Bar Installation over the full '
+                                  'podium deck, north and south wings',
+                              'month': '2026-11',
+                            },
+                          ],
+                        },
+                        const {
+                          // A card without any caption shares the height.
+                          'phaseName': 'MEP',
+                          'phaseOrder': 3,
+                          'images': [],
+                          'updatedAt': '2026-12-01T10:00:00.000Z',
+                        },
+                      ],
+                      resolveUrl: (raw) => 'http://localhost$raw',
+                      onOpenGallery: (_, __) {},
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+
+          final line = find.textContaining('4th Slab');
+          expect(line, findsOneWidget);
+          final text = tester.widget<Text>(line);
+          expect(text.maxLines, 2);
+          expect(text.overflow, TextOverflow.ellipsis);
+          // Under the phase ring.
+          expect(
+            tester.getTopLeft(line).dy,
+            greaterThan(tester.getBottomLeft(find.text('SITE AND FOUNDATION')).dy),
+          );
+          // The next card (no caption) lays out in the same height.
+          await tester.tap(find.byIcon(LucideIcons.chevronRight));
+          await tester.pumpAndSettle();
+          expect(find.text('DECEMBER 2026'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
   });
 
   testWidgets('one row of cards; the year rail and arrows move through it', (
@@ -173,30 +359,30 @@ void main() {
                 },
               ],
               resolveUrl: (raw) => 'http://localhost$raw',
-              onOpenGallery: (_) {},
+              onOpenGallery: (_, __) {},
             ),
           ),
         ),
       ),
     );
 
-    // Opens on the first card (the earliest month).
+    // Opens on the first card (the newest month).
     expect(find.text('2025'), findsOneWidget);
     expect(find.text('2026'), findsOneWidget);
-    expect(find.text('NOVEMBER 2025'), findsOneWidget);
+    expect(find.text('JANUARY 2026'), findsOneWidget);
     expect(find.text('Clédor'), findsWidgets);
     // No gallery icon on the photo.
     expect(find.byIcon(LucideIcons.image), findsNothing);
 
     // The year rail jumps to that year's first card.
-    await tester.tap(find.text('2026'));
-    await tester.pumpAndSettle();
-    expect(find.text('JANUARY 2026'), findsOneWidget);
-
-    // And the ‹ arrow slides back.
-    await tester.tap(find.byIcon(LucideIcons.chevronLeft));
+    await tester.tap(find.text('2025'));
     await tester.pumpAndSettle();
     expect(find.text('NOVEMBER 2025'), findsOneWidget);
+
+    // And the ‹ arrow slides back to the newer card.
+    await tester.tap(find.byIcon(LucideIcons.chevronLeft));
+    await tester.pumpAndSettle();
+    expect(find.text('JANUARY 2026'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

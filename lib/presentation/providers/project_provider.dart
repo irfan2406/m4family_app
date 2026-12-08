@@ -297,10 +297,35 @@ final filteredProjectsProvider = Provider<List<dynamic>>((ref) {
             );
         bool matchesBudget = selectedBudgets.isEmpty;
         if (!matchesBudget) {
-          final price = p['startingPrice']?.toString().toUpperCase() ?? '';
-          matchesBudget = selectedBudgets.any(
-            (b) => price.contains(b.split(' ')[0].toUpperCase()),
-          );
+          // Prefer the backend's numeric `priceValue` (in rupees); it is
+          // reliable regardless of how `startingPrice` is formatted. Fall back
+          // to parsing `startingPrice` (assumed in Cr) only when `priceValue`
+          // is absent/null, preserving behaviour for not-yet-populated data.
+          final pvRaw = p['priceValue'];
+          final num? priceRupees = pvRaw is num
+              ? pvRaw
+              : (pvRaw is String ? num.tryParse(pvRaw.trim()) : null);
+          final double priceCr = priceRupees != null
+              ? priceRupees / 10000000.0 // rupees -> crore (1 Cr = 1e7)
+              : (double.tryParse(
+                      (p['startingPrice']?.toString() ?? '')
+                          .replaceAll(RegExp(r'[^\d.]'), ''),
+                    ) ??
+                    0);
+          matchesBudget = selectedBudgets.any((b) {
+            switch (b) {
+              case '< 5 Cr':
+                return priceCr < 5;
+              case '5 - 10 Cr':
+                return priceCr >= 5 && priceCr <= 10;
+              case '10 - 20 Cr':
+                return priceCr >= 10 && priceCr <= 20;
+              case '20 Cr +':
+                return priceCr > 20;
+              default:
+                return true;
+            }
+          });
         }
 
         return matchesStatus &&

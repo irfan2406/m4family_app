@@ -17,8 +17,9 @@ import 'package:m4_mobile/presentation/widgets/main_shell.dart';
 /// ALLOTTED — but this entry always carries an allotted unit: the project, unit
 /// number and config are set from the booking right before the jump, and the
 /// wizard then locks them ("Your project and unit configuration are locked for
-/// this booking"). It now opens on SELECT SPACE, step 1, the rule the wizard
-/// already states for itself when a unit context is known.
+/// this booking"). It now opens on CHOOSE MATERIALS, step 1, the rule the
+/// wizard already states for itself when a unit context is known (the Select
+/// Space step was removed, so step 1 is Choose Materials).
 ///
 /// The Portfolio Suite appears two ways — as shell tab 7, and pushed as a route
 /// from MY PROPERTIES > CUSTOMISE UNIT — so the hand-off is checked both ways.
@@ -130,7 +131,7 @@ void main() {
     return captured;
   }
 
-  testWidgets('as a shell tab: opens the wizard on SELECT SPACE', (
+  testWidgets('as a shell tab: opens the wizard on CHOOSE MATERIALS', (
     tester,
   ) async {
     final ref = await pump(tester, pushed: false);
@@ -142,7 +143,7 @@ void main() {
     await tester.tap(find.text('START PERSONALISATION'));
     await tester.pump(const Duration(milliseconds: 300));
 
-    // Step 1 is SELECT SPACE; step 0 is the ALLOTTED step this flow skips.
+    // Step 1 is CHOOSE MATERIALS; step 0 is the ALLOTTED step this flow skips.
     expect(ref.read(customViewsStepProvider), 1);
     // 6 is the wizard tab, 7 the Portfolio Suite it came from — the origin the
     // system back button now honours.

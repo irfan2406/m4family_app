@@ -136,6 +136,7 @@ class ProjectListScreen extends ConsumerWidget {
       "PENTHOUSE",
     ];
     final areaOptions = ["< 1000", "1000 - 2000", "2000 - 4000", "4000 +"];
+    const budgetOptions = ["< 5 Cr", "5 - 10 Cr", "10 - 20 Cr", "20 Cr +"];
 
     showM4Sheet(
       context: context,
@@ -234,6 +235,9 @@ class ProjectListScreen extends ConsumerWidget {
                               final selectedTypes = ref.watch(
                                 selectedTypesProvider,
                               );
+                              final selectedBudgets = ref.watch(
+                                selectedBudgetsProvider,
+                              );
 
                               return ListView(
                                 padding: const EdgeInsets.fromLTRB(
@@ -258,6 +262,28 @@ class ProjectListScreen extends ConsumerWidget {
                                       ref
                                               .read(
                                                 selectedLocationsProvider
+                                                    .notifier,
+                                              )
+                                              .state =
+                                          current;
+                                    },
+                                  ),
+                                  const SizedBox(height: 32),
+                                  _FilterSection(
+                                    title: 'BUDGET',
+                                    options: budgetOptions,
+                                    selectedOptions: selectedBudgets,
+                                    onToggle: (val) {
+                                      final current = List<String>.from(
+                                        ref.read(selectedBudgetsProvider),
+                                      );
+                                      if (current.contains(val))
+                                        current.remove(val);
+                                      else
+                                        current.add(val);
+                                      ref
+                                              .read(
+                                                selectedBudgetsProvider
                                                     .notifier,
                                               )
                                               .state =

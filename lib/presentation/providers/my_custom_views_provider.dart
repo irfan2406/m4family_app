@@ -5,6 +5,8 @@ import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 class MyCustomViewsState {
   final List<dynamic> units;
   final List<dynamic> history;
+  // Top-level categoryNames from GET /api/custom-views/my: { "<catId>": "Flooring" }.
+  final Map<String, dynamic> categoryNames;
   final bool isLoadingUnits;
   final bool isLoadingHistory;
   final String? error;
@@ -12,6 +14,7 @@ class MyCustomViewsState {
   MyCustomViewsState({
     this.units = const [],
     this.history = const [],
+    this.categoryNames = const {},
     this.isLoadingUnits = false,
     this.isLoadingHistory = false,
     this.error,
@@ -20,6 +23,7 @@ class MyCustomViewsState {
   MyCustomViewsState copyWith({
     List<dynamic>? units,
     List<dynamic>? history,
+    Map<String, dynamic>? categoryNames,
     bool? isLoadingUnits,
     bool? isLoadingHistory,
     String? error,
@@ -27,6 +31,7 @@ class MyCustomViewsState {
     return MyCustomViewsState(
       units: units ?? this.units,
       history: history ?? this.history,
+      categoryNames: categoryNames ?? this.categoryNames,
       isLoadingUnits: isLoadingUnits ?? this.isLoadingUnits,
       isLoadingHistory: isLoadingHistory ?? this.isLoadingHistory,
       error: error,
@@ -72,8 +77,12 @@ class MyCustomViewsNotifier extends StateNotifier<MyCustomViewsState> {
       final response = await apiClient.getMyCustomViews();
 
       if (response.data['status'] == true) {
+        final cat = response.data['categoryNames'];
         state = state.copyWith(
           history: response.data['data'] ?? [],
+          categoryNames: cat is Map
+              ? Map<String, dynamic>.from(cat)
+              : const {},
           isLoadingHistory: false,
         );
       } else {

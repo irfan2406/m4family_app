@@ -250,7 +250,7 @@ class _InvestorSidebarMenuState extends ConsumerState<InvestorSidebarMenu> {
                           onTap: () => _go('/investor/communities'),
                         ),
                         _SidebarItem(
-                          icon: LucideIcons.layoutGrid,
+                          icon: LucideIcons.compass,
                           label: 'Properties',
                           isActive: idx == 1,
                           onTap: () => _setTab(1),

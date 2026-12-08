@@ -8,6 +8,7 @@ import 'dart:ui';
 import 'package:m4_mobile/presentation/providers/selection_logs_provider.dart';
 import 'package:m4_mobile/presentation/providers/custom_views_provider.dart';
 import 'package:m4_mobile/presentation/widgets/main_shell.dart';
+import 'package:m4_mobile/core/utils/selection_display.dart';
 
 // Category-specific icons for spec items (mirrors web IconMap).
 const Map<String, IconData> _kSpecIconMap = {
@@ -359,22 +360,11 @@ class _LogCard extends StatelessWidget {
     final selections = log['selections'] as Map? ?? {};
     final space = (log['space'] ?? selections['space'] ?? 'N/A').toString();
 
-    // Extract summary chips (names only)
-    List<String> summaryItems = [];
-    selections.forEach((key, value) {
-      if (key != 'space') {
-        if (value is Map) {
-          summaryItems.add(
-            value['name'] ??
-                value['title'] ??
-                value['label'] ??
-                value.toString(),
-          );
-        } else {
-          summaryItems.add(value.toString());
-        }
-      }
-    });
+    // Extract summary chips (material names only). Skips space/spaces/status
+    // and flattens per-room maps; chips don't need category-id resolution.
+    final List<String> summaryItems = buildSelectionRows(selections, const {})
+        .map((r) => r.material)
+        .toList();
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -743,12 +733,15 @@ class _LogDetailDialog extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  ...selections.entries
-                      .where((entry) => entry.key != 'space')
-                      .map(
-                        (entry) =>
-                            _buildSpecItem(context, entry.key, entry.value),
-                      ),
+                  // "Room → Category : Material", grouped by room, with
+                  // category ids resolved via the endpoint's categoryNames.
+                  ...buildSelectionRows(
+                    selections,
+                    ref.watch(selectionLogsProvider).categoryNames,
+                  ).map(
+                    (r) =>
+                        _buildSpecItem(context, r.label, r.material, r.category),
+                  ),
                   const SizedBox(height: 40),
                   Text(
                     'PROTOCOL STATUS',
@@ -907,17 +900,19 @@ class _LogDetailDialog extends ConsumerWidget {
     );
   }
 
-  Widget _buildSpecItem(BuildContext context, String key, dynamic value) {
+  Widget _buildSpecItem(
+    BuildContext context,
+    String label,
+    String material,
+    String iconKey,
+  ) {
     final foreground = Theme.of(context).colorScheme.onSurface;
-    String displayValue = value.toString();
-    if (value is Map) {
-      displayValue =
-          value['name'] ?? value['title'] ?? value['label'] ?? value.toString();
-    }
+    final displayValue = material;
 
-    // Category-specific icon, fallback to box for unknown categories.
+    // Category-specific icon (keyed on the resolved category name),
+    // fallback to box for unknown categories.
     final IconData specIcon =
-        _kSpecIconMap[key.toLowerCase()] ?? LucideIcons.box;
+        _kSpecIconMap[iconKey.toLowerCase()] ?? LucideIcons.box;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -948,7 +943,7 @@ class _LogDetailDialog extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  key.toUpperCase(),
+                  label.toUpperCase(),
                   style: GoogleFonts.inter(
                     fontSize: 8,
                     fontWeight: FontWeight.w600,

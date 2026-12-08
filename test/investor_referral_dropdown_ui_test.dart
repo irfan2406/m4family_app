@@ -29,6 +29,12 @@ class _FakeApiClient extends ApiClient {
   Future<Response> getInvestorWallet() async =>
       _ok('/api/investor/wallet', {'balance': 0});
 
+  // The referral list now comes from /api/referrals/history (no referrals
+  // needed for the form test — an empty list keeps the screen past its loader).
+  @override
+  Future<Response> getReferralHistory() async =>
+      _ok('/api/referrals/history', const []);
+
   @override
   Future<Response> get(
     String path, {

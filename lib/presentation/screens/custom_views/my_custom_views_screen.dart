@@ -8,6 +8,7 @@ import 'package:m4_mobile/presentation/widgets/main_shell.dart';
 import 'package:m4_mobile/presentation/providers/custom_views_provider.dart';
 import 'package:m4_mobile/presentation/providers/my_custom_views_provider.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_dialogs.dart';
+import 'package:m4_mobile/core/utils/selection_display.dart';
 
 // Web parity: the Portfolio Suite uses an orange accent (title highlight,
 // active tab, section icons) instead of the neutral foreground colour.
@@ -341,7 +342,7 @@ class _MyCustomViewsScreenState extends ConsumerState<MyCustomViewsScreen> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'You currently have no purchased units registered in your portfolio that support online customization.',
+                    'Custom Views opens once a unit is allotted to you.',
                     textAlign: TextAlign.center,
                     style: GoogleFonts.inter(
                       fontSize: 12,
@@ -644,7 +645,19 @@ class _UnitCard extends ConsumerWidget {
                 final project = unit['projectId'];
                 final unitNo = unit['unitNumber'];
                 final config = unit['config'];
-                final bookingId = unit['bookingId'];
+                // Backend spec (3 Dec 2026): each my-units row has a `type`.
+                // For "Allocation" the row's id is sent as allocationId; for
+                // "Booking" / "Investor" it is sent as bookingId.
+                final rowType = (unit['type'] ?? '').toString().toLowerCase();
+                final isAllocation = rowType == 'allocation';
+                final allocationId = isAllocation
+                    ? (unit['allocationId'] ?? unit['id'] ?? unit['_id'])
+                          ?.toString()
+                    : null;
+                final bookingId = isAllocation
+                    ? null
+                    : (unit['bookingId'] ?? unit['id'] ?? unit['_id'])
+                          ?.toString();
                 final currentStatus =
                     unit['customizationStatus'] ?? 'NOT_STARTED';
 
@@ -696,6 +709,8 @@ class _UnitCard extends ConsumerWidget {
 
                 ref.read(customViewsBookingIdProvider.notifier).state =
                     bookingId;
+                ref.read(customViewsAllocationIdProvider.notifier).state =
+                    allocationId;
                 // The unit's OWN project (the id may also arrive under
                 // `project`); switching clears the previous project's rooms.
                 selectCustomViewsProject(
@@ -1087,8 +1102,8 @@ class _DetailDialog {
                                   title: 'CHOSEN SPECIFICATIONS',
                                 ),
                                 const SizedBox(height: 16),
-                                // Web parity: skip space/spaces/status; per-space
-                                // maps -> "{space} / {catId}" + material name.
+                                // Web parity: skip space/spaces/status; show
+                                // "Room → Category" + material (ids resolved).
                                 ...(() {
                                   final scheme = Theme.of(context).colorScheme;
                                   final selections =
@@ -1165,38 +1180,18 @@ class _DetailDialog {
                                     );
                                   }
 
+                                  // Resolve category ids -> names and render
+                                  // "Room → Category : Material", grouped by room.
+                                  final categoryNames = ref
+                                      .read(myCustomViewsProvider)
+                                      .categoryNames;
                                   final rows = <Widget>[];
-                                  selections.forEach((key, val) {
-                                    if (key == 'space' ||
-                                        key == 'spaces' ||
-                                        key == 'status') {
-                                      return;
-                                    }
-                                    if (val is Map &&
-                                        val['name'] == null &&
-                                        val['_id'] == null) {
-                                      // Per-space map: {catId: opt}.
-                                      val.forEach((catId, opt) {
-                                        if (opt is Map && opt['name'] != null) {
-                                          rows.add(
-                                            specCard(
-                                              '$key / $catId',
-                                              opt['name'].toString(),
-                                            ),
-                                          );
-                                        }
-                                      });
-                                    } else if (val is Map &&
-                                        val['name'] != null) {
-                                      // Flat: catId -> opt.
-                                      rows.add(
-                                        specCard(
-                                          key.toString(),
-                                          val['name'].toString(),
-                                        ),
-                                      );
-                                    }
-                                  });
+                                  for (final r in buildSelectionRows(
+                                    selections,
+                                    categoryNames,
+                                  )) {
+                                    rows.add(specCard(r.label, r.material));
+                                  }
                                   return rows;
                                 })(),
                               ],
@@ -1303,6 +1298,17 @@ class _DetailDialog {
                                                 )
                                                 .state =
                                             bId;
+                                        // Allocation-based records send
+                                        // allocationId instead; set it
+                                        // explicitly (null when absent) so a
+                                        // previous selection never leaks in.
+                                        ref
+                                                .read(
+                                                  customViewsAllocationIdProvider
+                                                      .notifier,
+                                                )
+                                                .state =
+                                            req['allocationId']?.toString();
                                         // Clears another project's rooms;
                                         // this request's own values follow.
                                         selectCustomViewsProject(ref, project);

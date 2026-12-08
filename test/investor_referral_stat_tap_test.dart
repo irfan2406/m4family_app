@@ -34,6 +34,12 @@ class _FakeApiClient extends ApiClient {
   Future<Response> getInvestorWallet() async =>
       _ok('/api/investor/wallet', {'balance': 0});
 
+  // The referral list now comes from /api/referrals/history; the stat counts
+  // are derived from these rows exactly as before.
+  @override
+  Future<Response> getReferralHistory() async =>
+      _ok('/api/referrals/history', referrals);
+
   @override
   Future<Response> get(
     String path, {
@@ -107,9 +113,17 @@ void main() {
   ) async {
     await pumpReferral(tester);
 
-    // Past the spinner, and the count reflects the one open referral.
+    // Past the spinner, and the REFERRALS tile count reflects the one open
+    // referral. (The new summary strip also shows a "1" for TOTAL, so scope
+    // the check to the REFERRALS tile's own column.)
     expect(find.text('REFERRALS'), findsOneWidget);
-    expect(find.text('1'), findsOneWidget);
+    final referralsTile = find
+        .ancestor(of: find.text('REFERRALS'), matching: find.byType(Column))
+        .first;
+    expect(
+      find.descendant(of: referralsTile, matching: find.text('1')),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text('REFERRALS'));
     for (var i = 0; i < 4; i++) {
@@ -140,7 +154,9 @@ void main() {
   testWidgets('POINTS is left alone', (tester) async {
     final router = await pumpReferral(tester);
 
-    await tester.tap(find.text('POINTS'));
+    // The summary strip below also carries a "POINTS" label, so target the
+    // POINTS stat tile — it is built first, above the strip.
+    await tester.tap(find.text('POINTS').first);
     for (var i = 0; i < 4; i++) {
       await tester.pump(const Duration(milliseconds: 200));
     }

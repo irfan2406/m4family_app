@@ -106,29 +106,30 @@ class _CpDashboardScreenState extends ConsumerState<CpDashboardScreen> {
     }
   }
 
+  // A channel partner may only move a lead to INTERESTED or NOT_INTERESTED.
+  // The backend rejects any other status from a partner with a 403, so those
+  // are the only two options offered here — the later pipeline stages (booking,
+  // commission, cleared …) are admin-driven and stay visible for display only.
+  // Values are the server's UPPERCASE enum; the labels match the visits screen.
+  static const _partnerStatusOptions = <String, String>{
+    'INTERESTED': 'Interested',
+    'NOT_INTERESTED': 'Not Interested',
+  };
+
   void _showStatusSheet(String id, String current) {
-    const options = [
-      'NEW',
-      'VISIT_SCHEDULED',
-      'VISIT_DONE',
-      'FOLLOW_UP',
-      'BOOKING_DONE',
-      'COMMISSION_ELIGIBLE',
-      'CLEARED',
-      'LOST',
-    ];
+    final options = _partnerStatusOptions.entries.toList();
     showM4Sheet<void>(
       context: context,
       iosActionSheet: (ctx) => M4IosActionSheet(
         title: 'Update status',
         actions: [
-          for (final s in options)
+          for (final o in options)
             M4IosSheetAction(
-              s.replaceAll('_', ' '),
-              selected: s == current,
+              o.value,
+              selected: o.key == current,
               onPressed: () {
                 Navigator.pop(ctx);
-                _patchStatus(id, s);
+                _patchStatus(id, o.key);
               },
             ),
         ],
@@ -148,14 +149,14 @@ class _CpDashboardScreenState extends ConsumerState<CpDashboardScreen> {
               ),
             ),
             ...options.map(
-              (s) => ListTile(
-                title: Text(s.replaceAll('_', ' ')),
-                trailing: s == current
+              (o) => ListTile(
+                title: Text(o.value),
+                trailing: o.key == current
                     ? const Icon(LucideIcons.check, size: 18)
                     : null,
                 onTap: () {
                   Navigator.pop(ctx);
-                  _patchStatus(id, s);
+                  _patchStatus(id, o.key);
                 },
               ),
             ),

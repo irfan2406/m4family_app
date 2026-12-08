@@ -250,7 +250,7 @@ class _CpSidebarMenuState extends ConsumerState<CpSidebarMenu> {
                           trailing: const NotificationBadge(),
                         ),
                         _SidebarItem(
-                          icon: LucideIcons.layoutGrid,
+                          icon: LucideIcons.compass,
                           label: 'Properties',
                           isActive: idx == 2,
                           onTap: () => _setTab(2),

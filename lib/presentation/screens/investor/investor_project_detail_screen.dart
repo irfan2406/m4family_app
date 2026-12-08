@@ -1975,7 +1975,8 @@ class _InvestorProjectDetailScreenState
                         .map((m) => Map<String, dynamic>.from(m))
                         .toList(),
                     resolveUrl: ref.read(apiClientProvider).resolveUrl,
-                    onOpenGallery: _openGallery,
+                    onOpenGallery: (raws, i) =>
+                        _openGallery(raws, initialIndex: i),
                   ),
                   // Web parity: PHASE TRACKING lives inside the same construction
                   // card, right below the phase preview (not a separate section).

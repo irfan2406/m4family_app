@@ -32,11 +32,26 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
     'Booked',
   };
 
+  // The humanised stage labels /api/referrals/history sends. "Referred" and
+  // "In discussion" are still open; everything from booking onwards (including
+  // a referral the lead did not take up) is closed / terminal.
+  static const _closedLabels = {
+    'booked',
+    'customer account made',
+    'rewarded',
+    'not taken up',
+  };
+
   bool _isLoading = true;
   double _walletBalance = 0;
   String _referralCode = '';
   List<dynamic> _referrals = [];
   List<dynamic> _history = [];
+
+  /// Summary totals from /api/referrals/history (`total/booked/rewarded/
+  /// points`). Null until the endpoint answers; the strip then falls back to
+  /// values derived from the rows.
+  Map<String, dynamic>? _summary;
 
   /// Which stat tile is selected: 'active', 'closed', or null for all.
   /// Drives the pipeline list below, so the tile that shows a count also
@@ -71,14 +86,72 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
     });
   }
 
-  bool _isClosed(dynamic r) =>
-      _closedStatuses.contains((r is Map ? r['status'] : null)?.toString());
+  // Raw machine stage (new rows carry `stage`, older dashboard rows `status`).
+  String _stageOf(dynamic r) =>
+      (r is Map ? (r['stage'] ?? r['status']) : null)?.toString() ?? '';
+  // Humanised label exactly as /history sends it (may be absent on old rows).
+  String _labelOf(dynamic r) => (r is Map ? r['label'] : null)?.toString() ?? '';
+
+  bool _isClosed(dynamic r) {
+    final label = _labelOf(r).trim().toLowerCase();
+    if (label.isNotEmpty && _closedLabels.contains(label)) return true;
+    final stage = _stageOf(r);
+    if (_closedStatuses.contains(stage)) return true;
+    return _closedLabels.contains(stage.trim().toLowerCase());
+  }
 
   // Referral points are assigned by the admin only, so a referral has
   // actually paid out only once it reached REWARDED (or the legacy CREDITED).
   bool _isRewarded(dynamic r) {
-    final s = (r is Map ? r['status'] : null)?.toString();
-    return s == 'REWARDED' || s == 'CREDITED';
+    if (_labelOf(r).trim().toLowerCase() == 'rewarded') return true;
+    final s = _stageOf(r);
+    return s == 'REWARDED' || s == 'CREDITED' ||
+        s.trim().toLowerCase() == 'rewarded';
+  }
+
+  // ─── Row display accessors (new /history fields, old keys as fallback) ──
+  String _nameOf(dynamic r) =>
+      (r is Map ? (r['name'] ?? r['referralName'] ?? r['clientName']) : null)
+          ?.toString() ??
+      'REFERRAL LEAD';
+  String _phoneOf(dynamic r) =>
+      (r is Map ? (r['phone'] ?? r['referralPhone'] ?? r['mobile']) : null)
+          ?.toString() ??
+      '';
+  String _projectOf(dynamic r) {
+    if (r is! Map) return 'GENERAL SELECTION';
+    final pid = r['projectId'];
+    final proj =
+        r['project'] ??
+        r['projectName'] ??
+        (pid is Map ? (pid['title'] ?? pid['name']) : null);
+    final s = proj?.toString();
+    return (s == null || s.isEmpty) ? 'GENERAL SELECTION' : s;
+  }
+
+  num _pointsOf(dynamic r) {
+    if (r is! Map) return 0;
+    final v = r['points'] ?? r['pointsEarned'] ?? r['pointsAwarded'] ?? 0;
+    return v is num ? v : (num.tryParse(v.toString()) ?? 0);
+  }
+
+  DateTime? _dateOf(dynamic r) {
+    if (r is! Map) return null;
+    final raw = r['date'] ?? r['createdAt'] ?? r['referredOn'];
+    if (raw == null) return null;
+    return DateTime.tryParse(raw.toString());
+  }
+
+  /// The label shown on the chip, exactly as the server sends it — e.g.
+  /// "In discussion", "Customer account made". Only falls back to a computed
+  /// label when the row carries no `label` (older dashboard rows), so nothing
+  /// regresses for data that predates /history.
+  String _displayLabel(dynamic r) {
+    final label = _labelOf(r).trim();
+    if (label.isNotEmpty) return label;
+    if (_isRewarded(r)) return 'Rewarded';
+    final stage = _stageOf(r).trim();
+    return stage.isEmpty ? 'Pending' : stage;
   }
 
   List<dynamic> get _activeReferrals =>
@@ -99,12 +172,12 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
       final response = await apiClient.getReferralDashboard();
       if (response.data['status'] == true) {
         final data = response.data['data'];
-        setState(() {
-          _walletBalance =
-              double.tryParse(data['walletBalance'].toString()) ?? 0;
-          _referrals = data['activeReferrals'] ?? [];
-          _history = data['transactions'] ?? [];
-        });
+        // The dashboard still owns the wallet balance and the point-history
+        // transactions. Its referral list is kept only as a fallback — /history
+        // below replaces it with the full set when it answers.
+        _walletBalance = double.tryParse(data['walletBalance'].toString()) ?? 0;
+        _referrals = data['activeReferrals'] ?? [];
+        _history = data['transactions'] ?? [];
         // Debug-only: names the keys a transaction actually carries, so the
         // points field can be confirmed from logcat if a row still reads 0.
         if (kDebugMode && _history.isNotEmpty && _history.first is Map) {
@@ -115,6 +188,27 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
             double.tryParse(user?['loyaltyPoints']?.toString() ?? '0') ?? 0;
         _referrals = [];
         _history = [];
+      }
+
+      // Full referral history: every referral (not just the dashboard's few)
+      // plus the summary. Isolated in its own try so a /history failure leaves
+      // the dashboard-driven screen above fully intact.
+      try {
+        final hist = await apiClient.getReferralHistory();
+        if (hist.data is Map && hist.data['status'] == true) {
+          final hd = hist.data['data'];
+          final rows = hd is List
+              ? hd
+              : (hd is Map
+                    ? (hd['referrals'] ?? hd['history'] ?? hd['items'])
+                    : null);
+          if (rows is List) _referrals = rows;
+          final summary =
+              (hd is Map ? hd['summary'] : null) ?? hist.data['summary'];
+          if (summary is Map) _summary = Map<String, dynamic>.from(summary);
+        }
+      } catch (_) {
+        // Keep the dashboard referral list already set above.
       }
 
       _referralCode = user?['referralCode'] ?? 'M4-GEN-001';
@@ -169,6 +263,7 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
                             const SizedBox(height: 20),
                             _buildActionGrid(),
                             const SizedBox(height: 24),
+                            _buildSummaryStrip(),
                             Container(
                               key: _pipelineKey,
                               child: _buildSectionHeader(
@@ -553,6 +648,94 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
     );
   }
 
+  // ── Referral-history summary (Total / Booked / Rewarded / Points) ──
+  // A compact strip above the pipeline list. Values come from /history's
+  // summary; each falls back to a row-derived count so the strip still reads
+  // sensibly when a key is absent or /history is unavailable.
+  Widget _buildSummaryStrip() {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final fg = theme.colorScheme.onSurface;
+    final card = isDark
+        ? Colors.white.withOpacity(0.03)
+        : const Color(0xFFF4EFE3);
+    final border = isDark
+        ? Colors.white.withOpacity(0.08)
+        : const Color(0xFF0C312B).withOpacity(0.06);
+
+    final bookedFallback = _referrals
+        .where(
+          (r) =>
+              _labelOf(r).trim().toLowerCase() == 'booked' ||
+              _stageOf(r) == 'Booked' ||
+              _stageOf(r) == 'BOOKING_DONE',
+        )
+        .length;
+    final rewardedFallback = _referrals.where(_isRewarded).length;
+
+    final items = <List<String>>[
+      ['TOTAL', _summaryVal('total', _referrals.length)],
+      ['BOOKED', _summaryVal('booked', bookedFallback)],
+      ['REWARDED', _summaryVal('rewarded', rewardedFallback)],
+      ['POINTS', _summaryVal('points', _walletBalance.round())],
+    ];
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 20),
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+      decoration: BoxDecoration(
+        color: card,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0)
+              Container(width: 1, height: 28, color: fg.withOpacity(0.08)),
+            Expanded(
+              child: Column(
+                children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      items[i][1],
+                      style: GoogleFonts.gelasio(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: fg,
+                        height: 1,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    items[i][0],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.gelasio(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.2,
+                      color: fg.withOpacity(0.6),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  String _summaryVal(String key, num fallback) {
+    final s = _summary;
+    final v = s == null ? null : s[key];
+    final n = v is num ? v : (v != null ? num.tryParse(v.toString()) : null);
+    return NumberFormat('#,###').format(n ?? fallback);
+  }
+
   Widget _buildLeadsPipeline() {
     final leads = _pipelineLeads;
     if (leads.isEmpty) {
@@ -576,10 +759,14 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
   }
 
   Widget _buildLeadCard(dynamic lead) {
-    final status = (lead['status'] ?? 'Pending').toString().toUpperCase();
-    final name = lead['referralName'] ?? lead['clientName'] ?? 'REFERRAL LEAD';
-    final project = lead['projectName'] ?? 'GENERAL SELECTION';
-    final points = lead['pointsEarned'] ?? 0;
+    final name = _nameOf(lead);
+    final project = _projectOf(lead);
+    final phone = _phoneOf(lead);
+    final points = _pointsOf(lead);
+    final date = _dateOf(lead);
+    // The label exactly as the server sends it (e.g. "In discussion"). Never
+    // upper-cased — the spec requires it verbatim, identical across portals.
+    final label = _displayLabel(lead);
     // The admin assigns points after a referral closes, so a closed lead that
     // is not rewarded yet has earned nothing — its estimate must not read as
     // credited points.
@@ -625,6 +812,28 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
                           fontStyle: FontStyle.italic,
                         ),
                       ),
+                      if (phone.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            Icon(
+                              LucideIcons.phone,
+                              size: 10,
+                              color: foreground.withOpacity(0.5),
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              phone,
+                              style: GoogleFonts.inter(
+                                color: foreground.withOpacity(0.6),
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.4,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -648,7 +857,7 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
                     ),
                   ),
                   child: Text(
-                    rewarded ? 'REWARDED' : status,
+                    label,
                     style: GoogleFonts.inter(
                       color: rewarded
                           ? const Color(0xFF163A2C)
@@ -670,7 +879,11 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'EST. REWARD',
+                  // The referral date when the row carries one, else the
+                  // original "EST. REWARD" caption so older rows are unchanged.
+                  date != null
+                      ? DateFormat('dd MMM yyyy').format(date).toUpperCase()
+                      : 'EST. REWARD',
                   style: GoogleFonts.inter(
                     color: rewardPending
                         ? foreground.withValues(alpha: 0.4)

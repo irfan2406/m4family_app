@@ -36,9 +36,20 @@ class _InvestorReferralScreenState
     'Booked',
   };
 
+  // The humanised stage labels /api/referrals/history sends. "Referred" and
+  // "In discussion" are still open; everything from booking onwards (including
+  // a referral the lead did not take up) is closed / terminal.
+  static const _closedLabels = {
+    'booked',
+    'customer account made',
+    'rewarded',
+    'not taken up',
+  };
+
   Map<String, dynamic>? _wallet;
   List<dynamic> _referrals = [];
   List<dynamic> _transactions = [];
+  Map<String, dynamic>? _summary;
   bool _loading = true;
   bool _error = false;
 
@@ -54,7 +65,9 @@ class _InvestorReferralScreenState
     try {
       final results = await Future.wait([
         api.getInvestorWallet(),
-        api.get('/api/investor/referrals'),
+        // Full referral history — every referral plus a summary — replaces the
+        // old /investor/referrals list so the count is no longer capped.
+        api.getReferralHistory(),
         api.get('/api/rewards/transactions'),
       ]);
       if (!mounted) return;
@@ -65,8 +78,16 @@ class _InvestorReferralScreenState
       if (w.data is Map && w.data['status'] == true && w.data['data'] is Map) {
         _wallet = Map<String, dynamic>.from(w.data['data'] as Map);
       }
-      if (r.data is Map && r.data['status'] == true && r.data['data'] is List) {
-        _referrals = List<dynamic>.from(r.data['data'] as List);
+      if (r.data is Map && r.data['status'] == true) {
+        final hd = r.data['data'];
+        final rows = hd is List
+            ? hd
+            : (hd is Map
+                  ? (hd['referrals'] ?? hd['history'] ?? hd['items'])
+                  : null);
+        if (rows is List) _referrals = List<dynamic>.from(rows);
+        final summary = (hd is Map ? hd['summary'] : null) ?? r.data['summary'];
+        if (summary is Map) _summary = Map<String, dynamic>.from(summary);
       }
       if (t.data is Map && t.data['status'] == true && t.data['data'] is List) {
         _transactions = List<dynamic>.from(t.data['data'] as List);
@@ -85,14 +106,28 @@ class _InvestorReferralScreenState
     return (w['balance'] ?? w['availableBalance'] ?? 0) as num? ?? 0;
   }
 
-  bool _isClosed(dynamic r) =>
-      _closedStatuses.contains((r is Map ? r['status'] : null)?.toString());
+  // Raw machine stage (new rows carry `stage`, older rows `status`).
+  String _stageOf(dynamic r) =>
+      (r is Map ? (r['stage'] ?? r['status']) : null)?.toString() ?? '';
+  // Humanised label exactly as /history sends it (may be absent on old rows).
+  String _labelOf(dynamic r) => (r is Map ? r['label'] : null)?.toString() ?? '';
+
+  bool _isClosed(dynamic r) {
+    final label = _labelOf(r).trim().toLowerCase();
+    if (label.isNotEmpty && _closedLabels.contains(label)) return true;
+    final stage = _stageOf(r);
+    if (_closedStatuses.contains(stage)) return true;
+    return _closedLabels.contains(stage.trim().toLowerCase());
+  }
 
   // Referral points are assigned by the admin only, so a referral has
   // actually paid out only once it reached REWARDED (or the legacy CREDITED).
   bool _isRewarded(dynamic r) {
-    final s = (r is Map ? r['status'] : null)?.toString();
-    return s == 'REWARDED' || s == 'CREDITED';
+    if (_labelOf(r).trim().toLowerCase() == 'rewarded') return true;
+    final s = _stageOf(r);
+    return s == 'REWARDED' ||
+        s == 'CREDITED' ||
+        s.trim().toLowerCase() == 'rewarded';
   }
 
   List<dynamic> get _activeReferrals =>
@@ -107,12 +142,41 @@ class _InvestorReferralScreenState
   }
 
   String _refName(dynamic r) =>
-      (r['referralName'] ?? r['clientName'] ?? 'REFERRAL').toString();
-  String _refStatus(dynamic r) => (r['status'] ?? 'NEW').toString();
+      (r is Map ? (r['name'] ?? r['referralName'] ?? r['clientName']) : null)
+          ?.toString() ??
+      'REFERRAL';
   String _refProject(dynamic r) {
+    if (r is! Map) return 'M4 PROJECT';
     final pid = r['projectId'];
-    if (pid is Map) return (pid['title'] ?? 'M4 PROJECT').toString();
-    return (r['projectName'] ?? 'M4 PROJECT').toString();
+    final proj =
+        r['project'] ??
+        r['projectName'] ??
+        (pid is Map ? (pid['title'] ?? pid['name']) : null);
+    final s = proj?.toString();
+    return (s == null || s.isEmpty) ? 'M4 PROJECT' : s;
+  }
+
+  String _refPhone(dynamic r) =>
+      (r is Map ? (r['phone'] ?? r['referralPhone'] ?? r['mobile']) : null)
+          ?.toString() ??
+      '';
+
+  DateTime? _refDate(dynamic r) {
+    if (r is! Map) return null;
+    final raw = r['date'] ?? r['createdAt'] ?? r['referredOn'];
+    if (raw == null) return null;
+    return DateTime.tryParse(raw.toString());
+  }
+
+  /// The chip label exactly as the server sends it — e.g. "In discussion".
+  /// Falls back to a computed label only when the row carries no `label`
+  /// (older data), so pre-/history rows keep their previous wording.
+  String _displayLabel(dynamic r) {
+    final label = _labelOf(r).trim();
+    if (label.isNotEmpty) return label;
+    if (_isRewarded(r)) return 'Rewarded';
+    final stage = _stageOf(r).trim();
+    return stage.isEmpty ? 'New' : stage;
   }
 
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -162,7 +226,9 @@ class _InvestorReferralScreenState
                             _buildRedeemButton(isDark, textPrimary),
                             const SizedBox(height: 20),
                             _buildActionGrid(isDark, textPrimary),
-                            const SizedBox(height: 32),
+                            const SizedBox(height: 28),
+                            _buildSummaryStrip(isDark, textPrimary),
+                            const SizedBox(height: 28),
                             _buildSectionHeader(
                               'ACTIVE REFERRALS',
                               LucideIcons.users,
@@ -553,6 +619,94 @@ class _InvestorReferralScreenState
     );
   }
 
+  // ─── Referral-history summary (Total / Booked / Rewarded / Points) ──
+  // Sits above the referral list. Values come from /history's summary; each
+  // falls back to a row-derived count so the strip still reads sensibly when a
+  // key is absent or /history is unavailable.
+  Widget _buildSummaryStrip(bool isDark, Color textPrimary) {
+    final card = isDark
+        ? Colors.white.withValues(alpha: 0.03)
+        : const Color(0xFFF4EFE3);
+    final border = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : Colors.black.withValues(alpha: 0.06);
+
+    final bookedFallback = _referrals
+        .where(
+          (r) =>
+              _labelOf(r).trim().toLowerCase() == 'booked' ||
+              _stageOf(r) == 'Booked' ||
+              _stageOf(r) == 'BOOKING_DONE',
+        )
+        .length;
+    final rewardedFallback = _referrals.where(_isRewarded).length;
+
+    final items = <List<String>>[
+      ['TOTAL', _summaryVal('total', _referrals.length)],
+      ['BOOKED', _summaryVal('booked', bookedFallback)],
+      ['REWARDED', _summaryVal('rewarded', rewardedFallback)],
+      ['POINTS', _summaryVal('points', _points())],
+    ];
+
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+      decoration: BoxDecoration(
+        color: card,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0)
+              Container(
+                width: 1,
+                height: 28,
+                color: textPrimary.withValues(alpha: 0.08),
+              ),
+            Expanded(
+              child: Column(
+                children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      items[i][1],
+                      style: GoogleFonts.gelasio(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: textPrimary,
+                        height: 1,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    items[i][0],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.gelasio(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.2,
+                      color: textPrimary.withValues(alpha: 0.6),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  String _summaryVal(String key, num fallback) {
+    final s = _summary;
+    final v = s == null ? null : s[key];
+    final n = v is num ? v : (v != null ? num.tryParse(v.toString()) : null);
+    return (n ?? fallback).round().toString();
+  }
+
   // ─── Active Referrals List ─────────────────────────────────────
   Widget _buildReferralsList(bool isDark, Color textPrimary) {
     final active = _activeReferrals;
@@ -575,13 +729,14 @@ class _InvestorReferralScreenState
         : Colors.black.withValues(alpha: 0.06);
     final name = _refName(r);
     final project = _refProject(r);
-    final status = _refStatus(r);
+    final phone = _refPhone(r);
+    final date = _refDate(r);
     final code = (r is Map ? r['referralCode'] : null)?.toString();
-    // Points land only after the admin credits them: REWARDED/CREDITED paid
-    // out, any other closed status is still waiting on the admin. The list
-    // renders active referrals only, but keep the chip truthful regardless.
+    // The label exactly as the server sends it (e.g. "In discussion"). Never
+    // upper-cased — the spec requires it verbatim, identical across portals.
+    final label = _displayLabel(r);
+    // Rewarded referrals keep the green chip; CREDITED normalises to the same.
     final rewarded = _isRewarded(r);
-    final rewardPending = !rewarded && _isClosed(r);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -641,6 +796,40 @@ class _InvestorReferralScreenState
                     ),
                   ),
                 ],
+                if (phone.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Icon(
+                        LucideIcons.phone,
+                        size: 10,
+                        color: textPrimary.withValues(alpha: 0.5),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        phone,
+                        style: GoogleFonts.inter(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.4,
+                          color: textPrimary.withValues(alpha: 0.6),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                if (date != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    _formatDate(date.toIso8601String()),
+                    style: GoogleFonts.inter(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.5,
+                      color: textPrimary.withValues(alpha: 0.5),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -658,19 +847,13 @@ class _InvestorReferralScreenState
               ),
             ),
             child: Text(
-              rewarded
-                  ? 'REWARDED'
-                  : rewardPending
-                  ? 'REWARD PENDING'
-                  : status.toUpperCase(),
+              label,
               style: GoogleFonts.inter(
                 fontSize: 10,
                 fontWeight: FontWeight.w600,
                 letterSpacing: 1,
                 color: rewarded
                     ? const Color(0xFF163A2C)
-                    : rewardPending
-                    ? textPrimary.withValues(alpha: 0.45)
                     : textPrimary.withValues(alpha: 0.75),
               ),
             ),

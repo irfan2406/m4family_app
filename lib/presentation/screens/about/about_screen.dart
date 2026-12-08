@@ -1800,21 +1800,6 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
               padding: const EdgeInsets.all(40),
               child: Column(
                 children: [
-                  Container(
-                    width: 60,
-                    height: 60,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.1),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white.withOpacity(0.1)),
-                    ),
-                    child: const Icon(
-                      LucideIcons.compass,
-                      color: Colors.white,
-                      size: 28,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
                   Text(
                     'YOUR DESIGN JOURNEY',
                     style: GoogleFonts.gelasio(

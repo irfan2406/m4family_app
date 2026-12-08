@@ -31,6 +31,15 @@ class _InvestorReferralActiveScreenState
     'Booked',
   ];
 
+  // Humanised stage labels /api/referrals/history sends that mean the referral
+  // is no longer in the open pipeline.
+  static const _closedLabels = [
+    'booked',
+    'customer account made',
+    'rewarded',
+    'not taken up',
+  ];
+
   List<dynamic> _referrals = [];
   bool _loading = true;
   bool _error = false;
@@ -48,14 +57,18 @@ class _InvestorReferralActiveScreenState
     });
     try {
       final api = ref.read(apiClientProvider);
-      final res = await api.get('/api/investor/referrals');
+      // Full referral history (every referral), then keep the open pipeline.
+      final res = await api.getReferralHistory();
       if (!mounted) return;
       if (res.statusCode == 200 && res.data['status'] == true) {
-        final data = res.data['data'];
-        final list = data is List ? List<dynamic>.from(data) : <dynamic>[];
-        _referrals = list
-            .where((r) => !_closedStatuses.contains(_status(r)))
-            .toList();
+        final hd = res.data['data'];
+        final rows = hd is List
+            ? hd
+            : (hd is Map
+                  ? (hd['referrals'] ?? hd['history'] ?? hd['items'])
+                  : null);
+        final list = rows is List ? List<dynamic>.from(rows) : <dynamic>[];
+        _referrals = list.where((r) => !_isClosed(r)).toList();
       } else {
         _error = true;
       }
@@ -66,26 +79,61 @@ class _InvestorReferralActiveScreenState
   }
 
   String _name(dynamic r) =>
-      (r['referralName'] ?? r['clientName'] ?? 'Referral').toString();
+      (r is Map ? (r['name'] ?? r['referralName'] ?? r['clientName']) : null)
+          ?.toString() ??
+      'Referral';
 
-  String _status(dynamic r) => (r['status'] ?? 'NEW').toString();
+  // Raw machine stage (new rows carry `stage`, older rows `status`).
+  String _stageOf(dynamic r) =>
+      (r is Map ? (r['stage'] ?? r['status']) : null)?.toString() ?? 'NEW';
+  // Humanised label exactly as /history sends it (may be absent on old rows).
+  String _labelOf(dynamic r) => (r is Map ? r['label'] : null)?.toString() ?? '';
+
+  bool _isClosed(dynamic r) {
+    final label = _labelOf(r).trim().toLowerCase();
+    if (label.isNotEmpty && _closedLabels.contains(label)) return true;
+    final stage = _stageOf(r);
+    if (_closedStatuses.contains(stage)) return true;
+    return _closedLabels.contains(stage.trim().toLowerCase());
+  }
 
   // Referral points are assigned by the admin only, so a referral has
   // actually paid out only once it reached REWARDED (or the legacy CREDITED).
   bool _isRewarded(dynamic r) {
-    final s = _status(r);
-    return s == 'REWARDED' || s == 'CREDITED';
+    if (_labelOf(r).trim().toLowerCase() == 'rewarded') return true;
+    final s = _stageOf(r);
+    return s == 'REWARDED' ||
+        s == 'CREDITED' ||
+        s.trim().toLowerCase() == 'rewarded';
+  }
+
+  /// The badge label exactly as the server sends it — e.g. "In discussion".
+  /// Falls back to a computed label only when the row carries no `label`.
+  String _displayLabel(dynamic r) {
+    final label = _labelOf(r).trim();
+    if (label.isNotEmpty) return label;
+    if (_isRewarded(r)) return 'Rewarded';
+    final stage = _stageOf(r).trim();
+    return stage.isEmpty ? 'New' : stage;
   }
 
   String _project(dynamic r) {
+    if (r is! Map) return 'M4 Project';
     final pid = r['projectId'];
-    if (pid is Map) return (pid['title'] ?? 'M4 Project').toString();
-    return (r['projectName'] ?? 'M4 Project').toString();
+    final proj =
+        r['project'] ??
+        r['projectName'] ??
+        (pid is Map ? (pid['title'] ?? pid['name']) : null);
+    final s = proj?.toString();
+    return (s == null || s.isEmpty) ? 'M4 Project' : s;
   }
 
-  String _code(dynamic r) => (r['referralCode'] ?? '').toString();
+  String _code(dynamic r) =>
+      (r is Map ? (r['referralCode'] ?? '') : '').toString();
 
-  String _phone(dynamic r) => (r['referralPhone'] ?? '').toString();
+  String _phone(dynamic r) =>
+      (r is Map ? (r['phone'] ?? r['referralPhone'] ?? r['mobile'] ?? '') : '')
+          .toString();
 
   @override
   Widget build(BuildContext context) {
@@ -222,13 +270,15 @@ class _InvestorReferralActiveScreenState
   ) {
     final name = _name(r);
     final project = _project(r);
-    final status = _status(r);
+    // The label exactly as the server sends it (e.g. "In discussion"). Never
+    // upper-cased — the spec requires it verbatim, identical across portals.
+    final label = _displayLabel(r);
     final code = _code(r);
     final phone = _phone(r);
     // Points land only after the admin credits them: REWARDED/CREDITED paid
     // out, any other closed status is still waiting on the admin.
     final rewarded = _isRewarded(r);
-    final rewardPending = !rewarded && _closedStatuses.contains(status);
+    final rewardPending = !rewarded && _isClosed(r);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -282,7 +332,7 @@ class _InvestorReferralActiveScreenState
                 ),
               ),
               const SizedBox(width: 12),
-              _buildStatusBadge(status, rewarded, rewardPending, border, muted),
+              _buildStatusBadge(label, rewarded, rewardPending, border, muted),
             ],
           ),
           const SizedBox(height: 16),
@@ -327,7 +377,7 @@ class _InvestorReferralActiveScreenState
   }
 
   Widget _buildStatusBadge(
-    String status,
+    String label,
     bool rewarded,
     bool rewardPending,
     Color border,
@@ -354,11 +404,7 @@ class _InvestorReferralActiveScreenState
         ),
       ),
       child: Text(
-        rewarded
-            ? 'REWARDED'
-            : rewardPending
-            ? 'REWARD PENDING'
-            : status.toUpperCase(),
+        rewardPending ? 'REWARD PENDING' : label,
         style: GoogleFonts.inter(
           fontSize: 10,
           fontWeight: FontWeight.w600,

@@ -358,7 +358,8 @@ void main() {
     testWidgets('option images: placeholder when empty, uploads resolved', (
       tester,
     ) async {
-      await pump(tester, _FakeApi(), step: 2);
+      // Choose Materials is step 1 now that the Select Space step is gone.
+      await pump(tester, _FakeApi(), step: 1);
 
       expect(find.text('LIVING TILES'), findsWidgets);
       final networkUrls = tester

@@ -1339,7 +1339,8 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
                                       .map((m) => Map<String, dynamic>.from(m))
                                       .toList(),
                                   resolveUrl: ref.read(apiClientProvider).resolveUrl,
-                                  onOpenGallery: _openGallery,
+                                  onOpenGallery: (raws, i) =>
+                                      _openGallery(raws, initial: i),
                                 ),
                                 const SizedBox(height: 24),
                                 _phaseTrackingSection(scheme),

@@ -1,3 +1,9 @@
+// AGP 9 marks the classic `android {}` and `kotlinOptions`/`jvmTarget` DSL as
+// ERROR-level deprecations, which fails Kotlin script compilation. We keep the
+// classic DSL (android.newDsl=false in gradle.properties) during migration, so
+// suppress the deprecation diagnostics on this build script only.
+@file:Suppress("DEPRECATION", "DEPRECATION_ERROR")
+
 import java.io.FileInputStream
 import java.util.Properties
 

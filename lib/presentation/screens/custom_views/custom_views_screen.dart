@@ -52,18 +52,30 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
       final auth = ref.read(authProvider);
       final selections = ref.read(customViewsSelectionsProvider);
 
-      // The materials step falls back to a literal 'Full Unit' when no space
-      // was picked, so the summary can read "FULL UNIT / FLOORING" while
-      // selections['space'] is still null — and the API rejects that with
-      // "Space and selections are required". Send the space the selections
-      // were really recorded under.
-      final spacesList = selections['spaces'] is List
+      // The Select Space step was removed, so `space` is derived from the rooms
+      // shown as tabs in the materials step (the project's own rooms, or the
+      // four defaults). The server requires a non-empty `space`, so always send
+      // every room joined with ", ". A resumed draft that already carries its
+      // own `spaces` list is honoured first.
+      final config = ref.read(currentCustomViewsConfigProvider);
+      final draftSpaces = selections['spaces'] is List
           ? List<String>.from(selections['spaces'] as List)
           : const <String>[];
-      final rawSpace = selections['space']?.toString().trim() ?? '';
-      final space = rawSpace.isNotEmpty
-          ? rawSpace
-          : (spacesList.isNotEmpty ? spacesList.join(', ') : 'Full Unit');
+      final rooms = draftSpaces.isNotEmpty ? draftSpaces : customViewRooms(config);
+      final space = rooms.isNotEmpty ? rooms.join(', ') : 'Full Unit';
+
+      // Mirror the rooms + joined space back into the selections payload so the
+      // saved record stays consistent (history/logs read these back).
+      final selectionsPayload = Map<String, dynamic>.from(selections);
+      selectionsPayload['spaces'] = rooms;
+      selectionsPayload['space'] = space;
+
+      // Backend spec (3 Dec 2026): an "Allocation" flat is identified by
+      // allocationId, a "Booking"/"Investor" flat by bookingId. Send whichever
+      // this unit carries; the booking payload is unchanged when there is no
+      // allocationId.
+      final allocationId = ref.read(customViewsAllocationIdProvider);
+      final bookingId = ref.read(customViewsBookingIdProvider);
 
       final response = await apiClient.submitCustomViews({
         'project': ref.read(customViewsProjectProvider),
@@ -71,9 +83,12 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
         'unitNumber': ref.read(customViewsUnitNumberProvider),
         'block': ref.read(customViewsBlockProvider),
         'wing': ref.read(customViewsWingProvider),
-        'bookingId': ref.read(customViewsBookingIdProvider),
+        if (allocationId != null && allocationId.isNotEmpty)
+          'allocationId': allocationId
+        else
+          'bookingId': bookingId,
         'space': space,
-        'selections': selections,
+        'selections': selectionsPayload,
         'guestName': auth.identifier ?? 'App Guest',
         'guestPhone': 'N/A',
         'guestEmail': 'app@m4family.com',
@@ -207,7 +222,8 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
           ref.read(customViewsSelectionsProvider.notifier).state = sel;
         }
 
-        // Web parity: resume at Select Space when a unit context is known.
+        // Resume at Choose Materials (step 1) when a unit context is known,
+        // skipping project selection.
         if (ref.read(customViewsStepProvider) == 0) {
           ref.read(customViewsStepProvider.notifier).state = 1;
         }
@@ -417,7 +433,9 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
 
                       const SizedBox(height: 24),
 
-                      // Journey Steps Track (4 steps with icons, exactly as Web CP)
+                      // Journey Steps Track: Project/Unit -> Choose Materials
+                      // -> Finalise (the Select Space step was removed; rooms
+                      // are now tabs inside the materials step).
                       const Padding(
                         padding: EdgeInsets.symmetric(horizontal: 24),
                         child: Row(
@@ -430,16 +448,11 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
                             ),
                             _StepIconIndicator(
                               index: 1,
-                              title: 'SELECT\nSPACE',
-                              icon: LucideIcons.home,
-                            ),
-                            _StepIconIndicator(
-                              index: 2,
                               title: 'CHOOSE\nMATERIALS',
                               icon: LucideIcons.layers,
                             ),
                             _StepIconIndicator(
-                              index: 3,
+                              index: 2,
                               title: 'FINALISE',
                               icon: LucideIcons.check,
                             ),
@@ -479,14 +492,12 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
                             final activeStep = currentStepVal == -1
                                 ? 0
                                 : currentStepVal;
-                            // Web parity: when the unit is allotted by admin
-                            // (bookingId present), SELECT SPACE (step 1) is the
-                            // first usable step, so there is no BACK to the locked
-                            // ALLOTTED step.
-                            final bookingId = ref.watch(
-                              customViewsBookingIdProvider,
-                            );
-                            final minStep = bookingId != null ? 1 : 0;
+                            // When the unit is allotted by admin (bookingId OR
+                            // allocationId present), project selection (step 0)
+                            // is locked, so Choose Materials (step 1) is the
+                            // first usable step and there is no BACK to it.
+                            final minStep =
+                                ref.watch(customViewsIsAllottedProvider) ? 1 : 0;
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -563,7 +574,7 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
                                               );
                                             return;
                                           }
-                                          if (activeStep < 3) {
+                                          if (activeStep < 2) {
                                             ref
                                                     .read(
                                                       customViewsStepProvider
@@ -589,7 +600,7 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
                                             ),
                                           ),
                                           child: Text(
-                                            activeStep < 3
+                                            activeStep < 2
                                                 ? 'NEXT STEP'
                                                 : (_saving
                                                       ? 'SAVING…'
@@ -705,7 +716,7 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
     // (an admin-allotted unit / a project context) begin the wizard; everyone
     // else gets the enquiry form.
     final canCustomise =
-        ref.read(customViewsBookingIdProvider) != null ||
+        ref.read(customViewsIsAllottedProvider) ||
         (ref.read(customViewsProjectProvider)?.isNotEmpty ?? false);
     if (canCustomise) {
       ref.read(customViewsStepProvider.notifier).state = 1;
@@ -722,11 +733,9 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
           case 0:
             return const _ProjectSelectionStep(key: ValueKey(0));
           case 1:
-            return const _SpaceSelectionStep(key: ValueKey(1));
+            return const _MaterialsSelectionStep(key: ValueKey(1));
           case 2:
-            return const _MaterialsSelectionStep(key: ValueKey(2));
-          case 3:
-            return const _FinaliseStep(key: ValueKey(3));
+            return const _FinaliseStep(key: ValueKey(2));
           default:
             return const SizedBox();
         }
@@ -750,10 +759,11 @@ class _StepIconIndicator extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final currentStep = ref.watch(customViewsStepProvider);
     final activeStep = currentStep == -1 ? 0 : currentStep;
-    final bookingId = ref.watch(customViewsBookingIdProvider);
 
-    // Web logic: If bookingId exists, Step 0 is ALLOTTED and locked
-    final bool isAllotted = bookingId != null && index == 0;
+    // Web logic: when the flat is allotted (bookingId OR allocationId), Step 0
+    // is ALLOTTED and locked.
+    final bool isAllotted =
+        ref.watch(customViewsIsAllottedProvider) && index == 0;
     final bool isFilled = activeStep >= index;
     final bool isActive = activeStep == index;
 
@@ -844,7 +854,7 @@ class _ProjectSelectionStep extends ConsumerWidget {
         ),
         const SizedBox(height: 40),
 
-        if (ref.watch(customViewsBookingIdProvider) != null) ...[
+        if (ref.watch(customViewsIsAllottedProvider)) ...[
           Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
@@ -1247,176 +1257,23 @@ List<String> configSpaceNames(Map<String, dynamic>? config) {
   return set.toList();
 }
 
-// ======================== Step 1 ========================
-class _SpaceSelectionStep extends ConsumerWidget {
-  const _SpaceSelectionStep({super.key});
+/// Default rooms shown as tabs in the materials step when the project has no
+/// room setup of its own (configSpaceNames is empty).
+const List<String> kDefaultCustomViewRooms = [
+  'Master Bedroom',
+  'Living Hall',
+  'Kitchen Space',
+  'Guest Suite',
+];
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final selections = ref.watch(customViewsSelectionsProvider);
-    final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final config = ref.watch(currentCustomViewsConfigProvider);
-    // This project's rooms are still on their way: wait for them rather than
-    // flash the built-in rooms (or another project's) in the meantime.
-    if (ref.watch(customViewsConfigLoadingProvider)) {
-      return const _ConfigLoading();
-    }
-
-    // Web parity: the loaded config's rooms replace the built-in four; the
-    // standard rooms stay only as the fallback when no config is loaded.
-    // Multi-select with a checkmark badge on each selected card.
-    final configSpaces = configSpaceNames(config);
-    const fallbackSpaces = [
-      'Master Bedroom',
-      'Living Hall',
-      'Kitchen Space',
-      'Guest Suite',
-    ];
-    final spaces = configSpaces.isNotEmpty ? configSpaces : fallbackSpaces;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: double.infinity,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              'SELECT SPACE',
-              maxLines: 1,
-              style: GoogleFonts.gelasio(
-                fontSize: 28,
-                fontWeight: FontWeight.w500,
-                color: scheme.onSurface,
-                height: 1.1,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          'Choose the area you want to personalise',
-          style: GoogleFonts.inter(
-            fontSize: 12,
-            color: scheme.onSurface.withOpacity(0.54),
-          ),
-        ),
-        const SizedBox(height: 40),
-        GridView.count(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          clipBehavior: Clip.none,
-          crossAxisCount: 2,
-          mainAxisSpacing: 16,
-          crossAxisSpacing: 16,
-          childAspectRatio: 1.6,
-          children: spaces.map((space) {
-            final spacesList = selections['spaces'] is List
-                ? List<String>.from(selections['spaces'])
-                : <String>[];
-            final isSelected = spacesList.contains(space);
-            return GestureDetector(
-              onTap: () {
-                // Multi-select toggle (web reference behaviour).
-                final next = List<String>.from(spacesList);
-                if (next.contains(space)) {
-                  next.remove(space);
-                } else {
-                  next.add(space);
-                }
-                final newSelections = Map<String, dynamic>.from(selections);
-                newSelections['spaces'] = next;
-                newSelections['space'] = next.join(', ');
-                ref.read(customViewsSelectionsProvider.notifier).state =
-                    newSelections;
-                // Keep an active space pointer for later steps.
-                if (next.isNotEmpty) {
-                  ref.read(customViewsActiveSpaceProvider.notifier).state =
-                      next.first;
-                }
-              },
-              child: AnimatedScale(
-                scale: isSelected ? 1.05 : 1.0,
-                duration: const Duration(milliseconds: 200),
-                child: Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: isSelected ? scheme.onSurface : Colors.transparent,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: isSelected
-                          ? scheme.onSurface
-                          : (isDark ? Colors.white : const Color(0xFF0C312B))
-                                .withOpacity(0.1),
-                    ),
-                    boxShadow: isSelected
-                        ? [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.18),
-                              blurRadius: 20,
-                              offset: const Offset(0, 8),
-                            ),
-                          ]
-                        : null,
-                  ),
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      Center(
-                        child: Text(
-                          space.toUpperCase(),
-                          textAlign: TextAlign.center,
-                          style: GoogleFonts.inter(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                            letterSpacing: 1.2,
-                            height: 1.15,
-                            color: isSelected
-                                ? scheme.surface
-                                : scheme.onSurface,
-                          ),
-                        ),
-                      ),
-                      // Web parity: checkmark badge on the selected card.
-                      if (isSelected)
-                        Positioned(
-                          top: -4,
-                          right: -4,
-                          child: Container(
-                            width: 16,
-                            height: 16,
-                            decoration: BoxDecoration(
-                              color: scheme.surface,
-                              shape: BoxShape.circle,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withOpacity(0.2),
-                                  blurRadius: 4,
-                                ),
-                              ],
-                            ),
-                            child: Icon(
-                              LucideIcons.check,
-                              size: 10,
-                              color: scheme.onSurface,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          }).toList(),
-        ),
-      ],
-    ).animate().fadeIn();
-  }
+/// The rooms to show as tabs (and to join into the `space` field on save):
+/// the project's own rooms, or the four defaults when it has none.
+List<String> customViewRooms(Map<String, dynamic>? config) {
+  final configRooms = configSpaceNames(config);
+  return configRooms.isNotEmpty ? configRooms : kDefaultCustomViewRooms;
 }
 
-// ======================== Step 2 ========================
+// ======================== Step 1 ========================
 class _MaterialsSelectionStep extends ConsumerWidget {
   const _MaterialsSelectionStep({super.key});
 
@@ -1488,14 +1345,16 @@ class _MaterialsSelectionStep extends ConsumerWidget {
     }
     final genericCats = optionsAsync.asData?.value ?? [];
 
-    // Room tabs mirror the rooms selected on the SELECT SPACE step.
+    // Room tabs = every room of the project's setup (or the four defaults when
+    // it has none). The Select Space step is gone, so the rooms are no longer a
+    // user selection — they come straight from the config.
     final isConfigMode = configSpaceNames(config).isNotEmpty;
-    final spacesList = selections['spaces'] is List
-        ? List<String>.from(selections['spaces'])
-        : <String>[];
+    final spacesList = customViewRooms(config);
+    final activeProvider = ref.watch(customViewsActiveSpaceProvider);
     final activeSpace =
-        ref.watch(customViewsActiveSpaceProvider) ??
-        (spacesList.isNotEmpty ? spacesList.first : 'Full Unit');
+        (activeProvider != null && spacesList.contains(activeProvider))
+        ? activeProvider
+        : (spacesList.isNotEmpty ? spacesList.first : 'Full Unit');
 
     final spaceSel = selections[activeSpace] is Map
         ? Map<String, dynamic>.from(selections[activeSpace])
@@ -1932,7 +1791,7 @@ class _MaterialsSelectionStep extends ConsumerWidget {
                     const SizedBox(height: 20),
                     GestureDetector(
                       onTap: () =>
-                          ref.read(customViewsStepProvider.notifier).state = 3,
+                          ref.read(customViewsStepProvider.notifier).state = 2,
                       child: Container(
                         width: double.infinity,
                         height: 54,
@@ -1972,7 +1831,7 @@ class _MaterialsSelectionStep extends ConsumerWidget {
   }
 }
 
-// ======================== Step 3 ========================
+// ======================== Step 2 ========================
 class _FinaliseStep extends ConsumerWidget {
   const _FinaliseStep({super.key});
 

@@ -61,8 +61,9 @@ void main() {
     );
   });
 
-  /// The wizard sitting on its final step, with materials recorded under the
-  /// 'Full Unit' fallback and no `space` key — exactly the reported state.
+  /// The wizard sitting on its final step (Finalise = step 2 now that Select
+  /// Space is gone), with materials recorded and no `space` key — the state the
+  /// save path must still derive a non-empty `space` from.
   Future<void> pumpAtSummary(
     WidgetTester tester,
     ApiClient api, {
@@ -81,7 +82,7 @@ void main() {
               {'_id': 'p1', 'title': 'Clédor'},
             ],
           ),
-          customViewsStepProvider.overrideWith((ref) => 3),
+          customViewsStepProvider.overrideWith((ref) => 2),
           customViewsProjectProvider.overrideWith((ref) => 'p1'),
           customViewsUnitProvider.overrideWith((ref) => '1 BHK'),
           customViewsUnitNumberProvider.overrideWith((ref) => 'A-0101'),
@@ -115,7 +116,9 @@ void main() {
     // The API rejects a null or empty space outright.
     expect(space, isNotNull);
     expect(space.toString().trim(), isNotEmpty);
-    expect(space, 'Full Unit');
+    // The Select Space step was removed: with no project room setup, `space`
+    // is every default room joined with ", " (what the materials tabs show).
+    expect(space, 'Master Bedroom, Living Hall, Kitchen Space, Guest Suite');
   });
 
   testWidgets('a chosen space is sent unchanged', (tester) async {

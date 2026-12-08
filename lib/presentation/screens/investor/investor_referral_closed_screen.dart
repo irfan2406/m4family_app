@@ -38,6 +38,15 @@ class _InvestorReferralClosedScreenState
     'Booked',
   ];
 
+  // Humanised stage labels /api/referrals/history sends that are terminal
+  // (no longer in the open pipeline), so they belong in this vault.
+  static const _closedLabels = [
+    'booked',
+    'customer account made',
+    'rewarded',
+    'not taken up',
+  ];
+
   List<dynamic> _referrals = [];
   bool _loading = true;
   bool _error = false;
@@ -55,14 +64,18 @@ class _InvestorReferralClosedScreenState
     });
     try {
       final api = ref.read(apiClientProvider);
-      final res = await api.get('/api/investor/referrals');
+      // Full referral history (every referral), then keep the terminal ones.
+      final res = await api.getReferralHistory();
       if (!mounted) return;
       if (res.statusCode == 200 && res.data['status'] == true) {
-        final data = res.data['data'];
-        final list = data is List ? List<dynamic>.from(data) : <dynamic>[];
-        _referrals = list
-            .where((r) => _closedStatuses.contains(_status(r)))
-            .toList();
+        final hd = res.data['data'];
+        final rows = hd is List
+            ? hd
+            : (hd is Map
+                  ? (hd['referrals'] ?? hd['history'] ?? hd['items'])
+                  : null);
+        final list = rows is List ? List<dynamic>.from(rows) : <dynamic>[];
+        _referrals = list.where(_isClosed).toList();
       } else {
         _error = true;
       }
@@ -73,22 +86,62 @@ class _InvestorReferralClosedScreenState
   }
 
   // ─── Derived data ──────────────────────────────────────────────
-  String _status(dynamic r) => (r['status'] ?? 'CLOSED').toString();
+  // Raw machine stage (new rows carry `stage`, older rows `status`).
+  String _stageOf(dynamic r) =>
+      (r is Map ? (r['stage'] ?? r['status']) : null)?.toString() ?? 'CLOSED';
+  // Humanised label exactly as /history sends it (may be absent on old rows).
+  String _labelOf(dynamic r) => (r is Map ? r['label'] : null)?.toString() ?? '';
+
+  bool _isClosed(dynamic r) {
+    final label = _labelOf(r).trim().toLowerCase();
+    if (label.isNotEmpty && _closedLabels.contains(label)) return true;
+    final stage = _stageOf(r);
+    if (_closedStatuses.contains(stage)) return true;
+    return _closedLabels.contains(stage.trim().toLowerCase());
+  }
+
+  // A declined lead: terminal, but never a conversion — it must not read as a
+  // reward-pending booking in the vault.
+  bool _isNotTakenUp(dynamic r) {
+    final label = _labelOf(r).trim().toLowerCase();
+    if (label == 'not taken up') return true;
+    final stage = _stageOf(r).trim().toLowerCase();
+    return stage == 'not taken up' || stage == 'not_taken_up';
+  }
+
+  /// The badge label exactly as the server sends it — e.g. "Not taken up".
+  String _displayLabel(dynamic r) {
+    final label = _labelOf(r).trim();
+    if (label.isNotEmpty) return label;
+    if (_isRewarded(r)) return 'Rewarded';
+    final stage = _stageOf(r).trim();
+    return stage.isEmpty ? 'Closed' : stage;
+  }
 
   // Referral points are assigned by the admin only, so a referral has
   // actually paid out only once it reached REWARDED (or the legacy CREDITED).
   bool _isRewarded(dynamic r) {
-    final s = _status(r);
-    return s == 'REWARDED' || s == 'CREDITED';
+    if (_labelOf(r).trim().toLowerCase() == 'rewarded') return true;
+    final s = _stageOf(r);
+    return s == 'REWARDED' ||
+        s == 'CREDITED' ||
+        s.trim().toLowerCase() == 'rewarded';
   }
 
   String _name(dynamic r) =>
-      (r['referralName'] ?? r['clientName'] ?? 'Referral').toString();
+      (r is Map ? (r['name'] ?? r['referralName'] ?? r['clientName']) : null)
+          ?.toString() ??
+      'Referral';
 
   String _project(dynamic r) {
+    if (r is! Map) return 'M4 Project';
     final pid = r['projectId'];
-    if (pid is Map) return (pid['title'] ?? 'M4 Project').toString();
-    return (r['projectName'] ?? 'M4 Project').toString();
+    final proj =
+        r['project'] ??
+        r['projectName'] ??
+        (pid is Map ? (pid['title'] ?? pid['name']) : null);
+    final s = proj?.toString();
+    return (s == null || s.isEmpty) ? 'M4 Project' : s;
   }
 
   String _unitConfig(dynamic r) {
@@ -110,7 +163,11 @@ class _InvestorReferralClosedScreenState
 
   String _closedDate(dynamic r) {
     final raw =
-        r['closedAt'] ?? r['creditedAt'] ?? r['updatedAt'] ?? r['createdAt'];
+        r['closedAt'] ??
+        r['creditedAt'] ??
+        r['updatedAt'] ??
+        r['createdAt'] ??
+        r['date'];
     if (raw == null) return '';
     final parsed = DateTime.tryParse(raw.toString());
     if (parsed == null) return '';
@@ -261,6 +318,10 @@ class _InvestorReferralClosedScreenState
     // Points are credited by the admin after closing, so only REWARDED
     // (legacy CREDITED) counts as a verified, paid-out conversion.
     final rewarded = _isRewarded(r);
+    // A declined lead is terminal but never a conversion — it gets its own
+    // honest badge instead of "reward pending".
+    final notTakenUp = _isNotTakenUp(r);
+    final label = _displayLabel(r);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -318,7 +379,7 @@ class _InvestorReferralClosedScreenState
                 ),
               ),
               const SizedBox(width: 12),
-              _buildConvertedBadge(rewarded, muted),
+              _buildConvertedBadge(rewarded, notTakenUp, label, muted),
             ],
           ),
           const SizedBox(height: 16),
@@ -375,8 +436,8 @@ class _InvestorReferralClosedScreenState
                   ),
                   const SizedBox(height: 6),
                   // Only rewarded referrals have earned points; a closed but
-                  // unrewarded booking shows a muted pending note so nothing
-                  // reads as credited before the admin assigns it.
+                  // unrewarded booking shows a muted pending note, and a
+                  // declined lead shows nothing earned (never "pending").
                   rewarded
                       ? Text(
                           '+${_formatNumber(points)} PTS',
@@ -387,7 +448,7 @@ class _InvestorReferralClosedScreenState
                           ),
                         )
                       : Text(
-                          'REWARD PENDING',
+                          notTakenUp ? 'NOT EARNED' : 'REWARD PENDING',
                           style: GoogleFonts.inter(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
@@ -424,8 +485,14 @@ class _InvestorReferralClosedScreenState
 
   /// A referral only converts once the admin assigns points: REWARDED shows
   /// the green "converted" badge, a closed-but-unrewarded referral shows a
-  /// muted "reward pending" badge instead.
-  Widget _buildConvertedBadge(bool rewarded, Color muted) {
+  /// muted "reward pending" badge. A declined lead shows its own label exactly
+  /// as the server sends it ("Not taken up") so it never reads as a conversion.
+  Widget _buildConvertedBadge(
+    bool rewarded,
+    bool notTakenUp,
+    String label,
+    Color muted,
+  ) {
     final ink = rewarded ? _emerald : muted;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -435,7 +502,11 @@ class _InvestorReferralClosedScreenState
         border: Border.all(color: ink.withValues(alpha: 0.2)),
       ),
       child: Text(
-        rewarded ? 'CONVERTED' : 'REWARD PENDING',
+        rewarded
+            ? 'CONVERTED'
+            : notTakenUp
+            ? label
+            : 'REWARD PENDING',
         style: GoogleFonts.inter(
           fontSize: 10,
           fontWeight: FontWeight.w600,

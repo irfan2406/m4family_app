@@ -219,8 +219,17 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
   }
 
   String _employeeName(dynamic visit) {
+    if (visit is! Map) return 'Self';
+    // A populated employeeId ref carries the picked employee's name.
     final e = visit['employeeId'];
-    if (e is Map) return e['name']?.toString() ?? 'Self';
+    if (e is Map) {
+      final n = e['name']?.toString();
+      if (n != null && n.trim().isNotEmpty) return n;
+    }
+    // A visit may have no employeeId (a "+ Other" typed-in handler) — then the
+    // name lives in the top-level employeeName field.
+    final name = visit['employeeName']?.toString();
+    if (name != null && name.trim().isNotEmpty) return name;
     return 'Self';
   }
 
@@ -611,6 +620,9 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
         : _visitId(v).toUpperCase();
     final phone = v['clientPhone']?.toString();
     final email = v['clientEmail']?.toString();
+    // New fields from GET /api/cp/visits.
+    final visitType = (v['visitType'] ?? '').toString().trim();
+    final visitTime = (v['visitTime'] ?? '').toString().trim();
 
     return Container(
       margin: const EdgeInsets.only(bottom: 18),
@@ -799,6 +811,66 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
               ),
             ],
           ),
+          // New fields: visit type (Site Visit / Video Call) and visit time.
+          // Only shown when the visit carries them, so older visits are
+          // unchanged.
+          if (visitType.isNotEmpty || visitTime.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _detailCell(
+                    scheme,
+                    label: 'VISIT TYPE',
+                    child: Row(
+                      children: [
+                        Icon(
+                          visitType.toLowerCase().contains('video')
+                              ? LucideIcons.video
+                              : LucideIcons.mapPin,
+                          size: 14,
+                          color: scheme.primary.withValues(alpha: 0.5),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            (visitType.isEmpty ? 'N/A' : visitType)
+                                .toUpperCase(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.inter(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: scheme.onSurface,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: _detailCell(
+                    scheme,
+                    label: 'VISIT TIME',
+                    alignEnd: true,
+                    child: Text(
+                      visitTime.isEmpty ? 'N/A' : visitTime.toUpperCase(),
+                      textAlign: TextAlign.right,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.inter(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
           // Visit notes — read-only for the CP (the deck keeps notes
           // admin-controlled; the CP sees what was entered, capped at two
           // lines so long notes can't blow up the card).

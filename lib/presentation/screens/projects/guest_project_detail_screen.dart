@@ -1058,9 +1058,14 @@ class _GuestProjectDetailScreenState
     }
   }
 
-  void _showMediaLightbox(List<String> urls, String type) {
+  void _showMediaLightbox(
+    List<String> urls,
+    String type, {
+    int initialIndex = 0,
+  }) {
     final apiClient = ref.read(apiClientProvider);
-    final PageController pageController = PageController();
+    final start = initialIndex.clamp(0, urls.isEmpty ? 0 : urls.length - 1);
+    final PageController pageController = PageController(initialPage: start);
     // Every swipe used to start the next picture's download and decode — the
     // pause between pictures. Fetch the ones around the open page in advance.
     final prefetch = GalleryPrefetcher(
@@ -1073,7 +1078,7 @@ class _GuestProjectDetailScreenState
               : sizedImageUrl(apiClient.resolveUrl(u), ImageSize.large),
       ],
       memCacheWidth: 1080,
-    )..open(context, 0);
+    )..open(context, start);
 
     showGeneralDialog(
       context: context,
@@ -1198,8 +1203,8 @@ class _GuestProjectDetailScreenState
                         builder: (context, child) {
                           final page =
                               (pageController.hasClients
-                                  ? (pageController.page?.round() ?? 0)
-                                  : 0) +
+                                  ? (pageController.page?.round() ?? start)
+                                  : start) +
                               1;
                           return Text(
                             '$page / ${urls.length}',
@@ -1893,7 +1898,7 @@ class _GuestProjectDetailScreenState
             showFullProgress: _showFullProgress,
             onToggleReadMore: () =>
                 setState(() => _showFullProgress = !_showFullProgress),
-            onOpenPhotos: (urls) {
+            onOpenPhotos: (urls, i) {
               // Open the full-page viewer only for real uploaded photos; the
               // bundled construction fallback is not zoomable.
               final real = [
@@ -1903,7 +1908,12 @@ class _GuestProjectDetailScreenState
               if (real.isEmpty) {
                 _launchAction('Image coming soon');
               } else {
-                _showMediaLightbox(real, 'IMAGE');
+                // Keep the tapped photo selected even if an entry was filtered.
+                final tapped = (i >= 0 && i < urls.length) ? urls[i] : null;
+                final start = tapped == null
+                    ? 0
+                    : real.indexOf(tapped).clamp(0, real.length - 1);
+                _showMediaLightbox(real, 'IMAGE', initialIndex: start);
               }
             },
             projectName: project?['title'] ?? 'PROJECT',
@@ -3049,8 +3059,9 @@ class _ConstructionDashboardCard extends ConsumerWidget {
   final List<dynamic> phases;
   final bool showFullProgress;
   final VoidCallback onToggleReadMore;
-  /// Opens these photos (full URLs) in the viewer — a month's progress photos.
-  final void Function(List<String> urls) onOpenPhotos;
+  /// Opens these photos (full URLs) in the viewer at [initialIndex] — a
+  /// month's progress photos, starting at the one that was tapped.
+  final void Function(List<String> urls, int initialIndex) onOpenPhotos;
   final String projectName;
 
   /// Shown when a phase carries no photo of its own — the catalog returns
@@ -3219,9 +3230,9 @@ class _ConstructionDashboardCard extends ConsumerWidget {
                   .map((m) => Map<String, dynamic>.from(m))
                   .toList(),
               resolveUrl: apiClient.resolveUrl,
-              onOpenGallery: (raws) => onOpenPhotos([
+              onOpenGallery: (raws, i) => onOpenPhotos([
                 for (final r in raws) apiClient.resolveUrl(r),
-              ]),
+              ], i),
               fallbackAsset: fallbackImage.isNotEmpty
                   ? fallbackImage
                   : 'assets/cledor_phase_demolition.jpg',

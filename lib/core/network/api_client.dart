@@ -712,6 +712,15 @@ class ApiClient {
     return dio.get('/api/user/referrals/dashboard');
   }
 
+  /// Full referral history — every referral the caller has made, not just the
+  /// latest few the dashboard returns. Role-scoped server-side, so the same
+  /// endpoint serves the customer and investor portals. Returns rows with
+  /// `date/name/phone/project/label/stage/points` plus a `summary`
+  /// (`total/booked/rewarded/points`).
+  Future<Response> getReferralHistory() async {
+    return dio.get('/api/referrals/history');
+  }
+
   /// Create a customer referral. `/api/referral` did not exist (the server
   /// answered "Cannot POST /api/referral"), so every submission failed. The
   /// user referral router is `/api/user/referrals`, matching its /dashboard

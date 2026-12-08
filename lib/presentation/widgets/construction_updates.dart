@@ -1,4 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
@@ -14,6 +15,8 @@ class ConstructionMonth {
     required this.month,
     required this.images,
     this.progressPercent,
+    this.captions = const [],
+    this.note = '',
   });
 
   /// The phase record as the progress API returns it.
@@ -32,6 +35,29 @@ class ConstructionMonth {
   /// carries no per-month update for this month — the card then falls back to
   /// the phase-level `progressPercent`.
   final int? progressPercent;
+
+  /// Each photo's admin caption, in the same order as [images] ('' when a
+  /// photo has none).
+  final List<String> captions;
+
+  /// This month's update note (`updates[].note` for `updates[].month`); ''
+  /// when there is none.
+  final String note;
+
+  /// The line under the card's progress ring, as the web shows it: the
+  /// month's note, otherwise the caption of the photo on the card (the
+  /// first one). '' when there is neither.
+  String get footnote {
+    if (note.trim().isNotEmpty) return note.trim();
+    return captions.isEmpty ? '' : captions.first.trim();
+  }
+}
+
+/// The admin caption on a phase photo record; '' for a bare URL or no caption.
+String _captionOf(dynamic image) {
+  if (image is! Map) return '';
+  final c = image['caption'];
+  return c is String ? c.trim() : '';
 }
 
 /// The month a phase photo belongs to, from the best information the record
@@ -72,21 +98,25 @@ List<ConstructionMonth> constructionMonths(List<Map<String, dynamic>> phases) {
     // instead of the phase's single latest value.
     final pctByMonth = _updateProgressByMonth(phase);
     int? pctFor(DateTime? month) => month == null ? null : pctByMonth[month];
+    // The month's update note, shown under the card's ring (web parity).
+    final noteByMonth = _updateNoteByMonth(phase);
+    String noteFor(DateTime? month) =>
+        month == null ? '' : noteByMonth[month] ?? '';
 
     // A stand-in phase the app built itself (no records yet) carries no real
     // dates: show it without a month rather than the hero photo's upload one.
     if (phase['undated'] == true || phase['_fallback'] == true) {
+      final raw = [
+        for (final img
+            in (phase['images'] is List ? phase['images'] as List : const []))
+          if (mediaUrlOf(img).trim().isNotEmpty) img,
+      ];
       out.add(
         ConstructionMonth(
           phase: phase,
           month: null,
-          images: [
-            for (final img
-                in (phase['images'] is List
-                    ? phase['images'] as List
-                    : const []))
-              if (mediaUrlOf(img).trim().isNotEmpty) mediaUrlOf(img).trim(),
-          ],
+          images: [for (final img in raw) mediaUrlOf(img).trim()],
+          captions: [for (final img in raw) _captionOf(img)],
         ),
       );
       continue;
@@ -99,12 +129,12 @@ List<ConstructionMonth> constructionMonths(List<Map<String, dynamic>> phases) {
       final month = constructionPhotoMonth(img);
       byMonth
           .putIfAbsent(month, () => [])
-          .add(_DatedPhoto(url, _uploadTime(url)));
+          .add(_DatedPhoto(url, _uploadTime(url), _captionOf(img)));
     }
     final single = mediaUrlOf(phase['image']).trim();
     if (byMonth.isEmpty && single.isNotEmpty) {
       byMonth[_uploadMonth(single) ?? _phaseMonth(phase)] = [
-        _DatedPhoto(single, _uploadTime(single)),
+        _DatedPhoto(single, _uploadTime(single), _captionOf(phase['image'])),
       ];
     }
     if (byMonth.isEmpty) {
@@ -115,6 +145,7 @@ List<ConstructionMonth> constructionMonths(List<Map<String, dynamic>> phases) {
           month: month,
           images: const [],
           progressPercent: pctFor(month),
+          note: noteFor(month),
         ),
       );
       continue;
@@ -128,23 +159,30 @@ List<ConstructionMonth> constructionMonths(List<Map<String, dynamic>> phases) {
           month: resolved,
           images: [for (final p in photos) p.url],
           progressPercent: pctFor(resolved),
+          captions: [for (final p in photos) p.caption],
+          note: noteFor(resolved),
         ),
       );
     });
   }
-  // Stable sort: entries of one phase keep their phase together.
+  // Progress-photos order (web parity): newest month first, with the empty
+  // "Photo coming soon" cards last. Ties keep their original order, so the
+  // sort stays stable.
   final indexed = out.asMap().entries.toList()
     ..sort((x, y) {
       final a = x.value, b = y.value;
-      final byPhase = _order(a.phase).compareTo(_order(b.phase));
-      if (byPhase != 0) return byPhase;
-      if (!identical(a.phase, b.phase)) return x.key.compareTo(y.key);
+      // 1. Cards with photos come before the empty "coming soon" ones.
+      final aEmpty = a.images.isEmpty;
+      final bEmpty = b.images.isEmpty;
+      if (aEmpty != bEmpty) return aEmpty ? 1 : -1;
+      // 2. Newest month first; an undated card sorts after dated ones.
       final am = a.month, bm = b.month;
       if (am != bm) {
         if (am == null) return 1;
         if (bm == null) return -1;
-        return am.compareTo(bm);
+        return bm.compareTo(am);
       }
+      // 3. Stable tie-break.
       return x.key.compareTo(y.key);
     });
   out
@@ -154,14 +192,10 @@ List<ConstructionMonth> constructionMonths(List<Map<String, dynamic>> phases) {
 }
 
 class _DatedPhoto {
-  _DatedPhoto(this.url, this.time);
+  _DatedPhoto(this.url, this.time, this.caption);
   final String url;
   final int? time;
-}
-
-int _order(Map<String, dynamic> phase) {
-  final o = phase['phaseOrder'];
-  return o is num ? o.toInt() : int.tryParse('$o') ?? 0;
+  final String caption;
 }
 
 /// Builds a month → progressPercent map from a phase's `updates` array
@@ -178,6 +212,22 @@ Map<DateTime, int> _updateProgressByMonth(Map<String, dynamic> phase) {
     final raw = u['progressPercent'] ?? u['progress'];
     final pct = raw is num ? raw.toInt() : int.tryParse('${raw ?? ''}');
     if (pct != null) out[month] = pct.clamp(0, 100);
+  }
+  return out;
+}
+
+/// Month → note from a phase's `updates` array (`[{ month: "YYYY-MM", note }]`);
+/// only months with a non-empty note.
+Map<DateTime, String> _updateNoteByMonth(Map<String, dynamic> phase) {
+  final updates = phase['updates'];
+  if (updates is! List) return const {};
+  final out = <DateTime, String>{};
+  for (final u in updates) {
+    if (u is! Map) continue;
+    final month = _parseMonth(u['month']);
+    final note = u['note'];
+    if (month == null || note is! String || note.trim().isEmpty) continue;
+    out[month] = note.trim();
   }
   return out;
 }
@@ -253,7 +303,8 @@ DateTime? _parseMonth(dynamic raw) {
 /// year's updates swipe one at a time, newest first: one card per phase per
 /// month, its photo with a gallery button, the month as the card's heading
 /// ("JANUARY 2026"), the project name, and the phase's progress ring beside its
-/// name. A phase with several months of photos therefore has several cards.
+/// name; under the ring, the month's note or the photo's caption (as on the
+/// web). A phase with several months of photos therefore has several cards.
 ///
 /// Purely visual: each project page passes its own image loader and gallery,
 /// so data: URIs, uploads and caching keep working as they did.
@@ -275,8 +326,9 @@ class ConstructionUpdates extends StatefulWidget {
   /// Turns a raw media path into the URL to load (the page's API client).
   final String Function(String rawUrl) resolveUrl;
 
-  /// Opens the page's photo gallery on these raw media paths.
-  final void Function(List<String> rawUrls) onOpenGallery;
+  /// Opens the page's photo gallery on these raw media paths, starting at
+  /// [initialIndex] — the photo that was tapped on the card.
+  final void Function(List<String> rawUrls, int initialIndex) onOpenGallery;
 
   /// Shown for a phase with no photo yet (not opened in the gallery).
   final String fallbackAsset;
@@ -347,7 +399,19 @@ class _ConstructionUpdatesState extends State<ConstructionUpdates> {
             // + the footer (month heading, project, ring row), plus room under
             // the card for its shadow.
             final cardWidth = constraints.maxWidth;
-            final height = cardWidth * 9 / 16 + 152 + 18;
+            final scaler = MediaQuery.textScalerOf(context);
+            // 152 fits the footer at the default text size; when the phone's
+            // text is larger, the heading (20) and project (12) lines grow.
+            final textGrowth =
+                (scaler.scale(20) - 20 + scaler.scale(12) - 12) * 1.3;
+            // Every card in the row is one height, so when any card has a
+            // note/caption line, all of them get room for its two lines.
+            final footnoteRoom = cards.any((c) => c.footnote.isNotEmpty)
+                ? _footnoteGap +
+                      2 * scaler.scale(_footnoteFontSize) * _footnoteLineHeight
+                : 0.0;
+            final height =
+                cardWidth * 9 / 16 + 152 + textGrowth + footnoteRoom + 18;
             return SizedBox(
               height: height,
               child: PageView.builder(
@@ -472,56 +536,41 @@ class _ConstructionUpdatesState extends State<ConstructionUpdates> {
         children: [
           AspectRatio(
             aspectRatio: 16 / 9,
-            child: GestureDetector(
-              onTap: hasPhotos
-                  ? () => widget.onOpenGallery(entry.images)
-                  : null,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  const ColoredBox(color: Color(0xFF0C312B)),
-                  if (phase['_fallback'] == true)
-                    // No backend phases at all: say so, not a dummy photo.
-                    ColoredBox(
-                      color: isDark
-                          ? const Color(0xFF141B3A)
-                          : const Color(0xFFF4EFE3),
-                      child: Center(
-                        child: Text(
-                          'NO PHASES RECORDED',
-                          style: GoogleFonts.inter(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.5,
-                            color: accent.withValues(alpha: 0.35),
-                          ),
-                        ),
-                      ),
-                    )
-                  else if (hasPhotos)
-                    // The photo fills the whole frame, edge to edge.
-                    CachedNetworkImage(
-                      // The backend's card-size copy (see image_variants.dart).
-                      imageUrl: sizedImageUrl(
-                        widget.resolveUrl(entry.images.first),
-                        ImageSize.card,
-                      ),
-                      fit: BoxFit.cover,
-                      memCacheWidth: 1080,
-                      fadeInDuration: Duration.zero,
-                      fadeOutDuration: Duration.zero,
-                      placeholder: (_, __) => blurPlaceholder(
-                        widget.resolveUrl(entry.images.first),
-                        orElse: const SizedBox.shrink(),
-                      ),
-                      errorWidget: (_, __, ___) =>
-                          Image.asset(widget.fallbackAsset, fit: BoxFit.cover),
-                    )
-                  else
-                    Image.asset(widget.fallbackAsset, fit: BoxFit.cover),
-                  Positioned(
-                    top: 12,
-                    left: 12,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                const ColoredBox(color: Color(0xFF0C312B)),
+                if (phase['_fallback'] == true)
+                  // No backend phases at all: say so, not a dummy photo.
+                  _PhotoPlaceholder(
+                    label: 'NO PHASES RECORDED',
+                    isDark: isDark,
+                    accent: accent,
+                  )
+                else if (hasPhotos)
+                  // Every photo of this month, with ‹ › arrows and a "1 / N"
+                  // counter; photos that fail to load are skipped. Tapping the
+                  // photo opens the full-screen viewer at the one on screen.
+                  _CardPhotos(
+                    rawImages: entry.images,
+                    resolveUrl: widget.resolveUrl,
+                    accent: accent,
+                    isDark: isDark,
+                    onOpen: widget.onOpenGallery,
+                  )
+                else
+                  // A phase with no photo for this month yet.
+                  _PhotoPlaceholder(
+                    label: 'PHOTO COMING SOON',
+                    isDark: isDark,
+                    accent: accent,
+                  ),
+                // Status badge — a label only, so taps fall through to the
+                // photo below (tap anywhere opens the viewer).
+                Positioned(
+                  top: 12,
+                  left: 12,
+                  child: IgnorePointer(
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
@@ -542,8 +591,8 @@ class _ConstructionUpdatesState extends State<ConstructionUpdates> {
                       ),
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
           Padding(
@@ -617,6 +666,33 @@ class _ConstructionUpdatesState extends State<ConstructionUpdates> {
                     ),
                   ],
                 ),
+                // Web parity: the month's note, otherwise the caption of the
+                // photo on the card ("Pile Foundation"), behind a thin bar.
+                if (entry.footnote.isNotEmpty) ...[
+                  const SizedBox(height: _footnoteGap),
+                  Container(
+                    padding: const EdgeInsets.only(left: 8),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        left: BorderSide(
+                          color: accent.withValues(alpha: 0.4),
+                          width: 2,
+                        ),
+                      ),
+                    ),
+                    child: Text(
+                      entry.footnote,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.inter(
+                        fontSize: _footnoteFontSize,
+                        fontWeight: FontWeight.w500,
+                        height: _footnoteLineHeight,
+                        color: accent.withValues(alpha: 0.7),
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -625,6 +701,12 @@ class _ConstructionUpdatesState extends State<ConstructionUpdates> {
     );
   }
 }
+
+// The note/caption line under a card's ring (the web's 11px, snug leading,
+// 12px below the ring).
+const double _footnoteFontSize = 11;
+const double _footnoteLineHeight = 1.375;
+const double _footnoteGap = 12;
 
 /// The years, left to right, each over its dot on one rail; the selected one
 /// is bold with a ringed dot. Tap a year to show its months.
@@ -738,6 +820,238 @@ class _ArrowButton extends StatelessWidget {
             border: Border.all(color: accent.withValues(alpha: 0.15)),
           ),
           child: Icon(icon, size: 18, color: accent),
+        ),
+      ),
+    );
+  }
+}
+
+/// The photo area of one month card: it shows every photo in [rawImages] one at
+/// a time, with ‹ › arrows and a "current / total" counter, and opens the
+/// full-screen viewer at the photo on screen. A photo that fails to load is
+/// dropped from the set, so a broken upload is never shown or counted.
+class _CardPhotos extends StatefulWidget {
+  const _CardPhotos({
+    required this.rawImages,
+    required this.resolveUrl,
+    required this.accent,
+    required this.isDark,
+    required this.onOpen,
+  });
+
+  final List<String> rawImages;
+  final String Function(String rawUrl) resolveUrl;
+  final Color accent;
+  final bool isDark;
+
+  /// Opens the page's full-screen viewer on the still-loadable photos, at the
+  /// one that was tapped.
+  final void Function(List<String> rawUrls, int initialIndex) onOpen;
+
+  @override
+  State<_CardPhotos> createState() => _CardPhotosState();
+}
+
+class _CardPhotosState extends State<_CardPhotos> {
+  // Raw URLs whose image failed to load; dropped from the shown set.
+  final Set<String> _failed = <String>{};
+  int _index = 0;
+
+  List<String> get _visible => [
+    for (final u in widget.rawImages)
+      if (!_failed.contains(u)) u,
+  ];
+
+  @override
+  void didUpdateWidget(_CardPhotos old) {
+    super.didUpdateWidget(old);
+    // PageView.builder reuses a card's State for the next card it scrolls in;
+    // reset when the photos change so the new month starts at its first photo.
+    if (!listEquals(old.rawImages, widget.rawImages)) {
+      _failed.clear();
+      _index = 0;
+    }
+  }
+
+  void _markFailed(String url) {
+    if (_failed.contains(url)) return;
+    // Record the failure after this frame — setState during build is illegal.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _failed.contains(url)) return;
+      setState(() {
+        _failed.add(url);
+        final max = _visible.length - 1;
+        if (_index > max) _index = max < 0 ? 0 : max;
+      });
+    });
+  }
+
+  void _step(int delta) {
+    final v = _visible;
+    if (v.isEmpty) return;
+    setState(() => _index = (_index + delta).clamp(0, v.length - 1));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final v = _visible;
+    if (v.isEmpty) {
+      // Every photo failed to load: show the same "coming soon" placeholder.
+      return _PhotoPlaceholder(
+        label: 'PHOTO COMING SOON',
+        isDark: widget.isDark,
+        accent: widget.accent,
+      );
+    }
+    final i = _index.clamp(0, v.length - 1);
+    final raw = v[i];
+    final resolved = widget.resolveUrl(raw);
+    return GestureDetector(
+      onTap: () => widget.onOpen(v, i),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          const ColoredBox(color: Color(0xFF0C312B)),
+          CachedNetworkImage(
+            // Keyed by URL so switching photos rebuilds the image.
+            key: ValueKey<String>(raw),
+            // The backend's card-size copy (see image_variants.dart).
+            imageUrl: sizedImageUrl(resolved, ImageSize.card),
+            fit: BoxFit.cover,
+            memCacheWidth: 1080,
+            fadeInDuration: Duration.zero,
+            fadeOutDuration: Duration.zero,
+            placeholder: (_, __) =>
+                blurPlaceholder(resolved, orElse: const SizedBox.shrink()),
+            errorWidget: (_, __, ___) {
+              _markFailed(raw);
+              // Hold the frame quietly until the post-frame drop takes effect.
+              return blurPlaceholder(
+                resolved,
+                orElse: const ColoredBox(color: Color(0xFF0C312B)),
+              );
+            },
+          ),
+          if (v.length > 1) ...[
+            // ‹ › arrows, vertically centred at the edges.
+            Positioned(
+              left: 6,
+              top: 0,
+              bottom: 0,
+              child: Center(
+                child: _PhotoArrow(
+                  icon: LucideIcons.chevronLeft,
+                  enabled: i > 0,
+                  onTap: () => _step(-1),
+                ),
+              ),
+            ),
+            Positioned(
+              right: 6,
+              top: 0,
+              bottom: 0,
+              child: Center(
+                child: _PhotoArrow(
+                  icon: LucideIcons.chevronRight,
+                  enabled: i < v.length - 1,
+                  onTap: () => _step(1),
+                ),
+              ),
+            ),
+            // "current / total" counter, bottom-right (a label, not a target).
+            Positioned(
+              right: 10,
+              bottom: 10,
+              child: IgnorePointer(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '${i + 1} / ${v.length}',
+                    style: GoogleFonts.inter(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.5,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A small translucent ‹ / › control over a card photo; faded when disabled.
+class _PhotoArrow extends StatelessWidget {
+  const _PhotoArrow({
+    required this.icon,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedOpacity(
+      duration: const Duration(milliseconds: 150),
+      opacity: enabled ? 1 : 0.25,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled ? onTap : null,
+        child: Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: Colors.black.withValues(alpha: 0.4),
+          ),
+          child: Icon(icon, size: 18, color: Colors.white),
+        ),
+      ),
+    );
+  }
+}
+
+/// A neutral panel shown in place of a photo — "PHOTO COMING SOON" for a phase
+/// with no photo yet, or "NO PHASES RECORDED" when the project has no phases.
+class _PhotoPlaceholder extends StatelessWidget {
+  const _PhotoPlaceholder({
+    required this.label,
+    required this.isDark,
+    required this.accent,
+  });
+
+  final String label;
+  final bool isDark;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: isDark ? const Color(0xFF141B3A) : const Color(0xFFF4EFE3),
+      child: Center(
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: GoogleFonts.inter(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1.5,
+            color: accent.withValues(alpha: 0.35),
+          ),
         ),
       ),
     );

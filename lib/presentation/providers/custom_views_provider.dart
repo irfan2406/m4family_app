@@ -249,6 +249,20 @@ final customViewsSelectionsProvider = StateProvider<Map<String, dynamic>>(
 // State for Booking ID (if alloted)
 final customViewsBookingIdProvider = StateProvider<String?>((ref) => null);
 
+// State for Allocation ID — sent INSTEAD of bookingId for a my-units row whose
+// `type` is "Allocation" (an admin allotment). "Booking" and "Investor" rows
+// keep using bookingId. (Backend spec, 3 Dec 2026.)
+final customViewsAllocationIdProvider = StateProvider<String?>((ref) => null);
+
+/// True when the wizard is pinned to an admin-allotted flat — either a
+/// booking/investor allotment (bookingId) or an allocation (allocationId).
+/// The wizard then locks the Project/Unit step and opens on SELECT SPACE.
+final customViewsIsAllottedProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(customViewsBookingIdProvider) != null ||
+      ref.watch(customViewsAllocationIdProvider) != null,
+);
+
 // State for Unit Number
 final customViewsUnitNumberProvider = StateProvider<String?>((ref) => null);
 

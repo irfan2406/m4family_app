@@ -254,11 +254,17 @@ class _CpSiteVisitScreenState extends ConsumerState<CpSiteVisitScreen> {
         }
       }
 
-      // Web parity: `POST /api/cp/visits` with the web's exact payload shape.
+      // Web parity: `POST /api/cp/visits`. employeeId is optional — send it
+      // only when a real employee was picked; for a typed-in handler ("+ Other")
+      // send employeeName instead. Exactly one is sent, and never the literal
+      // "other".
       final res = await apiClient.createCpVisit({
         'projectId': _selectedProjectId,
-        'employeeId': _employeeId,
-        'employeeName': _otherEmployeeName,
+        if (_employeeId != null && _employeeId!.isNotEmpty)
+          'employeeId': _employeeId,
+        if ((_employeeId == null || _employeeId!.isEmpty) &&
+            (_otherEmployeeName?.trim().isNotEmpty ?? false))
+          'employeeName': _otherEmployeeName!.trim(),
         // India time WITH its offset: a bare toIso8601String() carries none,
         // so a UTC server stored the visit 5½ hours off.
         'visitDate': istIsoTimestamp(_scheduledAt!),
@@ -266,6 +272,10 @@ class _CpSiteVisitScreenState extends ConsumerState<CpSiteVisitScreen> {
         'clientPhone': _phoneController.text.trim(),
         'clientEmail': _emailController.text.trim(),
         'visitType': _visitType,
+        // New field: the wall-clock visit time (same format the lead PATCH
+        // above sends), so the visit carries its own time independent of the
+        // ISO visitDate.
+        'visitTime': istTime(_scheduledAt!),
         'notes': _notesController.text.trim(),
       });
 

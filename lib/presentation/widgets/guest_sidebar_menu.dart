@@ -249,7 +249,7 @@ class _GuestSidebarMenuState extends ConsumerState<GuestSidebarMenu> {
                           ),
                           _MenuItem(
                             label: 'Properties',
-                            icon: LucideIcons.layoutGrid,
+                            icon: LucideIcons.compass,
                             isActive: currentPath == '/projects',
                             onTap: () => context.push('/projects'),
                           ),

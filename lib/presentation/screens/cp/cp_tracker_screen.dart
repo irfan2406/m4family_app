@@ -222,39 +222,69 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
 
   Widget _buildStatBar(ColorScheme scheme) {
     final s = _summary ?? {};
-    // Three cards (Commission removed): BOOKINGS / SETTLED / VISITS, all fit
-    // the viewport with no sideways scrolling.
+    // Backend now carries summary.leadCounts = { visits, interested,
+    // notInterested, closed }. The tracker tiles show exactly those four.
+    final lc = s['leadCounts'];
+    final counts = lc is Map ? lc : const {};
+
+    int cnt(List<String> keys, [int fallback = 0]) {
+      for (final k in keys) {
+        final v = counts[k];
+        if (v is num) return v.toInt();
+        if (v is String) {
+          final n = int.tryParse(v.trim());
+          if (n != null) return n;
+        }
+      }
+      return fallback;
+    }
+
+    // Fall back to the previously-derived values only if a count is missing,
+    // so the tiles never regress to blanks before the backend field lands.
+    final visits = cnt(['visits'], _meetings.length);
+    final interested = cnt(['interested']);
+    final notInterested = cnt(['notInterested', 'not_interested']);
+    // "Closed Business" = leadCounts.closed (was a count of COMPLETED trackers).
+    final closed = cnt(['closed'], _settledCount());
+
     return Row(
       children: [
-        // Web parity: Briefcase/Wallet/Calendar icons with the app's tints.
-        Expanded(
-          child: _statBox(
-            LucideIcons.briefcase,
-            'BOOKINGS',
-            '${s['totalTrackers'] ?? 0}',
-            const Color(0xFF0C312B),
-            scheme,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _statBox(
-            LucideIcons.wallet,
-            'SETTLED',
-            // Count of settled prospects (not an amount): trackers that reached
-            // the COMPLETED status.
-            '${_settledCount()}',
-            const Color(0xFF163A2C),
-            scheme,
-          ),
-        ),
-        const SizedBox(width: 8),
         Expanded(
           child: _statBox(
             LucideIcons.calendar,
             'VISITS',
-            '${_meetings.length}',
+            '$visits',
             const Color(0xFF0C312B),
+            scheme,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _statBox(
+            LucideIcons.thumbsUp,
+            'INTERESTED',
+            '$interested',
+            const Color(0xFF2E7D32),
+            scheme,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _statBox(
+            LucideIcons.thumbsDown,
+            'NOT INTERESTED',
+            '$notInterested',
+            const Color(0xFFC65B46),
+            scheme,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _statBox(
+            LucideIcons.briefcase,
+            'CLOSED',
+            '$closed',
+            const Color(0xFF163A2C),
             scheme,
           ),
         ),
@@ -316,16 +346,24 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
             child: Center(child: Icon(icon, color: iconColor, size: 14)),
           ),
           const SizedBox(height: 7),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: GoogleFonts.inter(
-              fontSize: 9.5,
-              fontWeight: FontWeight.w600,
-              color: scheme.onSurface.withValues(alpha: 0.68),
-              letterSpacing: 0.3,
+          // Reserve two lines so single- and two-word labels ("VISITS" vs
+          // "NOT INTERESTED") keep the value rows across all four tiles aligned.
+          SizedBox(
+            height: 24,
+            child: Center(
+              child: Text(
+                label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: GoogleFonts.inter(
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSurface.withValues(alpha: 0.68),
+                  letterSpacing: 0.2,
+                  height: 1.15,
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 4),

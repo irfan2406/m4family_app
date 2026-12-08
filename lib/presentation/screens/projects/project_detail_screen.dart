@@ -2063,7 +2063,7 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen>
           }(),
           projectTitle: project?['title']?.toString() ?? 'PROJECT',
           phases: _progressPhases,
-          onOpenPhotos: (urls) => _showMediaLightbox(urls, 'IMAGE'),
+          onOpenPhotos: (urls, i) => _showMediaLightbox(urls, 'IMAGE', i),
           showFullDesc: _showFullProgressDesc,
           onToggle: () =>
               setState(() => _showFullProgressDesc = !_showFullProgressDesc),
@@ -2495,7 +2495,7 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen>
             estimatedCompletion: estimatedCompletion,
             projectTitle: project?['title']?.toString() ?? 'PROJECT',
             phases: _progressPhases,
-            onOpenPhotos: (urls) => _showMediaLightbox(urls, 'IMAGE'),
+            onOpenPhotos: (urls, i) => _showMediaLightbox(urls, 'IMAGE', i),
             showFullDesc: _showFullProgressDesc,
             onToggle: () =>
                 setState(() => _showFullProgressDesc = !_showFullProgressDesc),
@@ -4412,8 +4412,9 @@ class _ConstructionDashboardCard extends ConsumerWidget {
   final String estimatedCompletion;
   final String projectTitle;
   final List<dynamic> phases;
-  /// Opens these photos (full URLs) in the viewer — a month's progress photos.
-  final void Function(List<String> urls) onOpenPhotos;
+  /// Opens these photos (full URLs) in the viewer at [initialIndex] — a
+  /// month's progress photos, starting at the one that was tapped.
+  final void Function(List<String> urls, int initialIndex) onOpenPhotos;
   final bool showFullDesc;
   final VoidCallback onToggle;
 
@@ -4570,9 +4571,9 @@ class _ConstructionDashboardCard extends ConsumerWidget {
                   .map((m) => Map<String, dynamic>.from(m))
                   .toList(),
               resolveUrl: apiClient.resolveUrl,
-              onOpenGallery: (raws) => onOpenPhotos([
+              onOpenGallery: (raws, i) => onOpenPhotos([
                 for (final r in raws) apiClient.resolveUrl(r),
-              ]),
+              ], i),
             ),
             const SizedBox(height: 32),
           ],
