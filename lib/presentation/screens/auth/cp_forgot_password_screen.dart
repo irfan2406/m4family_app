@@ -506,8 +506,12 @@ class _CpForgotPasswordScreenState
                                         controller: _otpControllers[i],
                                         focusNode: _otpFocus[i],
                                         textAlign: TextAlign.center,
-                                        maxLength: 1,
+                                        maxLength: 6,
                                         keyboardType: TextInputType.number,
+                                        inputFormatters: [
+                                          FilteringTextInputFormatter.digitsOnly,
+                                        ],
+                                        cursorColor: const Color(0xFFF4EFE3),
                                         style: const TextStyle(
                                           color: Color(0xFFF4EFE3),
                                           fontSize: 20,
@@ -515,6 +519,14 @@ class _CpForgotPasswordScreenState
                                         ),
                                         decoration: InputDecoration(
                                           counterText: '',
+                                          // The global input theme pads every
+                                          // field by 20 horizontally. In a
+                                          // 44-wide OTP box that leaves ~4px for
+                                          // the glyph, so the digit and caret
+                                          // were squeezed out of sight. These
+                                          // boxes centre their own single digit.
+                                          isDense: true,
+                                          contentPadding: EdgeInsets.zero,
                                           filled: true,
                                           fillColor: const Color(
                                             0xFFF4EFE3,
@@ -531,6 +543,32 @@ class _CpForgotPasswordScreenState
                                           ),
                                         ),
                                         onChanged: (v) {
+                                          // SMS autofill / paste can drop the
+                                          // whole code into one box. Spread the
+                                          // digits across all six instead of
+                                          // keeping only the first.
+                                          if (v.length > 1) {
+                                            final digits = v.replaceAll(
+                                              RegExp(r'[^0-9]'),
+                                              '',
+                                            );
+                                            for (var k = 0; k < 6; k++) {
+                                              final ch = k < digits.length
+                                                  ? digits[k]
+                                                  : '';
+                                              if (_otpControllers[k].text !=
+                                                  ch) {
+                                                _otpControllers[k].text = ch;
+                                              }
+                                            }
+                                            final next =
+                                                (digits.length >= 6
+                                                        ? 5
+                                                        : digits.length)
+                                                    .clamp(0, 5);
+                                            _otpFocus[next].requestFocus();
+                                            return;
+                                          }
                                           if (v.length == 1 && i < 5)
                                             _otpFocus[i + 1].requestFocus();
                                           if (v.isEmpty && i > 0)
