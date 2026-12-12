@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:go_router/go_router.dart';
+import 'package:m4_mobile/core/utils/profile_nav.dart';
 import 'package:m4_mobile/core/theme/app_theme.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 
@@ -125,7 +126,7 @@ class _AppSettingsScreenState extends ConsumerState<AppSettingsScreen> {
               if (context.canPop()) {
                 context.pop();
               } else {
-                context.go('/profile');
+                goToPortalProfile(context, ref);
               }
             },
           ),

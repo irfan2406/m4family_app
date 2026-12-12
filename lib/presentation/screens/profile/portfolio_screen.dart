@@ -6,6 +6,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:m4_mobile/core/utils/image_variants.dart';
 import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 import 'package:go_router/go_router.dart';
+import 'package:m4_mobile/core/utils/profile_nav.dart';
 import 'package:intl/intl.dart';
 import 'package:m4_mobile/core/theme/app_theme.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
@@ -89,7 +90,7 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> {
     if (context.canPop()) {
       context.pop();
     } else {
-      context.go('/profile');
+      goToPortalProfile(context, ref);
     }
   }
 

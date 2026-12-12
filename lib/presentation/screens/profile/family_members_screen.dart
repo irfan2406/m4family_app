@@ -8,6 +8,7 @@ import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/widgets/wheel_date_time_picker.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_dialogs.dart';
 import 'package:go_router/go_router.dart';
+import 'package:m4_mobile/core/utils/profile_nav.dart';
 
 class FamilyMembersScreen extends ConsumerStatefulWidget {
   const FamilyMembersScreen({super.key});
@@ -641,7 +642,7 @@ class _FamilyMembersScreenState extends ConsumerState<FamilyMembersScreen> {
               if (context.canPop()) {
                 context.pop();
               } else {
-                context.go('/profile');
+                goToPortalProfile(context, ref);
               }
             },
           ),

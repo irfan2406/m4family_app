@@ -11,6 +11,7 @@ import 'package:intl/intl.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
+import 'package:m4_mobile/presentation/providers/cp_shell_provider.dart';
 import 'package:m4_mobile/presentation/widgets/cp_bottom_nav.dart';
 
 /// Web `/cp/visits` (`app/(cp)/cp/visits/page.tsx`) — "Performance Tracker":
@@ -275,26 +276,12 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
         currentIndex:
             -1, // Sub-page: No main tab highlighted to match web parity
         onTap: (i) {
-          switch (i) {
-            case 0:
-              context.go('/cp/home');
-              break;
-            case 1:
-              context.go('/cp/dashboard');
-              break;
-            case 2:
-              context.go('/cp/tracker');
-              break;
-            case 3:
-              context.go('/cp/projects');
-              break;
-            case 4:
-              context.go('/support');
-              break;
-            case 5:
-              context.go('/cp/profile');
-              break;
-          }
+          // Canonical CP nav: route back to the shell and let
+          // cpNavigationIndexProvider pick the tab (matches every other CP
+          // screen). The old bespoke switch pointed at /cp/home and
+          // /cp/profile, which are not registered routes -> "Page Not Found".
+          context.go('/home');
+          ref.read(cpNavigationIndexProvider.notifier).state = i;
         },
       ),
       body: SafeArea(
