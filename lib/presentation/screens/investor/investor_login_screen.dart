@@ -339,6 +339,7 @@ class _InvestorLoginScreenState extends ConsumerState<InvestorLoginScreen> {
           hint: 'Enter Email Address',
           keyboardType: TextInputType.emailAddress,
           inputFormatters: Validators.emailFormatters,
+          showWhole: true,
         ),
         const SizedBox(height: 24),
         _Field(
@@ -478,6 +479,11 @@ class _Field extends StatelessWidget {
   final List<TextInputFormatter>? inputFormatters;
   final Widget? suffix;
 
+  /// Keeps the whole text in view: it shrinks to fit the box, and one too long
+  /// even for that wraps. A one-line field scrolls to the cursor instead, which
+  /// hid the start of a pasted email. Not for a password (always one line).
+  final bool showWhole;
+
   const _Field({
     required this.label,
     required this.controller,
@@ -487,7 +493,66 @@ class _Field extends StatelessWidget {
     this.keyboardType,
     this.inputFormatters,
     this.suffix,
+    this.showWhole = false,
   });
+
+  static const _textStyle = TextStyle(
+    color: Color(0xFFF4EFE3),
+    fontWeight: FontWeight.w600,
+  );
+
+  static const _minFontSize = 13.0;
+
+  /// The box's width that is not text: the icon (52) and end padding (24), plus
+  /// the room the cursor takes (3).
+  static const _nonTextWidth = 79.0;
+
+  /// The largest size, from [base] down to [_minFontSize], at which [text] fits
+  /// on one line of a [width] wide box.
+  static double _fitSize(
+    BuildContext context,
+    String text,
+    TextStyle base,
+    double width,
+  ) {
+    final painter = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    );
+    var size = base.fontSize!;
+    while (size > _minFontSize) {
+      painter
+        ..text = TextSpan(
+          text: text,
+          style: base.copyWith(fontSize: size),
+        )
+        ..layout();
+      if (painter.width <= width - _nonTextWidth) break;
+      size -= 0.5;
+    }
+    painter.dispose();
+    return size;
+  }
+
+  Widget _buildWholeTextInput(BuildContext context) {
+    // The style a TextField lays its text out in.
+    final base = Theme.of(context).textTheme.bodyLarge!.merge(_textStyle);
+    return LayoutBuilder(
+      builder: (context, box) => ValueListenableBuilder<TextEditingValue>(
+        valueListenable: controller,
+        builder: (context, value, _) => _buildInput(
+          style: _textStyle.copyWith(
+            fontSize: _fitSize(context, value.text, base, box.maxWidth),
+          ),
+          // The line keeps its full height, so the box never changes size
+          // while the text shrinks.
+          strutStyle: StrutStyle.fromTextStyle(base, forceStrutHeight: true),
+          maxLines: null,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -504,49 +569,53 @@ class _Field extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        TextField(
-          controller: controller,
-          obscureText: obscure,
-          keyboardType: keyboardType,
-          inputFormatters: inputFormatters,
-          // Field sits on a black background — force a visible amber cursor
-          // (default cursor inherits the light-theme primary and is invisible).
-          cursorColor: Colors.white,
-          cursorWidth: 2,
-          cursorRadius: const Radius.circular(2),
-          style: const TextStyle(
+        if (showWhole) _buildWholeTextInput(context) else _buildInput(),
+      ],
+    );
+  }
+
+  Widget _buildInput({
+    TextStyle style = _textStyle,
+    StrutStyle? strutStyle,
+    int? maxLines = 1,
+  }) {
+    return TextField(
+      controller: controller,
+      obscureText: obscure,
+      keyboardType: keyboardType,
+      inputFormatters: inputFormatters,
+      // Field sits on a black background — force a visible amber cursor
+      // (default cursor inherits the light-theme primary and is invisible).
+      cursorColor: Colors.white,
+      cursorWidth: 2,
+      cursorRadius: const Radius.circular(2),
+      style: style,
+      strutStyle: strutStyle,
+      maxLines: maxLines,
+      decoration: InputDecoration(
+        hintText: hint,
+        hintMaxLines: 1,
+        hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.72)),
+        prefixIcon: Icon(icon, color: Colors.white54),
+        suffixIcon: suffix,
+        filled: true,
+        fillColor: Colors.white.withValues(alpha: 0.06),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.16)),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.16)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(
             color: const Color(0xFFF4EFE3),
-            fontWeight: FontWeight.w600,
-          ),
-          decoration: InputDecoration(
-            hintText: hint,
-            hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.72)),
-            prefixIcon: Icon(icon, color: Colors.white54),
-            suffixIcon: suffix,
-            filled: true,
-            fillColor: Colors.white.withValues(alpha: 0.06),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: BorderSide(
-                color: Colors.white.withValues(alpha: 0.16),
-              ),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: BorderSide(
-                color: Colors.white.withValues(alpha: 0.16),
-              ),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: const BorderSide(
-                color: const Color(0xFFF4EFE3),
-                width: 1.2,
-              ),
-            ),
+            width: 1.2,
           ),
         ),
-      ],
+      ),
     );
   }
 }

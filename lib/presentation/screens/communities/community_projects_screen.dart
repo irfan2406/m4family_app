@@ -15,6 +15,7 @@ import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/screens/communities/community_detail_screen.dart';
 import 'package:m4_mobile/presentation/widgets/image_overlay_label.dart';
 import 'package:m4_mobile/presentation/widgets/home_image_card.dart';
+import 'package:m4_mobile/presentation/widgets/status_bar_icons.dart';
 
 /// GUEST: all projects within a single community, scoped by [slug].
 /// Mirrors web `/guest/communities/[slug]/projects`.
@@ -104,11 +105,10 @@ class _CommunityProjectsListScreenState
   @override
   Widget build(BuildContext context) {
     // Admin edits: reload in place when the server reports a change.
-    listenForAdminChanges(
-      ref,
-      const {SyncTopic.catalog, SyncTopic.communities},
-      () => _fetchData(silent: true),
-    );
+    listenForAdminChanges(ref, const {
+      SyncTopic.catalog,
+      SyncTopic.communities,
+    }, () => _fetchData(silent: true));
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bg = isDark ? Colors.black : const Color(0xFFF4EFE3);
     final textPrimary = isDark ? Colors.white : const Color(0xFF0C312B);
@@ -117,115 +117,120 @@ class _CommunityProjectsListScreenState
     );
     final apiClient = ref.watch(apiClientProvider);
 
-    return Scaffold(
-      backgroundColor: bg,
-      body: _loading
-          ? Center(
-              child: CircularProgressIndicator.adaptive(
-                valueColor: AlwaysStoppedAnimation<Color>(
-                  M4Theme.loaderGreen(context),
-                ),
-              ),
-            )
-          : _error != null
-          ? _ErrorState(message: _error!, isDark: isDark, onBack: _goBack)
-          : SafeArea(
-              bottom: false,
-              child: CustomScrollView(
-                slivers: [
-                  // 🔝 Sticky Glass Header
-                  SliverPersistentHeader(
-                    pinned: true,
-                    delegate: _GlassHeaderDelegate(
-                      isDark: isDark,
-                      textPrimary: textPrimary,
-                      muted: muted,
-                      onBack: _goBack,
-                    ),
+    return StatusBarIcons(
+      background: bg,
+      child: Scaffold(
+        backgroundColor: bg,
+        body: _loading
+            ? Center(
+                child: CircularProgressIndicator.adaptive(
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    M4Theme.loaderGreen(context),
                   ),
+                ),
+              )
+            : _error != null
+            ? _ErrorState(message: _error!, isDark: isDark, onBack: _goBack)
+            : SafeArea(
+                bottom: false,
+                child: CustomScrollView(
+                  slivers: [
+                    // 🔝 Sticky Glass Header
+                    SliverPersistentHeader(
+                      pinned: true,
+                      delegate: _GlassHeaderDelegate(
+                        isDark: isDark,
+                        textPrimary: textPrimary,
+                        onBack: _goBack,
+                      ),
+                    ),
 
-                  // 🏷️ Community Intro (left-bordered title block)
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(28, 32, 28, 28),
-                      child: Container(
-                        padding: const EdgeInsets.only(left: 16),
-                        decoration: BoxDecoration(
-                          border: Border(
-                            left: BorderSide(
-                              color:
-                                  (isDark
-                                          ? Colors.white
-                                          : const Color(0xFF0C312B))
-                                      .withValues(alpha: isDark ? 0.3 : 0.2),
-                              width: 4,
+                    // 🏷️ Community Intro (left-bordered title block)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(28, 32, 28, 28),
+                        child: Container(
+                          padding: const EdgeInsets.only(left: 16),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              left: BorderSide(
+                                color:
+                                    (isDark
+                                            ? Colors.white
+                                            : const Color(0xFF0C312B))
+                                        .withValues(alpha: isDark ? 0.3 : 0.2),
+                                width: 4,
+                              ),
                             ),
                           ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              (_community?['title'] ?? '')
-                                  .toString()
-                                  .toUpperCase(),
-                              style: GoogleFonts.gelasio(
-                                fontSize: 30,
-                                fontWeight: FontWeight.w700,
-                                color: textPrimary,
-                                letterSpacing: -1,
-                                height: 1.0,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                (_community?['title'] ?? '')
+                                    .toString()
+                                    .toUpperCase(),
+                                style: GoogleFonts.gelasio(
+                                  fontSize: 30,
+                                  fontWeight: FontWeight.w700,
+                                  color: textPrimary,
+                                  letterSpacing: -1,
+                                  height: 1.0,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 10),
-                            Text(
-                              'DISCOVER ALL PROPERTIES IN THIS COMMUNITY',
-                              style: GoogleFonts.gelasio(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                                color: muted,
-                                letterSpacing: 3,
+                              const SizedBox(height: 10),
+                              Text(
+                                'DISCOVER ALL PROPERTIES IN THIS COMMUNITY',
+                                style: GoogleFonts.gelasio(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: muted,
+                                  letterSpacing: 3,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
 
-                  // 🏙️ Projects feed (single column) or empty state
-                  if (_projects.isEmpty)
-                    SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: _EmptyState(
-                        isDark: isDark,
-                        muted: muted,
-                        onReturn: _goBack,
+                    // 🏙️ Projects feed (single column) or empty state
+                    if (_projects.isEmpty)
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: _EmptyState(
+                          isDark: isDark,
+                          muted: muted,
+                          onReturn: _goBack,
+                        ),
+                      )
+                    else
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 60),
+                        sliver: SliverList(
+                          delegate: SliverChildBuilderDelegate((
+                            context,
+                            index,
+                          ) {
+                            final project = _projects[index];
+                            return _ProjectCard(
+                              project: project,
+                              apiClient: apiClient,
+                              index: index,
+                              // Same routing as the community page: guests get
+                              // the guest project screen, logged-in users the
+                              // full one. (This used to push /guest/projects/:id,
+                              // a route that does not exist.)
+                              onTap: () =>
+                                  openCommunityProject(context, ref, project),
+                            );
+                          }, childCount: _projects.length),
+                        ),
                       ),
-                    )
-                  else
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 60),
-                      sliver: SliverList(
-                        delegate: SliverChildBuilderDelegate((context, index) {
-                          final project = _projects[index];
-                          return _ProjectCard(
-                            project: project,
-                            apiClient: apiClient,
-                            index: index,
-                            // Same routing as the community page: guests get
-                            // the guest project screen, logged-in users the
-                            // full one. (This used to push /guest/projects/:id,
-                            // a route that does not exist.)
-                            onTap: () =>
-                                openCommunityProject(context, ref, project),
-                          );
-                        }, childCount: _projects.length),
-                      ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
+      ),
     );
   }
 }
@@ -236,13 +241,11 @@ class _CommunityProjectsListScreenState
 class _GlassHeaderDelegate extends SliverPersistentHeaderDelegate {
   final bool isDark;
   final Color textPrimary;
-  final Color muted;
   final VoidCallback onBack;
 
   _GlassHeaderDelegate({
     required this.isDark,
     required this.textPrimary,
-    required this.muted,
     required this.onBack,
   });
 
@@ -264,61 +267,39 @@ class _GlassHeaderDelegate extends SliverPersistentHeaderDelegate {
           color: (isDark ? const Color(0xFF0D1D19) : const Color(0xFFFAF8F5))
               .withValues(alpha: 0.88),
           padding: const EdgeInsets.fromLTRB(20, 36, 20, 10),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: Stack(
+            alignment: Alignment.center,
             children: [
-              _ScaleButton(
-                onTap: onBack,
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Semantics(
+                  button: true,
+                  label: 'Back',
+                  child: _ScaleButton(
+                    onTap: onBack,
+                    child: Container(
+                      width: 44,
+                      color: Colors.transparent,
+                      padding: const EdgeInsets.only(left: 4),
+                      alignment: Alignment.centerLeft,
+                      child: Icon(
                         LucideIcons.arrowLeft,
                         size: 16,
                         color: textPrimary,
                       ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'BACK',
-                        style: GoogleFonts.gelasio(
-                          fontSize: 9,
-                          fontWeight: FontWeight.w700,
-                          color: textPrimary.withValues(alpha: 0.7),
-                          letterSpacing: 2,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
-
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    'M4 FAMILY',
-                    style: GoogleFonts.gelasio(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: textPrimary,
-                      letterSpacing: -0.5,
-                      height: 1.0,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'COMMUNITY PORTFOLIO',
-                    style: GoogleFonts.gelasio(
-                      fontSize: 7,
-                      fontWeight: FontWeight.w700,
-                      color: muted,
-                      letterSpacing: 1.5,
-                    ),
-                  ),
-                ],
+              Text(
+                'M4 FAMILY',
+                style: GoogleFonts.gelasio(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: textPrimary,
+                  letterSpacing: -0.5,
+                  height: 1.0,
+                ),
               ),
             ],
           ),
@@ -329,9 +310,7 @@ class _GlassHeaderDelegate extends SliverPersistentHeaderDelegate {
 
   @override
   bool shouldRebuild(covariant _GlassHeaderDelegate oldDelegate) =>
-      oldDelegate.isDark != isDark ||
-      oldDelegate.textPrimary != textPrimary ||
-      oldDelegate.muted != muted;
+      oldDelegate.isDark != isDark || oldDelegate.textPrimary != textPrimary;
 }
 
 // ==========================================

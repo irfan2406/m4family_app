@@ -99,7 +99,7 @@ class _CareersScreenState extends ConsumerState<CareersScreen> {
         title: Text(
           'CAREERS',
           style: GoogleFonts.inter(
-            color: isDark ? Colors.white : const Color(0xFF155A4F),
+            color: isDark ? Colors.white : const Color(0xFF0C312B),
             fontWeight: FontWeight.w600,
             fontSize: 17,
             letterSpacing: 1.5,

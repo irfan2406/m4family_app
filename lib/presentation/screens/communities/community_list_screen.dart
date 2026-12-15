@@ -18,6 +18,7 @@ import 'package:m4_mobile/presentation/providers/cp_shell_provider.dart';
 import 'package:m4_mobile/presentation/widgets/cp_bottom_nav.dart';
 import 'package:m4_mobile/presentation/screens/communities/community_detail_screen.dart';
 import 'package:m4_mobile/presentation/widgets/home_image_card.dart';
+import 'package:m4_mobile/presentation/widgets/status_bar_icons.dart';
 
 class CommunityListScreen extends ConsumerStatefulWidget {
   const CommunityListScreen({super.key});
@@ -44,9 +45,8 @@ class _CommunityListScreenState extends ConsumerState<CommunityListScreen> {
     listenForAdminChanges(
       ref,
       const {SyncTopic.communities},
-      () => ref
-          .read(communitiesProvider.notifier)
-          .fetchCommunities(silent: true),
+      () =>
+          ref.read(communitiesProvider.notifier).fetchCommunities(silent: true),
     );
     final state = ref.watch(communitiesProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -56,250 +56,260 @@ class _CommunityListScreenState extends ConsumerState<CommunityListScreen> {
         .toString()
         .toLowerCase();
     final isCp = role == 'cp';
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      drawer: const ConditionalDrawer(),
-      extendBody: true,
-      bottomNavigationBar: isCp
-          ? CpBottomNav(
-              currentIndex: -1,
-              onTap: (i) {
-                ref.read(cpNavigationIndexProvider.notifier).state = i;
-                if (Navigator.canPop(context)) Navigator.pop(context);
-              },
-            )
-          : null,
-      body: CustomScrollView(
-        slivers: [
-          // 🔝 Header — web parity: back button + "M4 FAMILY / DEVELOPMENTS"
-          // on the LEFT, dark "..." pill on the RIGHT.
-          SliverToBoxAdapter(
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(40, 60, 40, 20),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      GestureDetector(
-                        onTap: () {
-                          if (Navigator.canPop(context)) {
-                            Navigator.pop(context);
-                          } else {
-                            ref.read(navigationProvider.notifier).state = 0;
-                          }
-                        },
-                        child: Container(
-                          width: 45,
-                          height: 45,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color:
-                                (isDark
-                                        ? Colors.white
-                                        : const Color(0xFF0C312B))
-                                    .withOpacity(0.05),
-                            border: Border.all(
+    return StatusBarIcons(
+      background: Theme.of(context).scaffoldBackgroundColor,
+      child: Scaffold(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        drawer: const ConditionalDrawer(),
+        extendBody: true,
+        bottomNavigationBar: isCp
+            ? CpBottomNav(
+                currentIndex: -1,
+                onTap: (i) {
+                  ref.read(cpNavigationIndexProvider.notifier).state = i;
+                  if (Navigator.canPop(context)) Navigator.pop(context);
+                },
+              )
+            : null,
+        body: CustomScrollView(
+          slivers: [
+            // 🔝 Header — web parity: back button + "M4 FAMILY / DEVELOPMENTS"
+            // on the LEFT, dark "..." pill on the RIGHT.
+            SliverToBoxAdapter(
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(40, 60, 40, 20),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        GestureDetector(
+                          onTap: () {
+                            if (Navigator.canPop(context)) {
+                              Navigator.pop(context);
+                            } else {
+                              ref.read(navigationProvider.notifier).state = 0;
+                            }
+                          },
+                          child: Container(
+                            width: 45,
+                            height: 45,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
                               color:
                                   (isDark
                                           ? Colors.white
                                           : const Color(0xFF0C312B))
-                                      .withOpacity(0.1),
+                                      .withOpacity(0.05),
+                              border: Border.all(
+                                color:
+                                    (isDark
+                                            ? Colors.white
+                                            : const Color(0xFF0C312B))
+                                        .withOpacity(0.1),
+                              ),
+                            ),
+                            child: Icon(
+                              LucideIcons.chevronLeft,
+                              color: isDark
+                                  ? Colors.white
+                                  : const Color(0xFF0C312B),
+                              size: 20,
                             ),
                           ),
-                          child: Icon(
-                            LucideIcons.chevronLeft,
+                        ),
+                        const SizedBox(width: 16),
+                        Text(
+                          // Web parity: the page header is a single
+                          // "COMMUNITIES" — it used to read
+                          // "M4 FAMILY / DEVELOPMENTS".
+                          'COMMUNITIES',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.inter(
                             color: isDark
                                 ? Colors.white
-                                : const Color(0xFF0C312B),
-                            size: 20,
+                                : const Color(0xFF155A4F),
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: -0.3,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SideMenuButton(),
+                  ],
+                ),
+              ),
+            ),
+
+            // 🏗️ Intro Section
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 40,
+                  vertical: 20,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'ABOUT THE COMMUNITIES',
+                      // Two lines, as the web wraps it. Pinned to one line the
+                      // word COMMUNITIES was simply clipped off the heading.
+                      maxLines: 2,
+                      overflow: TextOverflow.visible,
+                      style: GoogleFonts.gelasio(
+                        // Web parity: thin elegant serif on one line (not heavy bold).
+                        fontSize: 26,
+                        fontWeight: FontWeight.w400,
+                        color: isDark ? Colors.white : const Color(0xFF0C312B),
+                        letterSpacing: -0.5,
+                        height: 1.1,
+                      ),
+                    ),
+                    const SizedBox(height: 30),
+                    AnimatedCrossFade(
+                      duration: const Duration(milliseconds: 300),
+                      crossFadeState: _isExpanded
+                          ? CrossFadeState.showSecond
+                          : CrossFadeState.showFirst,
+                      firstChild: Text(
+                        'At M4 Family Developments, we are dedicated to delivering a luxury experience that goes beyond the ordinary. Our commitment to exquisite living, unparalleled quality, and iconic design is evident in ...',
+                        // Web parity: description is sans-serif (font-sans),
+                        // muted, text-[13px] font-medium (not serif).
+                        style: GoogleFonts.inter(
+                          color:
+                              (isDark ? Colors.white : const Color(0xFF0C312B))
+                                  .withOpacity(0.78),
+                          fontSize: 14.5,
+                          height: 1.6,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      secondChild: Text(
+                        'At M4 Family Developments, we are dedicated to delivering a luxury experience that goes beyond the ordinary. Our commitment to exquisite living, unparalleled quality, and iconic design is evident in every community we curate. We believe in creating spaces that faster connection, inspiration, and a sense of belonging for every resident. Our developments are strategically located to offer the best of urban living with a touch of serenity.',
+                        // Web parity: description is sans-serif (font-sans),
+                        // muted, text-[13px] font-medium (not serif).
+                        style: GoogleFonts.inter(
+                          color:
+                              (isDark ? Colors.white : const Color(0xFF0C312B))
+                                  .withOpacity(0.78),
+                          fontSize: 14.5,
+                          height: 1.6,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    GestureDetector(
+                      onTap: () => setState(() => _isExpanded = !_isExpanded),
+                      child: Container(
+                        padding: const EdgeInsets.only(bottom: 2),
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(
+                              color:
+                                  (isDark
+                                          ? Colors.white
+                                          : const Color(0xFF0C312B))
+                                      .withOpacity(0.3),
+                              width: 1,
+                            ),
+                          ),
+                        ),
+                        child: Text(
+                          _isExpanded ? 'Read less' : 'Read more',
+                          style: GoogleFonts.inter(
+                            color: isDark
+                                ? Colors.white
+                                : const Color(0xFF155A4F),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 16),
-                      Text(
-                        // Web parity: the page header is a single
-                        // "COMMUNITIES" — it used to read
-                        // "M4 FAMILY / DEVELOPMENTS".
-                        'COMMUNITIES',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.inter(
-                          color: isDark
-                              ? Colors.white
-                              : const Color(0xFF155A4F),
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: -0.3,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SideMenuButton(),
-                ],
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
 
-          // 🏗️ Intro Section
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'ABOUT THE COMMUNITIES',
-                    // Two lines, as the web wraps it. Pinned to one line the
-                    // word COMMUNITIES was simply clipped off the heading.
-                    maxLines: 2,
-                    overflow: TextOverflow.visible,
-                    style: GoogleFonts.gelasio(
-                      // Web parity: thin elegant serif on one line (not heavy bold).
-                      fontSize: 26,
-                      fontWeight: FontWeight.w400,
-                      color: isDark ? Colors.white : const Color(0xFF0C312B),
-                      letterSpacing: -0.5,
-                      height: 1.1,
+            // 🏗️ Grid of Communities
+            if (state.isLoading)
+              SliverToBoxAdapter(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(100.0),
+                    child: CircularProgressIndicator.adaptive(
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        isDark ? Colors.white : const Color(0xFF0C312B),
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 30),
-                  AnimatedCrossFade(
-                    duration: const Duration(milliseconds: 300),
-                    crossFadeState: _isExpanded
-                        ? CrossFadeState.showSecond
-                        : CrossFadeState.showFirst,
-                    firstChild: Text(
-                      'At M4 Family Developments, we are dedicated to delivering a luxury experience that goes beyond the ordinary. Our commitment to exquisite living, unparalleled quality, and iconic design is evident in ...',
-                      // Web parity: description is sans-serif (font-sans),
-                      // muted, text-[13px] font-medium (not serif).
-                      style: GoogleFonts.inter(
+                ),
+              )
+            else if (state.error != null)
+              SliverToBoxAdapter(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(40.0),
+                    child: Text(
+                      state.error!,
+                      style: TextStyle(
+                        color: isDark
+                            ? Colors.white38
+                            : const Color(0xFF155A4F),
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            else if (state.communities.isEmpty)
+              // Web parity: an empty catalog shows a bordered card rather than
+              // ending the page after "Read more".
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(40, 20, 40, 100),
+                sliver: SliverToBoxAdapter(
+                  child: Container(
+                    height: 170,
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
                         color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                            .withOpacity(0.78),
-                        fontSize: 14.5,
-                        height: 1.6,
-                        fontWeight: FontWeight.w500,
+                            .withValues(alpha: 0.15),
                       ),
                     ),
-                    secondChild: Text(
-                      'At M4 Family Developments, we are dedicated to delivering a luxury experience that goes beyond the ordinary. Our commitment to exquisite living, unparalleled quality, and iconic design is evident in every community we curate. We believe in creating spaces that faster connection, inspiration, and a sense of belonging for every resident. Our developments are strategically located to offer the best of urban living with a touch of serenity.',
-                      // Web parity: description is sans-serif (font-sans),
-                      // muted, text-[13px] font-medium (not serif).
+                    child: Text(
+                      'NO ACTIVE COMMUNITIES FOUND',
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.inter(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 1.5,
                         color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                            .withOpacity(0.78),
-                        fontSize: 14.5,
-                        height: 1.6,
-                        fontWeight: FontWeight.w500,
+                            .withValues(alpha: 0.55),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  GestureDetector(
-                    onTap: () => setState(() => _isExpanded = !_isExpanded),
-                    child: Container(
-                      padding: const EdgeInsets.only(bottom: 2),
-                      decoration: BoxDecoration(
-                        border: Border(
-                          bottom: BorderSide(
-                            color:
-                                (isDark
-                                        ? Colors.white
-                                        : const Color(0xFF0C312B))
-                                    .withOpacity(0.3),
-                            width: 1,
-                          ),
-                        ),
-                      ),
-                      child: Text(
-                        _isExpanded ? 'Read less' : 'Read more',
-                        style: GoogleFonts.inter(
-                          color: isDark
-                              ? Colors.white
-                              : const Color(0xFF155A4F),
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          // 🏗️ Grid of Communities
-          if (state.isLoading)
-            SliverToBoxAdapter(
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(100.0),
-                  child: CircularProgressIndicator.adaptive(
-                    valueColor: AlwaysStoppedAnimation<Color>(
-                      isDark ? Colors.white : const Color(0xFF0C312B),
-                    ),
-                  ),
+                ),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(40, 20, 40, 100),
+                sliver: SliverList(
+                  delegate: SliverChildBuilderDelegate((context, index) {
+                    final community = state.communities[index];
+                    return _CommunityCard(community: community);
+                  }, childCount: state.communities.length),
                 ),
               ),
-            )
-          else if (state.error != null)
-            SliverToBoxAdapter(
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(40.0),
-                  child: Text(
-                    state.error!,
-                    style: TextStyle(
-                      color: isDark ? Colors.white38 : const Color(0xFF155A4F),
-                    ),
-                  ),
-                ),
-              ),
-            )
-          else if (state.communities.isEmpty)
-            // Web parity: an empty catalog shows a bordered card rather than
-            // ending the page after "Read more".
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(40, 20, 40, 100),
-              sliver: SliverToBoxAdapter(
-                child: Container(
-                  height: 170,
-                  alignment: Alignment.center,
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                          .withValues(alpha: 0.15),
-                    ),
-                  ),
-                  child: Text(
-                    'NO ACTIVE COMMUNITIES FOUND',
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.inter(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 1.5,
-                      color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                          .withValues(alpha: 0.55),
-                    ),
-                  ),
-                ),
-              ),
-            )
-          else
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(40, 20, 40, 100),
-              sliver: SliverList(
-                delegate: SliverChildBuilderDelegate((context, index) {
-                  final community = state.communities[index];
-                  return _CommunityCard(community: community);
-                }, childCount: state.communities.length),
-              ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -352,11 +362,8 @@ Widget _communityImage(String url, {BoxFit fit = BoxFit.cover}) {
     // The backend's card-size copy when it has one (see image_variants.dart).
     imageUrl: sizedImageUrl(url, ImageSize.card),
     fit: fit,
-    placeholder: (context, u) => blurPlaceholder(
-      url,
-      fit: fit,
-      orElse: const ImageLoadingShimmer(),
-    ),
+    placeholder: (context, u) =>
+        blurPlaceholder(url, fit: fit, orElse: const ImageLoadingShimmer()),
     errorWidget: (context, u, e) => _communityImagePlaceholder(),
   );
 }

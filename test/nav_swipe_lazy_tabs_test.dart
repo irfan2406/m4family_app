@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:m4_mobile/presentation/widgets/lazy_indexed_stack.dart';
+import 'package:m4_mobile/presentation/widgets/nav_swipe.dart';
 
 /// The portal shells build each tab the first time it is opened (hidden tabs
 /// used to fetch their data and photos at launch), then keep it alive.
@@ -37,8 +37,10 @@ void main() {
         home: StatefulBuilder(
           builder: (context, set) {
             setIndex = set;
-            return LazyIndexedStack(
+            return NavSwipe(
               index: index,
+              onIndexChanged: (_) {},
+              backgroundOf: (_) => Colors.white,
               alwaysBuilt: const {2},
               children: [
                 _Tab('home', log),
@@ -67,5 +69,30 @@ void main() {
     await t.pump();
     expect(find.text('home 1'), findsOneWidget);
     expect(log.where((l) => l == 'built home'), hasLength(1));
+  });
+
+  testWidgets('a hidden tab cannot keep the keyboard', (t) async {
+    final focus = FocusNode();
+    addTearDown(focus.dispose);
+    Widget shell(int index) => MaterialApp(
+      home: Material(
+        child: NavSwipe(
+          index: index,
+          onIndexChanged: (_) {},
+          backgroundOf: (_) => Colors.white,
+          children: [
+            TextField(focusNode: focus),
+            const Text('other'),
+          ],
+        ),
+      ),
+    );
+    await t.pumpWidget(shell(0));
+    focus.requestFocus();
+    await t.pump();
+    expect(focus.hasFocus, isTrue);
+    await t.pumpWidget(shell(1));
+    await t.pump();
+    expect(focus.hasFocus, isFalse);
   });
 }

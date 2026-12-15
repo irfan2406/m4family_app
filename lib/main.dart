@@ -1060,7 +1060,7 @@ final GoRouter _router = GoRouter(
     ),
     GoRoute(
       path: '/support',
-      builder: (context, state) => const SupportScreen(),
+      builder: (context, state) => const SupportScreen(showBack: true),
     ),
     GoRoute(
       path: '/support/contact',

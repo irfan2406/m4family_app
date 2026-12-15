@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -63,23 +61,6 @@ class _FakeApiClient extends ApiClient {
   );
 }
 
-const _screen =
-    'lib/presentation/screens/communities/community_projects_screen.dart';
-
-/// Source line span of a top-level class in [_screen], so errors can be pinned
-/// to the widget that raised them via their creation location.
-({int start, int end}) _classSpan(String name) {
-  final lines = File(_screen).readAsLinesSync();
-  final start = lines.indexWhere((l) => l.startsWith('class $name ')) + 1;
-  final next = lines.indexWhere((l) => l.startsWith('class '), start);
-  return (start: start, end: next == -1 ? lines.length : next);
-}
-
-/// The [_screen] lines an error's creation locations point at.
-Set<int> _errorLines(FlutterErrorDetails e) => RegExp(
-  r'community_projects_screen\.dart:(\d+)',
-).allMatches(e.toString()).map((m) => int.parse(m.group(1)!)).toSet();
-
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
 
@@ -91,15 +72,6 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       tester.view.physicalSize = Size(dp, 2400);
       addTearDown(tester.view.reset);
-
-      // The page's pinned header declares a 76dp extent but its content is
-      // shorter, an invalid sliver geometry: with assertions on, the viewport
-      // rejects it and never lays the list out. That is a header problem,
-      // outside the card. A 1.3 text scale makes the header content fill its
-      // 76dp so the list lays out here. It does not bear on what is measured —
-      // the card's size comes from its width alone, through the 16:9 frame.
-      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
-      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
       final errors = <FlutterErrorDetails>[];
       final previousOnError = FlutterError.onError;
@@ -157,25 +129,7 @@ void main() {
         );
       }
 
-      // The only errors allowed are the header's, which the text scale above
-      // provokes. Nothing may come from the card.
-      final header = _classSpan('_GlassHeaderDelegate');
-      final card = _classSpan('_ProjectCard');
-      for (final e in errors) {
-        final lines = _errorLines(e);
-        expect(
-          lines.any((l) => l >= card.start && l < card.end),
-          isFalse,
-          reason: 'the project card raised: ${e.exceptionAsString()}',
-        );
-        expect(
-          lines.isNotEmpty &&
-              lines.every((l) => l >= header.start && l < header.end),
-          isTrue,
-          reason:
-              'unexpected error outside the header: ${e.exceptionAsString()}',
-        );
-      }
+      expect(errors, isEmpty);
     });
   }
 }

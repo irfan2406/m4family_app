@@ -1,4 +1,3 @@
-import 'package:m4_mobile/presentation/widgets/lazy_indexed_stack.dart';
 import 'package:m4_mobile/presentation/widgets/nav_swipe.dart';
 import 'package:flutter/material.dart';
 import 'package:m4_mobile/core/theme/app_theme.dart';
@@ -51,13 +50,14 @@ class _InvestorMainShellState extends ConsumerState<InvestorMainShell> {
     ];
 
     // Nav + scaffold follow the active tab's surface.
-    final ThemeData navTheme = (idx == 0 || idx == 1)
+    ThemeData themeOf(int i) => (i == 0 || i == 1)
         ? M4Theme.darkTheme
         // Investor light tabs sit on a deeper warm greige than the other
         // portals' cream, so the cream cards read as raised surfaces.
         : M4Theme.lightTheme.copyWith(
             scaffoldBackgroundColor: const Color(0xFFD4CFBC),
           );
+    final navTheme = themeOf(idx);
 
     return Scaffold(
       backgroundColor: navTheme.scaffoldBackgroundColor,
@@ -69,15 +69,15 @@ class _InvestorMainShellState extends ConsumerState<InvestorMainShell> {
       // as a green band around and below the bar and costing the page that
       // height. Matches the customer/CP/guest shells.
       extendBody: true,
-      // Horizontal fling moves a tab. It sets the same provider the bottom
-      // bar sets, so no second navigation path is introduced.
+      // A sideways swipe slides to the next tab. It sets the same provider the
+      // bottom bar sets, so no second navigation path is introduced.
       body: NavSwipe(
         index: idx,
-        count: screens.length,
         order: InvestorBottomNav.tabOrder,
         onIndexChanged: (i) =>
             ref.read(investorNavigationIndexProvider.notifier).state = i,
-        child: LazyIndexedStack(index: idx, children: screens),
+        backgroundOf: (i) => themeOf(i).scaffoldBackgroundColor,
+        children: screens,
       ),
       bottomNavigationBar: _isDrawerOpen
           ? null

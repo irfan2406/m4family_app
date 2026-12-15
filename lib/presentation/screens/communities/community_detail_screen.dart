@@ -30,6 +30,7 @@ import 'package:go_router/go_router.dart';
 import 'package:m4_mobile/presentation/providers/cp_shell_provider.dart';
 import 'package:m4_mobile/presentation/widgets/cp_bottom_nav.dart';
 import 'package:m4_mobile/presentation/widgets/home_image_card.dart';
+import 'package:m4_mobile/presentation/widgets/status_bar_icons.dart';
 
 /// Project imagery arrives either as a URL or as an inline `data:image;base64`
 /// payload (the CMS stores some heroes that way — Skyline Heights is one).
@@ -65,11 +66,8 @@ Widget _communityProjectImage(String url, {BoxFit fit = BoxFit.cover}) {
     // The backend's card-size copy when it has one (see image_variants.dart).
     imageUrl: sizedImageUrl(url, ImageSize.card),
     fit: fit,
-    placeholder: (context, u) => blurPlaceholder(
-      url,
-      fit: fit,
-      orElse: const ImageLoadingShimmer(),
-    ),
+    placeholder: (context, u) =>
+        blurPlaceholder(url, fit: fit, orElse: const ImageLoadingShimmer()),
     errorWidget: (context, u, e) => fallback(),
   );
 }
@@ -88,9 +86,16 @@ void openCommunityProject(
   Navigator.push(
     context,
     MaterialPageRoute(
-      builder: (context) => loggedIn
-          ? ProjectDetailScreen(projectId: projectId, projectData: project)
-          : GuestProjectDetailScreen(projectId: projectId, projectData: project),
+      // White icons over the property's photo, as from everywhere else.
+      builder: (context) => StatusBarIcons(
+        background: Colors.black,
+        child: loggedIn
+            ? ProjectDetailScreen(projectId: projectId, projectData: project)
+            : GuestProjectDetailScreen(
+                projectId: projectId,
+                projectData: project,
+              ),
+      ),
     ),
   );
 }
@@ -117,8 +122,7 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
     final current = _community;
     if (current is! Map) return;
     final id = (current['_id'] ?? current['id'])?.toString() ?? '';
-    final isObjectId =
-        id.length == 24 && !id.contains(RegExp(r'[^0-9a-fA-F]'));
+    final isObjectId = id.length == 24 && !id.contains(RegExp(r'[^0-9a-fA-F]'));
     // Routes opened without `extra` carry the slug in `_id`.
     final slug = (current['slug'] ?? (isObjectId ? '' : id)).toString();
     if (slug.isEmpty) return;
@@ -173,8 +177,7 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
   Future<void> _fetchCommunityProjects() async {
     try {
       final apiClient = ref.read(apiClientProvider);
-      var communityId = (_community['_id'] ?? _community['id'])
-          ?.toString();
+      var communityId = (_community['_id'] ?? _community['id'])?.toString();
       // Routes that open this screen without `extra` put the SLUG in `_id`.
       // The projects endpoint casts that value straight to an ObjectId and
       // answers 500 ("Cast to ObjectId failed"), which silently left the
@@ -298,16 +301,13 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
   @override
   Widget build(BuildContext context) {
     // Admin edits: reload in place when the server reports a change.
-    listenForAdminChanges(
-      ref,
-      const {SyncTopic.communities},
-      _refreshCommunity,
-    );
-    listenForAdminChanges(
-      ref,
-      const {SyncTopic.catalog, SyncTopic.communities},
-      _fetchCommunityProjects,
-    );
+    listenForAdminChanges(ref, const {
+      SyncTopic.communities,
+    }, _refreshCommunity);
+    listenForAdminChanges(ref, const {
+      SyncTopic.catalog,
+      SyncTopic.communities,
+    }, _fetchCommunityProjects);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final user = ref.watch(authProvider).user;
     final role = user?['role']?.toString().toLowerCase();
@@ -335,325 +335,489 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
             {'icon': 'Bus', 'label': 'TRANSPORTATION ACCESS'},
           ];
 
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      drawer: const ConditionalDrawer(),
-      bottomNavigationBar: isCp
-          ? CpBottomNav(
-              currentIndex: cpIdx,
-              onTap: (i) {
-                context.go('/home');
-                ref.read(cpNavigationIndexProvider.notifier).state = i;
-              },
-            )
-          : null,
-      body: CustomScrollView(
-        controller: _scrollController,
-        slivers: [
-          // 🔝 Sticky Header
-          SliverToBoxAdapter(
-            // Web parity: a single "← Communities" back control, and a hairline
-            // under the bar (web `header … border-b border-border`).
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(24, 56, 24, 18),
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(
-                    color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                        .withOpacity(0.08),
+    return StatusBarIcons(
+      background: Theme.of(context).scaffoldBackgroundColor,
+      child: Scaffold(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        drawer: const ConditionalDrawer(),
+        bottomNavigationBar: isCp
+            ? CpBottomNav(
+                currentIndex: cpIdx,
+                onTap: (i) {
+                  context.go('/home');
+                  ref.read(cpNavigationIndexProvider.notifier).state = i;
+                },
+              )
+            : null,
+        body: CustomScrollView(
+          controller: _scrollController,
+          slivers: [
+            // 🔝 Sticky Header
+            SliverToBoxAdapter(
+              // Web parity: a single "← Communities" back control, and a hairline
+              // under the bar (web `header … border-b border-border`).
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(24, 56, 24, 18),
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(
+                      color: (isDark ? Colors.white : const Color(0xFF0C312B))
+                          .withOpacity(0.08),
+                    ),
                   ),
                 ),
-              ),
-              child: GestureDetector(
-                onTap: () => Navigator.pop(context),
-                behavior: HitTestBehavior.opaque,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      LucideIcons.arrowLeft,
-                      color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                          .withOpacity(0.7),
-                      size: 20,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'COMMUNITIES',
-                      style: GoogleFonts.gelasio(
+                child: GestureDetector(
+                  onTap: () => Navigator.pop(context),
+                  behavior: HitTestBehavior.opaque,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        LucideIcons.arrowLeft,
                         color: (isDark ? Colors.white : const Color(0xFF0C312B))
                             .withOpacity(0.7),
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 2,
+                        size: 20,
                       ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-
-          // 🏗️ Hero Section
-          // The image runs edge to edge with no inset or rounding, at the 16:9
-          // ratio every other hero and thumbnail in the app uses.
-          SliverToBoxAdapter(
-            child: AspectRatio(
-              aspectRatio: 16 / 9,
-              child: SizedBox(
-                width: double.infinity,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    CachedNetworkImage(
-                      fadeInDuration: Duration.zero,
-                      fadeOutDuration: Duration.zero,
-                      memCacheWidth: 1080,
-                      imageUrl: sizedImageUrl(heroImageUrl, ImageSize.large),
-                      fit: BoxFit.cover,
-                      placeholder: (context, url) => blurPlaceholder(
-                        heroImageUrl,
-                        orElse: const ImageLoadingShimmer(),
-                      ),
-                      errorWidget: (context, url, error) => Container(
-                        color: const Color(0xFF141B3A),
-                        child: const Center(
-                          child: Icon(
-                            LucideIcons.building2,
-                            color: Colors.white24,
-                            size: 40,
-                          ),
-                        ),
-                      ),
-                    ),
-                    // No name and no dark shade over the picture: the community
-                    // is already named in the header ("ABOUT <NAME>") right
-                    // below the hero, so the photo shows clean.
-                  ],
-                ),
-              ),
-            ),
-          ),
-
-          // 🏗️ Main Content
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.all(25),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Location Card
-                  GestureDetector(
-                    onTap: () async {
-                      final query = Uri.encodeComponent(
-                        _community['location'] ?? 'Dubai',
-                      );
-                      final url = Uri.parse(
-                        'https://www.google.com/maps/search/?api=1&query=$query',
-                      );
-                      if (await canLaunchUrl(url)) {
-                        await launchUrl(url);
-                      }
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                            .withOpacity(0.05),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
+                      const SizedBox(width: 8),
+                      Text(
+                        'COMMUNITIES',
+                        style: GoogleFonts.gelasio(
                           color:
                               (isDark ? Colors.white : const Color(0xFF0C312B))
-                                  .withOpacity(0.1),
+                                  .withOpacity(0.7),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 2,
                         ),
                       ),
-                      child: Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: isDark
-                                  ? Colors.white
-                                  : const Color(0xFF0C312B),
-                              shape: BoxShape.circle,
-                            ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
+            // 🏗️ Hero Section
+            // The image runs edge to edge with no inset or rounding, at the 16:9
+            // ratio every other hero and thumbnail in the app uses.
+            SliverToBoxAdapter(
+              child: AspectRatio(
+                aspectRatio: 16 / 9,
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      CachedNetworkImage(
+                        fadeInDuration: Duration.zero,
+                        fadeOutDuration: Duration.zero,
+                        memCacheWidth: 1080,
+                        imageUrl: sizedImageUrl(heroImageUrl, ImageSize.large),
+                        fit: BoxFit.cover,
+                        placeholder: (context, url) => blurPlaceholder(
+                          heroImageUrl,
+                          orElse: const ImageLoadingShimmer(),
+                        ),
+                        errorWidget: (context, url, error) => Container(
+                          color: const Color(0xFF141B3A),
+                          child: const Center(
                             child: Icon(
-                              LucideIcons.mapPin,
-                              color: Theme.of(context).scaffoldBackgroundColor,
-                              size: 18,
+                              LucideIcons.building2,
+                              color: Colors.white24,
+                              size: 40,
                             ),
                           ),
-                          const SizedBox(width: 15),
-                          Text(
-                            (_community['location'] ?? '')
-                                .toString()
-                                .toUpperCase(),
-                            style: GoogleFonts.inter(
-                              color: isDark
-                                  ? Colors.white
-                                  : const Color(0xFF155A4F),
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 1,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
+                      // No name and no dark shade over the picture: the community
+                      // is already named in the header ("ABOUT <NAME>") right
+                      // below the hero, so the photo shows clean.
+                    ],
                   ),
+                ),
+              ),
+            ),
 
-                  const SizedBox(height: 50),
-
-                  // About Section
-                  // Web parity: the heading is "ABOUT THE COMMUNITY" with the
-                  // community name as the kicker beneath it — we had the two
-                  // the other way round.
-                  _SectionHeader(
-                    title: 'About the community',
-                    subtitle:
-                        'About ${_community['title']?.toString() ?? 'Community'}',
-                  ),
-                  const SizedBox(height: 25),
-                  ArticleText(
-                    text:
-                        (_community['overview'] ??
-                                _community['description'] ??
-                                '')
-                            .toString(),
-                    style: GoogleFonts.inter(
-                      color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                          .withOpacity(0.6),
-                      fontSize: 14,
-                      height: 1.55,
-                      fontWeight: FontWeight.w500,
-                    ),
-                    linkColor: isDark
-                        ? Colors.white
-                        : const Color(0xFF155A4F),
-                    // Edge to edge without widened word gaps (plain justify
-                    // left big gaps on a phone width), and a tight gap
-                    // between paragraphs.
-                    balancedJustify: true,
-                    paragraphGap: 4,
-                  ).animate().fadeIn(delay: 200.ms),
-
-                  const SizedBox(height: 50),
-
-                  // Benefits
-                  // Web shows a bare "BENEFITS" heading — no kicker.
-                  const _SectionHeader(title: 'Benefits', subtitle: ''),
-                  const SizedBox(height: 30),
-                  // Same look as a project's Amenities: a bare vector icon with
-                  // its label underneath — no card or tile behind it — three
-                  // across. Each row's items are top-aligned, so every icon
-                  // sits at the same height even when a label wraps to two
-                  // lines.
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 24,
-                    children: benefits.map((benefit) {
-                      // Content width inside the page's 25px side padding.
-                      final cell =
-                          (MediaQuery.of(context).size.width - 50 - 20) / 3;
-                      final label = benefit is Map
-                          ? (benefit['label']?.toString() ?? '')
-                          : benefit.toString();
-                      // Backend-driven (web parity): each benefit carries an
-                      // uploaded icon image in R2 (benefit['image']); only fall
-                      // back to a Lucide glyph when it has none.
-                      final rawImg =
-                          (benefit is Map
-                                  ? benefit['image']?.toString()
-                                  : null)
-                              ?.trim() ??
-                          '';
-                      return SizedBox(
-                        width: cell,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
+            // 🏗️ Main Content
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.all(25),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Location Card
+                    GestureDetector(
+                      onTap: () async {
+                        final query = Uri.encodeComponent(
+                          _community['location'] ?? 'Dubai',
+                        );
+                        final url = Uri.parse(
+                          'https://www.google.com/maps/search/?api=1&query=$query',
+                        );
+                        if (await canLaunchUrl(url)) {
+                          await launchUrl(url);
+                        }
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.all(20),
+                        decoration: BoxDecoration(
+                          color:
+                              (isDark ? Colors.white : const Color(0xFF0C312B))
+                                  .withOpacity(0.05),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color:
+                                (isDark
+                                        ? Colors.white
+                                        : const Color(0xFF0C312B))
+                                    .withOpacity(0.1),
+                          ),
+                        ),
+                        child: Row(
                           children: [
-                            if (rawImg.isNotEmpty)
-                              LuxuryAmenityIcon(
-                                name: label,
-                                iconUrl: apiClient.resolveUrl(rawImg),
-                                // Same size, weight and colour as Amenities.
-                                size: kAmenityGridIconSize,
-                                emphasized: true,
-                                color: amenityGridIconColor(isDark),
-                              )
-                            else
-                              SizedBox.square(
-                                dimension: kAmenityGridIconSize,
-                                child: Icon(
-                                  benefit is Map
-                                      ? _getIcon(
-                                          benefit['icon']?.toString() ?? '',
-                                        )
-                                      : LucideIcons.star,
-                                  color: amenityGridIconColor(isDark),
-                                  size: 40,
-                                ),
-                              ),
-                            const SizedBox(height: 10),
-                            Text(
-                              label,
-                              textAlign: TextAlign.center,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.inter(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
                                 color: isDark
-                                    ? Colors.white.withValues(alpha: 0.9)
+                                    ? Colors.white
                                     : const Color(0xFF0C312B),
-                                letterSpacing: 0.3,
-                                height: 1.2,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                LucideIcons.mapPin,
+                                color: Theme.of(
+                                  context,
+                                ).scaffoldBackgroundColor,
+                                size: 18,
+                              ),
+                            ),
+                            const SizedBox(width: 15),
+                            Text(
+                              (_community['location'] ?? '')
+                                  .toString()
+                                  .toUpperCase(),
+                              style: GoogleFonts.inter(
+                                color: isDark
+                                    ? Colors.white
+                                    : const Color(0xFF155A4F),
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 1,
                               ),
                             ),
                           ],
                         ),
-                      );
-                    }).toList(),
-                  ),
+                      ),
+                    ),
 
-                  const SizedBox(height: 60),
+                    const SizedBox(height: 50),
 
-                  // Projects Section
-                  if (_projects.isNotEmpty) ...[
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        // _SectionHeader lays its own Row out with an Expanded
-                        // inside, so it needs a bounded width. Nested in this
-                        // Row it would be unbounded and the layout throws,
-                        // which left this section — and everything after it —
-                        // occupying space but painting nothing.
-                        Expanded(
-                          child: _SectionHeader(
-                            title: 'Properties',
-                            subtitle:
-                                'Explore ${_community['title']?.toString() ?? 'Community'} Masterpieces',
+                    // About Section
+                    // Web parity: the heading is "ABOUT THE COMMUNITY" with the
+                    // community name as the kicker beneath it — we had the two
+                    // the other way round.
+                    _SectionHeader(
+                      title: 'About the community',
+                      subtitle:
+                          'About ${_community['title']?.toString() ?? 'Community'}',
+                    ),
+                    const SizedBox(height: 25),
+                    ArticleText(
+                      text:
+                          (_community['overview'] ??
+                                  _community['description'] ??
+                                  '')
+                              .toString(),
+                      style: GoogleFonts.inter(
+                        color: (isDark ? Colors.white : const Color(0xFF0C312B))
+                            .withOpacity(0.6),
+                        fontSize: 14,
+                        height: 1.55,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      linkColor: isDark
+                          ? Colors.white
+                          : const Color(0xFF155A4F),
+                      // Edge to edge without widened word gaps (plain justify
+                      // left big gaps on a phone width), and a tight gap
+                      // between paragraphs.
+                      balancedJustify: true,
+                      paragraphGap: 4,
+                    ).animate().fadeIn(delay: 200.ms),
+
+                    const SizedBox(height: 50),
+
+                    // Benefits
+                    // Web shows a bare "BENEFITS" heading — no kicker.
+                    const _SectionHeader(title: 'Benefits', subtitle: ''),
+                    const SizedBox(height: 30),
+                    // Same look as a project's Amenities: a bare vector icon with
+                    // its label underneath — no card or tile behind it — three
+                    // across. Each row's items are top-aligned, so every icon
+                    // sits at the same height even when a label wraps to two
+                    // lines.
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 24,
+                      children: benefits.map((benefit) {
+                        // Content width inside the page's 25px side padding.
+                        final cell =
+                            (MediaQuery.of(context).size.width - 50 - 20) / 3;
+                        final label = benefit is Map
+                            ? (benefit['label']?.toString() ?? '')
+                            : benefit.toString();
+                        // Backend-driven (web parity): each benefit carries an
+                        // uploaded icon image in R2 (benefit['image']); only fall
+                        // back to a Lucide glyph when it has none.
+                        final rawImg =
+                            (benefit is Map
+                                    ? benefit['image']?.toString()
+                                    : null)
+                                ?.trim() ??
+                            '';
+                        return SizedBox(
+                          width: cell,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (rawImg.isNotEmpty)
+                                LuxuryAmenityIcon(
+                                  name: label,
+                                  iconUrl: apiClient.resolveUrl(rawImg),
+                                  // Same size, weight and colour as Amenities.
+                                  size: kAmenityGridIconSize,
+                                  emphasized: true,
+                                  color: amenityGridIconColor(isDark),
+                                )
+                              else
+                                SizedBox.square(
+                                  dimension: kAmenityGridIconSize,
+                                  child: Icon(
+                                    benefit is Map
+                                        ? _getIcon(
+                                            benefit['icon']?.toString() ?? '',
+                                          )
+                                        : LucideIcons.star,
+                                    color: amenityGridIconColor(isDark),
+                                    size: 40,
+                                  ),
+                                ),
+                              const SizedBox(height: 10),
+                              Text(
+                                label,
+                                textAlign: TextAlign.center,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.inter(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark
+                                      ? Colors.white.withValues(alpha: 0.9)
+                                      : const Color(0xFF0C312B),
+                                  letterSpacing: 0.3,
+                                  height: 1.2,
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                        TextButton(
-                          onPressed: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => CommunityProjectsScreen(
-                                community: _community,
-                                projects: _projects,
+                        );
+                      }).toList(),
+                    ),
+
+                    const SizedBox(height: 60),
+
+                    // Projects Section
+                    if (_projects.isNotEmpty) ...[
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          // _SectionHeader lays its own Row out with an Expanded
+                          // inside, so it needs a bounded width. Nested in this
+                          // Row it would be unbounded and the layout throws,
+                          // which left this section — and everything after it —
+                          // occupying space but painting nothing.
+                          Expanded(
+                            child: _SectionHeader(
+                              title: 'Properties',
+                              subtitle:
+                                  'Explore ${_community['title']?.toString() ?? 'Community'} Masterpieces',
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => CommunityProjectsScreen(
+                                  community: _community,
+                                  projects: _projects,
+                                ),
+                              ),
+                            ),
+                            child: Text(
+                              'VIEW ALL',
+                              style: GoogleFonts.gelasio(
+                                color:
+                                    (isDark
+                                            ? Colors.white
+                                            : const Color(0xFF0C312B))
+                                        .withOpacity(0.68),
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 2,
                               ),
                             ),
                           ),
+                        ],
+                      ),
+                      const SizedBox(height: 30),
+                      SizedBox(
+                        // The card (picture + name panel), its 10 bottom
+                        // margin, and 20 more so the card's shadow fades out
+                        // inside the row instead of being cut off by its edge.
+                        height: HomeImageCard.heightFor(260) + 30,
+                        child: ListView.builder(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.only(bottom: 20),
+                          // Let the cards' soft shadow fade out past the row's
+                          // edges; clipped, it left a hard-edged band under them.
+                          clipBehavior: Clip.none,
+                          itemCount: _projects.length,
+                          itemBuilder: (context, index) {
+                            final project = _projects[index];
+                            // "From ..." only when there is a price to show.
+                            final price =
+                                project['startingPrice']?.toString().trim() ??
+                                '';
+                            final showPrice =
+                                price.isNotEmpty &&
+                                ![
+                                  'price on request',
+                                  'upon request',
+                                ].contains(price.toLowerCase());
+                            return GestureDetector(
+                              onTap: () =>
+                                  openCommunityProject(context, ref, project),
+                              // The app's one image card: clean picture, name
+                              // and details on a panel beneath it.
+                              child: HomeImageCard(
+                                width: 260,
+                                margin: const EdgeInsets.only(
+                                  right: 14,
+                                  bottom: 10,
+                                ),
+                                image: (fit) => _communityProjectImage(
+                                  apiClient.resolveUrl(
+                                    project['heroImage'] ?? project['image'],
+                                  ),
+                                  fit: fit,
+                                ),
+                                title: project['title']?.toString() ?? '',
+                                caption:
+                                    (project['location']?['name'] ??
+                                            project['location'] ??
+                                            '')
+                                        .toString(),
+                                tags: [if (showPrice) 'From $price'],
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      // 60 below the cards as before (20 of it is the row's
+                      // shadow room above).
+                      const SizedBox(height: 40),
+                    ],
+
+                    // Express Interest Form
+                    Column(
+                      key: _inquiryKey,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Web keeps this on one line.
+                        const _SectionHeader(
+                          title: 'Express interest',
+                          subtitle: 'Initialize your premium experience',
+                        ),
+                        const SizedBox(height: 30),
+                        _buildInput(
+                          'Enter Full Name',
+                          _nameController,
+                          keyboardType: TextInputType.name,
+                          inputFormatters: Validators.nameFormatters,
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _buildInput(
+                                'Enter Email Address',
+                                _emailController,
+                                keyboardType: TextInputType.emailAddress,
+                                inputFormatters: Validators.emailFormatters,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: _buildInput(
+                                'Enter Mobile Number',
+                                _phoneController,
+                                keyboardType: TextInputType.phone,
+                                inputFormatters: Validators.phoneFormatters,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        _buildInput(
+                          'Enter City and Country',
+                          _locationController,
+                        ),
+                        const SizedBox(height: 20),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 70,
+                          child: ElevatedButton(
+                            onPressed: _isSubmitting
+                                ? null
+                                : _handleLeadSubmission,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: isDark
+                                  ? Colors.white
+                                  : const Color(0xFF0C312B),
+                              foregroundColor: isDark
+                                  ? Colors.black
+                                  : Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                            ),
+                            child: _isSubmitting
+                                ? CircularProgressIndicator.adaptive(
+                                    valueColor: AlwaysStoppedAnimation<Color>(
+                                      Theme.of(context).scaffoldBackgroundColor,
+                                    ),
+                                  )
+                                : Text(
+                                    'REGISTER INTEREST',
+                                    style: GoogleFonts.gelasio(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 3,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        Center(
                           child: Text(
-                            'VIEW ALL',
+                            'EXCLUSIVE GUEST PREVIEW - LIMITED OPPORTUNITIES',
                             style: GoogleFonts.gelasio(
                               color:
                                   (isDark
                                           ? Colors.white
                                           : const Color(0xFF0C312B))
                                       .withOpacity(0.68),
-                              fontSize: 10,
+                              fontSize: 8,
                               fontWeight: FontWeight.w700,
                               letterSpacing: 2,
                             ),
@@ -661,190 +825,39 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 30),
-                    SizedBox(
-                      // The card (picture + name panel), its 10 bottom
-                      // margin, and 20 more so the card's shadow fades out
-                      // inside the row instead of being cut off by its edge.
-                      height: HomeImageCard.heightFor(260) + 30,
-                      child: ListView.builder(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.only(bottom: 20),
-                        // Let the cards' soft shadow fade out past the row's
-                        // edges; clipped, it left a hard-edged band under them.
-                        clipBehavior: Clip.none,
-                        itemCount: _projects.length,
-                        itemBuilder: (context, index) {
-                          final project = _projects[index];
-                          // "From ..." only when there is a price to show.
-                          final price =
-                              project['startingPrice']?.toString().trim() ??
-                              '';
-                          final showPrice =
-                              price.isNotEmpty &&
-                              !['price on request', 'upon request']
-                                  .contains(price.toLowerCase());
-                          return GestureDetector(
-                            onTap: () => openCommunityProject(context, ref, project),
-                            // The app's one image card: clean picture, name
-                            // and details on a panel beneath it.
-                            child: HomeImageCard(
-                              width: 260,
-                              margin: const EdgeInsets.only(
-                                right: 14,
-                                bottom: 10,
-                              ),
-                              image: (fit) => _communityProjectImage(
-                                apiClient.resolveUrl(
-                                  project['heroImage'] ?? project['image'],
-                                ),
-                                fit: fit,
-                              ),
-                              title: project['title']?.toString() ?? '',
-                              caption: (project['location']?['name'] ??
-                                      project['location'] ??
-                                      '')
-                                  .toString(),
-                              tags: [if (showPrice) 'From $price'],
-                            ),
-                          );
-                        },
-                      ),
+
+                    const SizedBox(height: 60),
+
+                    // Map Section
+                    const _SectionHeader(
+                      title: 'FIND US',
+                      subtitle: 'OUR STRATEGIC HEADQUARTERS',
                     ),
-                    // 60 below the cards as before (20 of it is the row's
-                    // shadow room above).
-                    const SizedBox(height: 40),
-                  ],
-
-                  // Express Interest Form
-                  Column(
-                    key: _inquiryKey,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Web keeps this on one line.
-                      const _SectionHeader(
-                        title: 'Express interest',
-                        subtitle: 'Initialize your premium experience',
-                      ),
-                      const SizedBox(height: 30),
-                      _buildInput(
-                        'Enter Full Name',
-                        _nameController,
-                        keyboardType: TextInputType.name,
-                        inputFormatters: Validators.nameFormatters,
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _buildInput(
-                              'Enter Email Address',
-                              _emailController,
-                              keyboardType: TextInputType.emailAddress,
-                              inputFormatters: Validators.emailFormatters,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: _buildInput(
-                              'Enter Mobile Number',
-                              _phoneController,
-                              keyboardType: TextInputType.phone,
-                              inputFormatters: Validators.phoneFormatters,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      _buildInput(
-                        'Enter City and Country',
-                        _locationController,
-                      ),
-                      const SizedBox(height: 20),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 70,
-                        child: ElevatedButton(
-                          onPressed: _isSubmitting
-                              ? null
-                              : _handleLeadSubmission,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: isDark
-                                ? Colors.white
-                                : const Color(0xFF0C312B),
-                            foregroundColor: isDark
-                                ? Colors.black
-                                : Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                          ),
-                          child: _isSubmitting
-                              ? CircularProgressIndicator.adaptive(
-                                  valueColor: AlwaysStoppedAnimation<Color>(
-                                    Theme.of(context).scaffoldBackgroundColor,
-                                  ),
-                                )
-                              : Text(
-                                  'REGISTER INTEREST',
-                                  style: GoogleFonts.gelasio(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: 3,
-                                  ),
-                                ),
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      Center(
-                        child: Text(
-                          'EXCLUSIVE GUEST PREVIEW - LIMITED OPPORTUNITIES',
-                          style: GoogleFonts.gelasio(
-                            color:
-                                (isDark
-                                        ? Colors.white
-                                        : const Color(0xFF0C312B))
-                                    .withOpacity(0.68),
-                            fontSize: 8,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 2,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 60),
-
-                  // Map Section
-                  const _SectionHeader(
-                    title: 'FIND US',
-                    subtitle: 'OUR STRATEGIC HEADQUARTERS',
-                  ),
-                  const SizedBox(height: 15),
-                  // The same map card the properties section renders, in place
-                  // of the decorative world-map photograph.
-                  M4MapView(
-                    query: 'M4 Aura Heights, Grant Road, Mumbai - 400007',
-                    onOpen: () async {
-                      final uri = Uri.parse(
-                        'https://www.google.com/maps/search/?api=1&query=604,+6th+Floor,+M4+Aura+Heights,+Grant+Road,+Mumbai+-+400007',
-                      );
-                      if (await canLaunchUrl(uri)) {
-                        await launchUrl(
-                          uri,
-                          mode: LaunchMode.externalApplication,
+                    const SizedBox(height: 15),
+                    // The same map card the properties section renders, in place
+                    // of the decorative world-map photograph.
+                    M4MapView(
+                      query: 'M4 Aura Heights, Grant Road, Mumbai - 400007',
+                      onOpen: () async {
+                        final uri = Uri.parse(
+                          'https://www.google.com/maps/search/?api=1&query=604,+6th+Floor,+M4+Aura+Heights,+Grant+Road,+Mumbai+-+400007',
                         );
-                      }
-                    },
-                  ),
+                        if (await canLaunchUrl(uri)) {
+                          await launchUrl(
+                            uri,
+                            mode: LaunchMode.externalApplication,
+                          );
+                        }
+                      },
+                    ),
 
-                  const SizedBox(height: 100),
-                ],
+                    const SizedBox(height: 100),
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1047,182 +1060,165 @@ class CommunityProjectsScreen extends ConsumerWidget {
     final isCp = role == 'cp';
     final cpIdx = ref.watch(cpNavigationIndexProvider);
 
-    return Scaffold(
-      backgroundColor: scheme.surface,
-      bottomNavigationBar: isCp
-          ? CpBottomNav(
-              currentIndex: cpIdx,
-              onTap: (i) {
-                context.go('/home');
-                ref.read(cpNavigationIndexProvider.notifier).state = i;
-              },
-            )
-          : null,
-      body: CustomScrollView(
-        slivers: [
-          // 🔝 Header
-          SliverToBoxAdapter(
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(25, 60, 25, 20),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  GestureDetector(
-                    onTap: () => Navigator.pop(context),
-                    child: Row(
-                      children: [
-                        Icon(
-                          LucideIcons.arrowLeft,
-                          color: isDark
-                              ? Colors.white
-                              : const Color(0xFF0C312B),
-                          size: 20,
-                        ),
-                        const SizedBox(width: 10),
-                        Text(
-                          'BACK',
-                          style: GoogleFonts.gelasio(
-                            color:
-                                (isDark
-                                        ? Colors.white
-                                        : const Color(0xFF0C312B))
-                                    .withOpacity(0.68),
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 2,
+    return StatusBarIcons(
+      background: scheme.surface,
+      child: Scaffold(
+        backgroundColor: scheme.surface,
+        bottomNavigationBar: isCp
+            ? CpBottomNav(
+                currentIndex: cpIdx,
+                onTap: (i) {
+                  context.go('/home');
+                  ref.read(cpNavigationIndexProvider.notifier).state = i;
+                },
+              )
+            : null,
+        body: CustomScrollView(
+          slivers: [
+            // 🔝 Header
+            SliverToBoxAdapter(
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(25, 54, 25, 14),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Semantics(
+                        button: true,
+                        label: 'Back',
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => Navigator.pop(context),
+                          child: Container(
+                            width: 44,
+                            height: 44,
+                            alignment: Alignment.centerLeft,
+                            child: Icon(
+                              LucideIcons.arrowLeft,
+                              color: isDark
+                                  ? Colors.white
+                                  : const Color(0xFF0C312B),
+                              size: 20,
+                            ),
                           ),
                         ),
-                      ],
+                      ),
                     ),
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        'M4 FAMILY',
-                        style: GoogleFonts.gelasio(
-                          color: isDark
-                              ? Colors.white
-                              : const Color(0xFF0C312B),
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -1,
-                        ),
+                    Text(
+                      'M4 FAMILY',
+                      style: GoogleFonts.gelasio(
+                        color: isDark ? Colors.white : const Color(0xFF0C312B),
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -1,
                       ),
-                      Text(
-                        'COMMUNITY PORTFOLIO',
-                        style: GoogleFonts.inter(
-                          color:
-                              (isDark ? Colors.white : const Color(0xFF0C312B))
-                                  .withOpacity(0.68),
-                          fontSize: 8,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
 
-          // 🏗️ Title Section
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(25, 30, 25, 40),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _SectionHeader(
-                    title: community['title']?.toString().toUpperCase() ?? '',
-                    subtitle: 'DISCOVER ALL PROPERTIES IN THIS COMMUNITY',
-                  ),
-                ],
+            // 🏗️ Title Section
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(25, 30, 25, 40),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _SectionHeader(
+                      title: community['title']?.toString().toUpperCase() ?? '',
+                      subtitle: 'DISCOVER ALL PROPERTIES IN THIS COMMUNITY',
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
 
-          // 🏗️ Projects List
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            sliver: SliverList(
-              delegate: SliverChildBuilderDelegate((context, index) {
-                final project = projects[index];
-                final status = project['status']?.toString() ?? '';
-                final startingPrice = project['startingPrice']?.toString();
-                final location = (project['location']?['name'] ??
-                        project['location'] ??
-                        '')
-                    .toString();
+            // 🏗️ Projects List
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              sliver: SliverList(
+                delegate: SliverChildBuilderDelegate((context, index) {
+                  final project = projects[index];
+                  final status = project['status']?.toString() ?? '';
+                  final startingPrice = project['startingPrice']?.toString();
+                  final location =
+                      (project['location']?['name'] ??
+                              project['location'] ??
+                              '')
+                          .toString();
 
-                return GestureDetector(
-                  onTap: () => openCommunityProject(context, ref, project),
-                  // The app's one image card: clean picture, name and
-                  // details on a panel beneath it.
-                  child: HomeImageCard(
-                    width: null,
-                    margin: const EdgeInsets.only(bottom: 16),
-                    image: (fit) => CachedNetworkImage(
-                      fadeInDuration: Duration.zero,
-                      fadeOutDuration: Duration.zero,
-                      memCacheWidth: 1080,
-                      imageUrl: sizedImageUrl(
-                        apiClient.resolveUrl(
-                          project['heroImage'] ?? project['image'],
-                        ),
-                        ImageSize.card,
-                      ),
-                      fit: fit,
-                      placeholder: (context, url) => blurPlaceholder(
-                        apiClient.resolveUrl(
-                          project['heroImage'] ?? project['image'],
+                  return GestureDetector(
+                    onTap: () => openCommunityProject(context, ref, project),
+                    // The app's one image card: clean picture, name and
+                    // details on a panel beneath it.
+                    child: HomeImageCard(
+                      width: null,
+                      margin: const EdgeInsets.only(bottom: 16),
+                      image: (fit) => CachedNetworkImage(
+                        fadeInDuration: Duration.zero,
+                        fadeOutDuration: Duration.zero,
+                        memCacheWidth: 1080,
+                        imageUrl: sizedImageUrl(
+                          apiClient.resolveUrl(
+                            project['heroImage'] ?? project['image'],
+                          ),
+                          ImageSize.card,
                         ),
                         fit: fit,
-                        orElse: const ImageLoadingShimmer(),
+                        placeholder: (context, url) => blurPlaceholder(
+                          apiClient.resolveUrl(
+                            project['heroImage'] ?? project['image'],
+                          ),
+                          fit: fit,
+                          orElse: const ImageLoadingShimmer(),
+                        ),
+                        errorWidget: (context, url, error) => Container(
+                          color: const Color(0xFF141B3A),
+                          child: const Center(
+                            child: Icon(
+                              LucideIcons.building2,
+                              color: Colors.white24,
+                              size: 36,
+                            ),
+                          ),
+                        ),
                       ),
-                      errorWidget: (context, url, error) => Container(
-                        color: const Color(0xFF141B3A),
-                        child: const Center(
-                          child: Icon(
-                            LucideIcons.building2,
-                            color: Colors.white24,
-                            size: 36,
+                      title: project['title']?.toString() ?? '',
+                      caption: location,
+                      tags: [
+                        status,
+                        startingPrice != null &&
+                                startingPrice.isNotEmpty &&
+                                ![
+                                  'price on request',
+                                  'upon request',
+                                ].contains(startingPrice.toLowerCase())
+                            ? 'From $startingPrice'
+                            : '',
+                      ],
+                      // The Admin Panel image-overlay label, only while it is
+                      // switched on.
+                      imageBadge: ImageOverlayLabel(
+                        builder: (label) => Text(
+                          '* $label',
+                          style: GoogleFonts.gelasio(
+                            color: Colors.white.withValues(alpha: 0.85),
+                            fontSize: 7,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1.5,
                           ),
                         ),
                       ),
                     ),
-                    title: project['title']?.toString() ?? '',
-                    caption: location,
-                    tags: [
-                      status,
-                      startingPrice != null &&
-                              startingPrice.isNotEmpty &&
-                              !['price on request', 'upon request']
-                                  .contains(startingPrice.toLowerCase())
-                          ? 'From $startingPrice'
-                          : '',
-                    ],
-                    // The Admin Panel image-overlay label, only while it is
-                    // switched on.
-                    imageBadge: ImageOverlayLabel(
-                      builder: (label) => Text(
-                        '* $label',
-                        style: GoogleFonts.gelasio(
-                          color: Colors.white.withValues(alpha: 0.85),
-                          fontSize: 7,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1.5,
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              }, childCount: projects.length),
+                  );
+                }, childCount: projects.length),
+              ),
             ),
-          ),
-          const SliverToBoxAdapter(child: SizedBox(height: 60)),
-        ],
+            const SliverToBoxAdapter(child: SizedBox(height: 60)),
+          ],
+        ),
       ),
     );
   }

@@ -1,4 +1,3 @@
-import 'package:m4_mobile/presentation/widgets/lazy_indexed_stack.dart';
 import 'package:m4_mobile/presentation/widgets/guest_sidebar_menu.dart';
 import 'package:m4_mobile/presentation/widgets/nav_swipe.dart';
 import 'package:m4_mobile/presentation/widgets/nav_style.dart';
@@ -48,9 +47,8 @@ class GuestMainShell extends ConsumerWidget {
 
     // Nav pill follows the active tab's surface: green on the showcase tabs,
     // cream on the info tabs, navy in dark mode.
-    final ThemeData navTheme = currentIndex <= 1
-        ? M4Theme.darkTheme
-        : M4Theme.lightTheme;
+    ThemeData themeOf(int i) => i <= 1 ? M4Theme.darkTheme : M4Theme.lightTheme;
+    final navTheme = themeOf(currentIndex);
 
     return Scaffold(
       backgroundColor: navTheme.scaffoldBackgroundColor,
@@ -76,10 +74,10 @@ class GuestMainShell extends ConsumerWidget {
             ),
             child: NavSwipe(
               index: currentIndex,
-              count: screens.length,
               onIndexChanged: (i) =>
                   ref.read(guestNavigationProvider.notifier).state = i,
-              child: LazyIndexedStack(index: currentIndex, children: screens),
+              backgroundOf: (i) => themeOf(i).scaffoldBackgroundColor,
+              children: screens,
             ),
           ),
           if (!isDrawerOpen && !keyboardOpen)

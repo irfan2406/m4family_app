@@ -13,14 +13,16 @@ import 'package:m4_mobile/presentation/screens/support/create_ticket_screen.dart
 import 'package:m4_mobile/core/utils/support_handlers.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 
-import 'package:m4_mobile/presentation/widgets/main_shell.dart';
-import 'package:m4_mobile/presentation/providers/cp_shell_provider.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:intl/intl.dart';
 import 'dart:ui';
 
 class SupportScreen extends ConsumerStatefulWidget {
-  const SupportScreen({super.key});
+  const SupportScreen({super.key, this.showBack = false});
+
+  /// Off for the Support tab, which the bottom bar leads out of. On only for
+  /// the bare /support page, which has no bar and would otherwise be a dead end.
+  final bool showBack;
 
   @override
   ConsumerState<SupportScreen> createState() => _SupportScreenState();
@@ -125,6 +127,14 @@ class _SupportScreenState extends ConsumerState<SupportScreen> {
     );
   }
 
+  void _goBack() {
+    if (Navigator.canPop(context)) {
+      Navigator.pop(context);
+    } else {
+      context.go('/home');
+    }
+  }
+
   Widget _buildHeader(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final isLight = scheme.brightness == Brightness.light;
@@ -138,35 +148,29 @@ class _SupportScreenState extends ConsumerState<SupportScreen> {
           Expanded(
             child: Row(
               children: [
-                GestureDetector(
-                  onTap: () {
-                    if (Navigator.canPop(context)) {
-                      Navigator.pop(context);
-                    } else {
-                      // Reset to index 0 for either shell
-                      ref.read(navigationProvider.notifier).state = 0;
-                      ref.read(cpNavigationIndexProvider.notifier).state = 0;
-                    }
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: scheme.surfaceContainerHighest.withValues(
-                        alpha: isLight ? 0.65 : 0.25,
+                if (widget.showBack) ...[
+                  GestureDetector(
+                    onTap: _goBack,
+                    child: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHighest.withValues(
+                          alpha: isLight ? 0.65 : 0.25,
+                        ),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: scheme.outlineVariant.withValues(alpha: 0.5),
+                        ),
                       ),
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: scheme.outlineVariant.withValues(alpha: 0.5),
+                      child: Icon(
+                        LucideIcons.arrowLeft,
+                        color: scheme.onSurface,
+                        size: 16,
                       ),
-                    ),
-                    child: Icon(
-                      LucideIcons.arrowLeft,
-                      color: scheme.onSurface,
-                      size: 16,
                     ),
                   ),
-                ),
-                const SizedBox(width: 16),
+                  const SizedBox(width: 16),
+                ],
                 // Web parity: no "M4 FAMILY" kicker on any portal's Support Hub
                 // header — just the title.
                 Flexible(

@@ -1,4 +1,3 @@
-import 'package:m4_mobile/presentation/widgets/lazy_indexed_stack.dart';
 import 'package:m4_mobile/presentation/widgets/nav_swipe.dart';
 import 'package:flutter/material.dart';
 import 'package:m4_mobile/core/theme/app_theme.dart';
@@ -53,9 +52,9 @@ class _CpMainShellState extends ConsumerState<CpMainShell> {
     ];
 
     // Nav + scaffold follow the active tab's surface.
-    final ThemeData navTheme = (idx == 0 || idx == 2)
-        ? M4Theme.darkTheme
-        : M4Theme.lightTheme;
+    ThemeData themeOf(int i) =>
+        (i == 0 || i == 2) ? M4Theme.darkTheme : M4Theme.lightTheme;
+    final navTheme = themeOf(idx);
 
     return Scaffold(
       backgroundColor: navTheme.scaffoldBackgroundColor,
@@ -65,15 +64,15 @@ class _CpMainShellState extends ConsumerState<CpMainShell> {
       // reads as full-screen. Each tab carries 96px trailing clearance so the
       // last card still comes to rest above the bar.
       extendBody: true,
-      // Horizontal fling moves a tab. It sets the same provider the bottom
-      // bar sets, so no second navigation path is introduced.
+      // A sideways swipe slides to the next tab. It sets the same provider the
+      // bottom bar sets, so no second navigation path is introduced.
       body: NavSwipe(
         index: idx,
-        count: screens.length,
         order: CpBottomNav.tabOrder,
         onIndexChanged: (i) =>
             ref.read(cpNavigationIndexProvider.notifier).state = i,
-        child: LazyIndexedStack(index: idx, children: screens),
+        backgroundOf: (i) => themeOf(i).scaffoldBackgroundColor,
+        children: screens,
       ),
       bottomNavigationBar: _isDrawerOpen
           ? null

@@ -1,4 +1,3 @@
-import 'package:m4_mobile/presentation/widgets/lazy_indexed_stack.dart';
 import 'package:m4_mobile/presentation/widgets/nav_swipe.dart';
 import 'package:flutter/material.dart';
 import 'package:m4_mobile/core/theme/app_theme.dart';
@@ -88,9 +87,8 @@ class _MainShellState extends ConsumerState<MainShell> {
     Widget showcase(int i, Widget child) =>
         (i <= 1) ? Theme(data: M4Theme.darkTheme, child: child) : child;
 
-    final ThemeData navTheme = currentIndex <= 1
-        ? M4Theme.darkTheme
-        : M4Theme.lightTheme;
+    ThemeData themeOf(int i) => i <= 1 ? M4Theme.darkTheme : M4Theme.lightTheme;
+    final navTheme = themeOf(currentIndex);
 
     return PopScope(
       canPop: currentIndex == 0,
@@ -124,20 +122,17 @@ class _MainShellState extends ConsumerState<MainShell> {
               ),
               child: NavSwipe(
                 index: currentIndex,
-                count: _screens.length,
                 order: NavigationPill.tabOrder,
                 onIndexChanged: (i) =>
                     ref.read(navigationProvider.notifier).state = i,
                 // Tabs build on first open; Notifications (5) from the start —
                 // it keeps the sidebar unread badge fresh.
-                child: LazyIndexedStack(
-                  index: currentIndex,
-                  alwaysBuilt: const {5},
-                  children: [
-                    for (int i = 0; i < _screens.length; i++)
-                      showcase(i, _screens[i]),
-                  ],
-                ),
+                alwaysBuilt: const {5},
+                backgroundOf: (i) => themeOf(i).scaffoldBackgroundColor,
+                children: [
+                  for (int i = 0; i < _screens.length; i++)
+                    showcase(i, _screens[i]),
+                ],
               ),
             ),
             if (!_isDrawerOpen)
