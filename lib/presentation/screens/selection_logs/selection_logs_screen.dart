@@ -44,7 +44,7 @@ class _SelectionLogsScreenState extends ConsumerState<SelectionLogsScreen> {
     final foreground = Theme.of(context).colorScheme.onSurface;
 
     final filteredLogs = state.logs.where((log) {
-      final projectName = (log['project']?['title'] ?? 'Undefined Project')
+      final projectName = (log['project']?['title'] ?? 'Undefined Property')
           .toString()
           .toLowerCase();
       final id = log['_id']?.toString().toLowerCase() ?? '';
@@ -350,7 +350,7 @@ class _LogCard extends StatelessWidget {
     final projectName =
         (log['project']?['title'] ??
                 log['project']?['name'] ??
-                'Undefined Project')
+                'Undefined Property')
             .toString();
     final status = (log['status'] ?? 'REQUESTED').toString().toUpperCase();
     final createdAt = log['createdAt'] != null
@@ -362,9 +362,10 @@ class _LogCard extends StatelessWidget {
 
     // Extract summary chips (material names only). Skips space/spaces/status
     // and flattens per-room maps; chips don't need category-id resolution.
-    final List<String> summaryItems = buildSelectionRows(selections, const {})
-        .map((r) => r.material)
-        .toList();
+    final List<String> summaryItems = buildSelectionRows(
+      selections,
+      const {},
+    ).map((r) => r.material).toList();
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -620,7 +621,7 @@ class _LogDetailDialog extends ConsumerWidget {
     final projectName =
         (log['project']?['title'] ??
                 log['project']?['name'] ??
-                'Undefined Project')
+                'Undefined Property')
             .toString();
     final status = (log['status'] ?? 'REQUESTED').toString().toUpperCase();
     final selections = log['selections'] as Map? ?? {};
@@ -739,8 +740,12 @@ class _LogDetailDialog extends ConsumerWidget {
                     selections,
                     ref.watch(selectionLogsProvider).categoryNames,
                   ).map(
-                    (r) =>
-                        _buildSpecItem(context, r.label, r.material, r.category),
+                    (r) => _buildSpecItem(
+                      context,
+                      r.label,
+                      r.materialWithCode,
+                      r.category,
+                    ),
                   ),
                   const SizedBox(height: 40),
                   Text(
@@ -823,6 +828,14 @@ class _LogDetailDialog extends ConsumerWidget {
                                     .read(customViewsBookingIdProvider.notifier)
                                     .state =
                                 bookingId;
+                            // An allocation's record carries this id instead;
+                            // set it either way so a flat opened earlier is
+                            // never saved to by mistake.
+                            ref
+                                .read(customViewsAllocationIdProvider.notifier)
+                                .state = customViewsRecordId(
+                              log['allocationId'],
+                            );
 
                             final selectionsMap = Map<String, dynamic>.from(
                               selections,

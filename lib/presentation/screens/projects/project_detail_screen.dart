@@ -563,7 +563,7 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen>
             ),
             const SizedBox(height: 12),
             Text(
-              'INTERESTED IN ${project?['title']?.toString().toUpperCase() ?? 'PROJECT'}?\nCHOOSE HOW YOU\'D LIKE TO PROCEED.',
+              'INTERESTED IN ${project?['title']?.toString().toUpperCase() ?? 'PROPERTY'}?\nCHOOSE HOW YOU\'D LIKE TO PROCEED.',
               style: GoogleFonts.gelasio(
                 fontSize: 9,
                 color: isDark ? Colors.white38 : const Color(0xFF155A4F),
@@ -736,7 +736,7 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen>
   ]) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final planName = plan is Map ? plan['name']?.toString() : plan?.toString();
-    final projectTitle = project?['title'] ?? 'this project';
+    final projectTitle = project?['title'] ?? 'this property';
 
     // Opened empty, like the guest booking sheet. Prefilling from the
     // profile hid the placeholders, which are the only labels these fields
@@ -1590,7 +1590,7 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen>
                     children: [
                       _buildOverviewSection(project),
                       const SizedBox(height: 40),
-                      // Amenities first, then the media cards (PROJECT FLYER /
+                      // Amenities first, then the media cards (PROPERTY FLYER /
                       // E-BROCHURE / WALKTHROUGH) sit BELOW Amenities, then
                       // FLOOR PLANS, Construction Progress and Location.
                       _buildAmenitiesSection(project),
@@ -1639,7 +1639,7 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            (project?['title']?.toString() ?? 'PROJECT NAME').toUpperCase(),
+            (project?['title']?.toString() ?? 'PROPERTY NAME').toUpperCase(),
             style: GoogleFonts.gelasio(
               color: onSurface,
               fontSize: 27,
@@ -1917,7 +1917,7 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen>
     );
   }
 
-  /// The project's downloadable / media assets — PROJECT FLYER, E-BROCHURE and
+  /// The project's downloadable / media assets — PROPERTY FLYER, E-BROCHURE and
   /// the WALKTHROUGH VIDEO. Shown BELOW the Amenities section (not in Overview),
   /// and only for the links the backend actually carries. The standalone 360°
   /// tour card was removed; the 360° view still lives in the hero thumbnails.
@@ -1940,12 +1940,12 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen>
       children: [
         if (hasFlyer)
           _MultimediaAssetCard(
-            title: 'PROJECT FLYER',
+            title: 'PROPERTY FLYER',
             subtitle: 'HIGH RES • PDF',
             icon: LucideIcons.fileText,
             onView: () => _launchAction('Opening...', project?['flyer']),
             onDownload: () =>
-                _downloadAsset(project?['flyer']?.toString(), 'PROJECT FLYER'),
+                _downloadAsset(project?['flyer']?.toString(), 'PROPERTY FLYER'),
           ),
         if (hasBrochure) ...[
           if (hasFlyer) const SizedBox(height: 12),
@@ -2061,7 +2061,7 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen>
             }
             return 'Q1 2029';
           }(),
-          projectTitle: project?['title']?.toString() ?? 'PROJECT',
+          projectTitle: project?['title']?.toString() ?? 'PROPERTY',
           phases: _progressPhases,
           onOpenPhotos: (urls, i) => _showMediaLightbox(urls, 'IMAGE', i),
           showFullDesc: _showFullProgressDesc,
@@ -2182,7 +2182,7 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen>
           const SizedBox(height: 16),
           Text(
             (project?['description'] ??
-                    'Experience luxurious living redefined with M4 Family. Our projects blend architectural excellence with modern comforts to create homes that inspire.')
+                    'Experience luxurious living redefined with M4 Family. Our properties blend architectural excellence with modern comforts to create homes that inspire.')
                 .toString()
                 .toUpperCase(),
             style: GoogleFonts.inter(
@@ -2242,7 +2242,7 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen>
           const SizedBox(height: 16),
           // Project Assets (Flyer, Brochure, Walkthrough)
           _MultimediaAssetCard(
-            title: 'PROJECT FLYER',
+            title: 'PROPERTY FLYER',
             subtitle: 'HIGH RES • PDF',
             icon: LucideIcons.fileText,
             onView: () => _launchAction('Opening Flyer...', project?['flyer']),
@@ -2493,7 +2493,7 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen>
           _ConstructionDashboardCard(
             overallProgress: overallProgress,
             estimatedCompletion: estimatedCompletion,
-            projectTitle: project?['title']?.toString() ?? 'PROJECT',
+            projectTitle: project?['title']?.toString() ?? 'PROPERTY',
             phases: _progressPhases,
             onOpenPhotos: (urls, i) => _showMediaLightbox(urls, 'IMAGE', i),
             showFullDesc: _showFullProgressDesc,
@@ -4478,7 +4478,7 @@ class _ConstructionDashboardCard extends ConsumerWidget {
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      'As the project progresses, significant milestones are reached, showcasing our team\'s dedication and expertise. We are steadily moving closer to our completion goal, ensuring quality and safety at every step. Each phase is handled with precision to meet our luxury standards and timeline.',
+                      'As the property progresses, significant milestones are reached, showcasing our team\'s dedication and expertise. We are steadily moving closer to our completion goal, ensuring quality and safety at every step. Each phase is handled with precision to meet our luxury standards and timeline.',
                       style: GoogleFonts.inter(
                         fontSize: 11,
                         color: (isDark ? Colors.white : const Color(0xFF0C312B))

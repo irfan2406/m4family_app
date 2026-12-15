@@ -234,6 +234,23 @@ class ApiClient {
     return dio.get('/api/cp/tracker', queryParameters: queryParameters);
   }
 
+  /// Cheap re-check of the tracker while the screen is open: sends the last
+  /// ETag as `If-None-Match`, so the server answers an empty **304** when
+  /// nothing changed (and a normal 200 with fresh data when it did).
+  Future<Response> getCpTrackerIfChanged({
+    Map<String, dynamic>? queryParameters,
+    String? etag,
+  }) async {
+    return dio.get(
+      '/api/cp/tracker',
+      queryParameters: queryParameters,
+      options: Options(
+        headers: etag != null ? {'If-None-Match': etag} : null,
+        validateStatus: (s) => s != null && (s == 200 || s == 304),
+      ),
+    );
+  }
+
   Future<Response> createCpTracker(Map<String, dynamic> body) async {
     return dio.post('/api/cp/tracker', data: body);
   }

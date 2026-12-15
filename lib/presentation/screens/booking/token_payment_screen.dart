@@ -681,7 +681,7 @@ class _TokenPaymentScreenState extends ConsumerState<TokenPaymentScreen> {
                       ),
                       child: Center(
                         child: Text(
-                          'NO AVAILABLE UNITS FOUND FOR THIS PROJECT.',
+                          'NO AVAILABLE UNITS FOUND FOR THIS PROPERTY.',
                           style: GoogleFonts.inter(
                             fontSize: 9,
                             fontWeight: FontWeight.w600,

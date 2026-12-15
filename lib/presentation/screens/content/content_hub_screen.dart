@@ -101,7 +101,7 @@ class _ContentHubScreenState extends ConsumerState<ContentHubScreen> {
         return 'MEDIA GALLERY';
       case 'highlight':
       case 'highlights':
-        return 'PROJECT HIGHLIGHTS';
+        return 'PROPERTY HIGHLIGHTS';
       case 'event':
       case 'events':
         return 'M4 EVENTS';

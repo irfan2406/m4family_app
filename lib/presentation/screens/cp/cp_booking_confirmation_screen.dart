@@ -67,7 +67,7 @@ class _CpBookingConfirmationScreenState
     if (title != null && title.toString().trim().isNotEmpty) {
       return title.toString();
     }
-    return 'M4 Project';
+    return 'M4 Property';
   }
 
   String get _receiptId => widget.bookingId?.trim().isNotEmpty == true
@@ -87,7 +87,7 @@ class _CpBookingConfirmationScreenState
     return 'M4 FAMILY - BOOKING RECEIPT\n'
         '============================\n\n'
         'Receipt No: #${_receiptId.isNotEmpty ? _receiptId : _fallbackReceipt}\n'
-        'Project: $_projectTitle\n'
+        'Property: $_projectTitle\n'
         'Amount Paid: ₹$_amount\n'
         'Status: VERIFIED\n'
         'Date: ${_formattedDate()}\n\n'
@@ -502,7 +502,7 @@ class _CpBookingConfirmationScreenState
 
           // Project
           _DetailRow(
-            label: 'PROJECT',
+            label: 'PROPERTY',
             muted: muted,
             child: Text(
               _projectTitle.toUpperCase(),

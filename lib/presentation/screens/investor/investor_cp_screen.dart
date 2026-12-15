@@ -753,7 +753,7 @@ class _LeadFormSheetState extends State<_LeadFormSheet> {
               ],
             ),
             const SizedBox(height: 16),
-            _label('SELECT PROJECT', muted),
+            _label('SELECT PROPERTY', muted),
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16),

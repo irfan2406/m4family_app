@@ -181,7 +181,7 @@ class _MyPropertyScreenState extends ConsumerState<MyPropertyScreen> {
       booking['_id'],
       booking['id'],
     ]).toUpperCase();
-    final title = _pick([project['title']], 'Unknown Project').toUpperCase();
+    final title = _pick([project['title']], 'Unknown Property').toUpperCase();
     final area = _pick([
       rawLocation is Map ? rawLocation['name'] : rawLocation,
     ], 'N/A').toUpperCase();
@@ -303,7 +303,7 @@ class _MyPropertyScreenState extends ConsumerState<MyPropertyScreen> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _InfoItem(label: 'PROJECT', value: title, isDark: isDark),
+                    _InfoItem(label: 'PROPERTY', value: title, isDark: isDark),
                     _InfoItem(
                       label: 'AREA',
                       value: area,

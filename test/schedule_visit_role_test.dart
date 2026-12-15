@@ -86,7 +86,7 @@ void main() {
   }
 
   group('CP sees the web form', () {
-    testWidgets('title, extra fields and project wording', (tester) async {
+    testWidgets('title, extra fields and property wording', (tester) async {
       await pumpAs(tester, role: 'cp');
       expect(tester.takeException(), isNull);
 
@@ -97,10 +97,10 @@ void main() {
       expect(find.text('FULL NAME'), findsOneWidget);
       expect(find.text('PHONE NUMBER'), findsOneWidget);
       expect(find.text('HANDLED BY (EMPLOYEE)'), findsOneWidget);
-      // The CP page says PROJECT where the customer page says PROPERTY.
-      expect(find.text('SELECT PROJECT'), findsOneWidget);
-      expect(find.text('CHOOSE PROJECT'), findsOneWidget);
-      expect(find.text('SELECT PROPERTY'), findsNothing);
+      // Every portal says PROPERTY, never PROJECT.
+      expect(find.text('SELECT PROPERTY'), findsOneWidget);
+      expect(find.text('CHOOSE PROPERTY'), findsOneWidget);
+      expect(find.text('SELECT PROJECT'), findsNothing);
     });
 
     testWidgets('name and number come pre-filled from the account', (

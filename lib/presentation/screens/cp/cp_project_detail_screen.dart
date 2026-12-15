@@ -435,7 +435,7 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
 
   Future<void> _shareProject() async {
     final title =
-        (_project?['title'] ?? widget.projectData?['title'] ?? 'Project')
+        (_project?['title'] ?? widget.projectData?['title'] ?? 'Property')
             .toString();
     final link = ref
         .read(apiClientProvider)
@@ -1018,12 +1018,12 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
             onPressed: () => context.pop(),
           ),
         ),
-        body: const Center(child: Text('Project not found')),
+        body: const Center(child: Text('Property not found')),
       );
     }
 
     final overallPct = _overallProgressPct();
-    final title = (p['title'] ?? 'PROJECT').toString();
+    final title = (p['title'] ?? 'PROPERTY').toString();
     final status = (p['status'] ?? 'Ongoing').toString().toUpperCase();
     final hero = _heroImage();
 
@@ -1293,7 +1293,7 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
                         _sectionTitle('Amenities', scheme, accent),
                         const SizedBox(height: 12),
                         _amenitiesGrid(p, scheme),
-                        // Media cards (PROJECT FLYER / E-BROCHURE / WALKTHROUGH)
+                        // Media cards (PROPERTY FLYER / E-BROCHURE / WALKTHROUGH)
                         // sit BELOW Amenities now, not under the Overview text.
                         ..._assetRows(p, scheme),
                         ..._promoCards(p, scheme),
@@ -1771,7 +1771,7 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
     final plans = p['plans'];
     add(
       icon: LucideIcons.fileText,
-      title: 'Project Flyer',
+      title: 'Property Flyer',
       subtitle: 'High Res • PDF',
       url: clean(p['flyer']),
     );
@@ -2161,7 +2161,7 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
         ),
         const SizedBox(height: 20),
         Text(
-          'As the project progresses, significant milestones are reached, showcasing our team’s dedication and expertise. We are steadily moving closer to our completion goal, ensuring quality and safety at every step. Each phase is handled with precision to meet our luxury standards and timeline.',
+          'As the property progresses, significant milestones are reached, showcasing our team’s dedication and expertise. We are steadily moving closer to our completion goal, ensuring quality and safety at every step. Each phase is handled with precision to meet our luxury standards and timeline.',
           maxLines: _showFullProgressDesc ? null : 3,
           overflow: _showFullProgressDesc
               ? TextOverflow.visible
@@ -2656,7 +2656,7 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    _cpLabel(scheme, 'Select Project'),
+                    _cpLabel(scheme, 'Select Property'),
                     const SizedBox(height: 6),
                     DropdownButtonFormField<String>(
                       initialValue: _selectedProjectId,
@@ -2678,7 +2678,7 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
                         DropdownMenuItem(
                           value: null,
                           child: Text(
-                            '— Select Project —',
+                            '— Select Property —',
                             style: GoogleFonts.inter(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
@@ -2703,7 +2703,7 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
                       onChanged: (v) => setState(() => _selectedProjectId = v),
                       decoration: _cpInputDec(
                         scheme,
-                        hint: '— Select Project —',
+                        hint: '— Select Property —',
                       ),
                     ),
                     const SizedBox(height: 12),

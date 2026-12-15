@@ -4,27 +4,24 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:m4_mobile/core/utils/image_variants.dart';
+import 'package:m4_mobile/core/utils/ist_time.dart';
 import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:m4_mobile/core/theme/app_theme.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
-import 'package:m4_mobile/presentation/widgets/ios/ios_sheets.dart';
 
-/// INVESTOR PORTFOLIO — "MY INVESTMENTS" holdings dashboard.
+/// INVESTOR — MY PROPERTIES.
 ///
-/// Stakes are recorded in square feet: each holding carries a `squareFeet`
-/// figure and the screen reports AREA (per stake) and TOTAL AREA (aggregate).
-/// Amount / current value / equity share are no longer recorded for stakes,
-/// so no money figures are rendered here and privacy masking isn't needed.
+/// Two kinds of holding arrive in the same list:
+///  - `kind: "stake"` — a project stake, with a flat `squareFeet` figure;
+///  - `kind: "unit"`  — a flat allotted by the admin, whose details are NESTED
+///    in `unit` (`unitNumber`, `tower`, `wing`, `floor`, `configuration`,
+///    `carpetArea` / `saleableArea` / `area`).
 ///
-/// Structure:
-///  - Header: PORTFOLIO
-///  - Summary card: total area + active holdings count
-///  - Performance strip: avg yield (only when the server still supplies one)
-///  - Allocation breakdown by project (area share)
-///  - INVESTMENT BREAKDOWN: image card per holding with project, location,
-///    area, units/stake, status, and a VIEW PERFORMANCE sheet.
+/// Structure: a total area + property count card, one card per property with
+/// labelled facts (only facts that exist — never a "—"), then, with two or
+/// more properties, how the area splits between them.
 ///
 /// Data is fetched live from `GET /api/investor/holdings`
 /// (`apiClient.getInvestorHoldings()`), falling back to the legacy
@@ -40,16 +37,16 @@ class InvestorPortfolioScreen extends ConsumerStatefulWidget {
 
 class _InvestorPortfolioScreenState
     extends ConsumerState<InvestorPortfolioScreen> {
-  static const Color _gold = Color(0xFFC5A35B);
-  static const Color _green = Color(0xFF163A2C);
-  static const Color _amber = Color(0xFFC5A35B);
+  /// Accent for this screen's own surfaces: brand green on cream, the light
+  /// tagline green on dark. (M4Theme.premiumBlue is a legacy alias of gold.)
+  static Color _accent(bool isDark) =>
+      isDark ? M4Theme.taglineAccent : M4Theme.deepGreen;
 
   bool _isLoading = true;
   bool _hasError = false;
 
   List<dynamic> _holdings = [];
   double _totalArea = 0;
-  Map<String, dynamic>? _summary;
 
   @override
   void initState() {
@@ -94,7 +91,8 @@ class _InvestorPortfolioScreenState
         return;
       }
 
-      // Prefer a server-reported total; otherwise sum the stakes ourselves.
+      // Sum what is listed (stakes + allotted units) so the total always
+      // matches the rows below; the server total is only a fallback.
       final summedArea = holdings.fold<double>(
         0,
         (sum, h) => sum + _squareFeet(h),
@@ -108,8 +106,7 @@ class _InvestorPortfolioScreenState
       if (mounted) {
         setState(() {
           _holdings = holdings!;
-          _summary = summary;
-          _totalArea = serverArea > 0 ? serverArea : summedArea;
+          _totalArea = summedArea > 0 ? summedArea : serverArea;
         });
       }
     } catch (e) {
@@ -183,20 +180,19 @@ class _InvestorPortfolioScreenState
             ),
           ),
           const SizedBox(width: 16),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'PORTFOLIO',
-                style: GoogleFonts.gelasio(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  color: textPrimary,
-                  letterSpacing: 0.5,
-                  height: 1,
-                ),
+          Expanded(
+            child: Text(
+              'MY PROPERTIES',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.gelasio(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                color: textPrimary,
+                letterSpacing: 0.5,
+                height: 1,
               ),
-            ],
+            ),
           ),
         ],
       ),
@@ -225,31 +221,24 @@ class _InvestorPortfolioScreenState
         physics: const AlwaysScrollableScrollPhysics(
           parent: BouncingScrollPhysics(),
         ),
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 120),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 120),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Web parity: with nothing allotted yet the page is just the
-            // invitation to explore. The area card, performance tile and
-            // breakdown only appear once there are real holdings to report.
             if (_holdings.isEmpty)
               _buildEmptyState(isDark)
             else ...[
               _buildSummaryCard(isDark),
-              // Yield is the only performance metric still supplied for
-              // stakes; hide the strip entirely when the server omits it.
-              if (_avgYield != null) ...[
-                const SizedBox(height: 16),
-                _buildPerformanceStrip(isDark),
-              ],
-              const SizedBox(height: 28),
-              _sectionLabel('AREA ALLOCATION', isDark),
-              const SizedBox(height: 16),
-              _buildAllocationCard(isDark),
-              const SizedBox(height: 28),
-              _sectionLabel('INVESTMENT BREAKDOWN', isDark),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
               ..._holdings.map((h) => _buildHoldingCard(h, isDark)),
+              // One property is always 100%, so a split only says something
+              // from the second one on.
+              if (_holdings.length > 1 && _totalArea > 0) ...[
+                const SizedBox(height: 8),
+                _sectionLabel('AREA BY PROPERTY', isDark),
+                const SizedBox(height: 16),
+                _buildAllocationCard(isDark),
+              ],
             ],
           ],
         ),
@@ -276,214 +265,56 @@ class _InvestorPortfolioScreenState
 
   // ─── Summary card ────────────────────────────────────────────────────────────
   Widget _buildSummaryCard(bool isDark) {
-    final muted = (isDark ? Colors.white : const Color(0xFF0C312B)).withValues(
-      alpha: 0.5,
-    );
-
-    final count = _holdings.length.toString().padLeft(2, '0');
-
     return Container(
-      padding: const EdgeInsets.all(24),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(28),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF141B3A), Color(0xFF141B3A)],
-        ),
-        border: Border.all(color: _gold.withValues(alpha: 0.25)),
-        boxShadow: [
-          BoxShadow(
-            color: _gold.withValues(alpha: 0.08),
-            blurRadius: 30,
-            offset: const Offset(0, 12),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(24),
+        // Brand green on the cream theme; navy is the dark theme's surface.
+        color: isDark ? const Color(0xFF141B3A) : M4Theme.deepGreen,
+        border: Border.all(color: M4Theme.cream.withValues(alpha: 0.12)),
       ),
-      child: Column(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const Icon(LucideIcons.crown, size: 16, color: _gold),
-              const SizedBox(width: 8),
-              Text(
-                'PORTFOLIO AREA',
-                style: GoogleFonts.gelasio(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 2.5,
-                  color: Colors.white.withValues(alpha: 0.6),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          // Flexible keeps the grouped figure on one line on narrow screens.
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Flexible(
-                child: Text(
-                  _formatArea(_totalArea),
-                  style: GoogleFonts.gelasio(
-                    fontSize: 32,
-                    fontWeight: FontWeight.w700,
-                    color: const Color(0xFFF4EFE3),
-                    height: 1.0,
-                    letterSpacing: -1,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'TOTAL AREA',
-            style: GoogleFonts.gelasio(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 2,
-              color: Colors.white.withValues(alpha: 0.72),
+          if (_totalArea > 0)
+            Expanded(
+              flex: 3,
+              child: _summaryStat('Total area', _formatArea(_totalArea)),
             ),
-          ),
-          const SizedBox(height: 22),
-          Row(
-            children: [
-              Expanded(
-                child: _summaryStat(
-                  'ACTIVE HOLDINGS',
-                  '$count ${_holdings.length == 1 ? "ASSET" : "ASSETS"}',
-                  valueColor: _gold,
-                  muted: muted,
-                ),
-              ),
-            ],
+          if (_totalArea > 0) const SizedBox(width: 16),
+          Expanded(
+            flex: 2,
+            child: _summaryStat('Properties', '${_holdings.length}'),
           ),
         ],
       ),
     );
   }
 
-  Widget _summaryStat(
-    String label,
-    String value, {
-    required Color valueColor,
-    Color? muted,
-  }) {
+  Widget _summaryStat(String label, String value) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
-          style: GoogleFonts.gelasio(
-            fontSize: 10,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 1.5,
-            color: Colors.white.withValues(alpha: 0.72),
+          style: GoogleFonts.inter(
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+            color: M4Theme.cream.withValues(alpha: 0.75),
           ),
         ),
         const SizedBox(height: 6),
         Text(
           value,
           style: GoogleFonts.inter(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-            color: valueColor,
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+            color: M4Theme.cream,
+            height: 1.2,
           ),
         ),
       ],
-    );
-  }
-
-  // ─── Performance strip ───────────────────────────────────────────────────────
-  // Yield is the only performance metric still reported for stakes, so the
-  // strip is a single AVG YIELD tile (the strip itself is only built when
-  // [_avgYield] is non-null).
-  Widget _buildPerformanceStrip(bool isDark) {
-    return Row(
-      children: [
-        Expanded(
-          child: _metricTile(
-            isDark,
-            icon: LucideIcons.percent,
-            label: 'AVG YIELD',
-            value: _avgYield ?? '—',
-            accent: M4Theme.premiumBlue,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _metricTile(
-    bool isDark, {
-    required IconData icon,
-    required String label,
-    required String value,
-    required Color accent,
-  }) {
-    final textPrimary = isDark ? Colors.white : const Color(0xFF0C312B);
-    final muted = textPrimary.withValues(alpha: 0.5);
-    final card = isDark
-        ? Colors.white.withValues(alpha: 0.03)
-        : const Color(0xFFF4EFE3);
-    final border = isDark
-        ? Colors.white.withValues(alpha: 0.08)
-        : Colors.black.withValues(alpha: 0.06);
-
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: card,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: border),
-        boxShadow: isDark
-            ? null
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 16,
-                  offset: const Offset(0, 8),
-                ),
-              ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: accent.withValues(alpha: 0.12),
-            ),
-            child: Icon(icon, size: 16, color: accent),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: GoogleFonts.inter(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: textPrimary,
-              letterSpacing: -0.3,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            style: GoogleFonts.gelasio(
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              color: muted,
-              letterSpacing: 1.5,
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -501,12 +332,11 @@ class _InvestorPortfolioScreenState
     // Bar + percentages are weighted by allotted area, not money.
     final total = _holdings.fold<double>(0, (sum, h) => sum + _squareFeet(h));
     final palette = [
-      _gold,
-      M4Theme.premiumBlue,
-      _green,
-      const Color(0xFFC5A35B),
-      const Color(0xFFC65B46),
-      _amber,
+      _accent(isDark),
+      isDark ? M4Theme.cream : M4Theme.taglineAccent,
+      M4Theme.coral,
+      M4Theme.figmaBody,
+      M4Theme.darkMutedFg,
     ];
 
     return Container(
@@ -616,212 +446,139 @@ class _InvestorPortfolioScreenState
   }
 
   // ─── Holding card ────────────────────────────────────────────────────────────
+  /// Compact, so about three properties fit on one screen: the whole 16:9
+  /// picture beside the name, then the key facts in one strip. The card itself
+  /// opens the property.
   Widget _buildHoldingCard(dynamic holding, bool isDark) {
-    final textPrimary = isDark ? Colors.white : const Color(0xFF0C312B);
-    final muted = textPrimary.withValues(alpha: 0.5);
-    final card = isDark
-        ? Colors.white.withValues(alpha: 0.03)
-        : const Color(0xFFF4EFE3);
-    final border = isDark
-        ? Colors.white.withValues(alpha: 0.08)
-        : Colors.black.withValues(alpha: 0.06);
+    final ink = isDark ? Colors.white : M4Theme.deepGreen;
+    final muted = ink.withValues(alpha: 0.65);
+    final accent = isDark ? M4Theme.taglineAccent : M4Theme.figmaBody;
+    final small = GoogleFonts.inter(
+      fontSize: 12,
+      fontWeight: FontWeight.w500,
+      color: muted,
+    );
 
-    final name = _projectName(holding);
-    final location = _location(holding);
-    final id = (holding['id'] ?? holding['_id'] ?? '—').toString();
-    final shortId = id.length > 8 ? id.substring(id.length - 8) : id;
-    final status = (holding['status'] ?? 'Active').toString();
-    final units =
-        (holding['units'] ??
-                holding['unitNumber'] ??
-                holding['quantity'] ??
-                '—')
-            .toString();
-    // Stakes are denominated in square feet; absent means not allotted yet.
-    final area = _squareFeet(holding);
-    final areaText = area > 0 ? _formatArea(area) : '—';
-    final imageUrl = _firstImage(holding);
+    final facts = _facts(holding);
+    final place = _placeLine(holding);
+    final since = holding is Map ? _dateText(holding['purchaseDate']) : null;
+    final sinceLabel = holding is Map && holding['kind'] == 'stake'
+        ? 'Since'
+        : 'Allotted on';
+    final projectId = _projectId(holding);
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 20),
+    final card = Container(
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: card,
+        color: isDark ? Colors.white.withValues(alpha: 0.03) : M4Theme.cream,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: border),
+        border: Border.all(color: ink.withValues(alpha: 0.08)),
         boxShadow: isDark
             ? null
             : [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.05),
-                  blurRadius: 20,
-                  offset: const Offset(0, 10),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
                 ),
               ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // 16:9 cover — the ratio every card image uses.
-            AspectRatio(
-              aspectRatio: 16 / 9,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  _buildImage(imageUrl, isDark),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    height: 90,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.transparent,
-                            (isDark ? Colors.black : const Color(0xFFF4EFE3))
-                                .withValues(alpha: 0.9),
-                          ],
-                        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: SizedBox(
+                  width: 128,
+                  height: 72,
+                  child: _buildImage(_firstImage(holding), isDark),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _projectName(holding).toUpperCase(),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.gelasio(
+                        fontSize: 17,
+                        height: 1.15,
+                        fontWeight: FontWeight.w700,
+                        color: ink,
                       ),
                     ),
-                  ),
-                  Positioned(
-                    left: 16,
-                    right: 16,
-                    top: 16,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    const SizedBox(height: 4),
+                    Row(
                       children: [
-                        _Pill(
-                          text: 'ID: $shortId',
-                          bg: Colors.black.withValues(alpha: 0.6),
-                          fg: Colors.white,
+                        Icon(LucideIcons.mapPin, size: 12, color: accent),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            place,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: small,
+                          ),
                         ),
-                        _StatusPill(status: status),
                       ],
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 7),
+                    _StatusPill(status: _statusText(holding)),
+                  ],
+                ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+            ],
+          ),
+          if (facts.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            _FactStrip(facts, isDark: isDark),
+          ],
+          if (since != null || projectId != null) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                if (since != null) ...[
+                  Icon(LucideIcons.calendar, size: 13, color: accent),
+                  const SizedBox(width: 6),
+                ],
+                Expanded(
+                  child: Text(
+                    since == null ? '' : '$sinceLabel $since',
+                    style: small,
+                  ),
+                ),
+                if (projectId != null) ...[
                   Text(
-                    name.toUpperCase(),
-                    style: GoogleFonts.gelasio(
-                      fontSize: 18,
+                    'View property',
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: textPrimary,
-                      letterSpacing: -0.2,
+                      color: accent,
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      Icon(
-                        LucideIcons.mapPin,
-                        size: 12,
-                        color: M4Theme.premiumBlue.withValues(alpha: 0.6),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          location.toUpperCase(),
-                          style: GoogleFonts.inter(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: muted,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  // Wrap (not Row) so the items flow onto a second line instead
-                  // of overflowing on narrow screens.
-                  Container(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    decoration: BoxDecoration(
-                      border: Border(
-                        top: BorderSide(color: border),
-                        bottom: BorderSide(color: border),
-                      ),
-                    ),
-                    child: Wrap(
-                      spacing: 24,
-                      runSpacing: 12,
-                      children: [
-                        _DetailItem(
-                          label: 'AREA',
-                          value: areaText,
-                          muted: muted,
-                          textPrimary: textPrimary,
-                        ),
-                        _DetailItem(
-                          label: 'UNITS / STAKE',
-                          value: units,
-                          muted: muted,
-                          textPrimary: textPrimary,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      const Spacer(),
-                      _PressableScale(
-                        onTap: () => _showPerformance(holding, isDark),
-                        child: Container(
-                          height: 44,
-                          padding: const EdgeInsets.symmetric(horizontal: 18),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: textPrimary,
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'VIEW PERFORMANCE',
-                                style: GoogleFonts.gelasio(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: isDark
-                                      ? const Color(0xFF0C312B)
-                                      : const Color(0xFFF4EFE3),
-                                  letterSpacing: 1.5,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Icon(
-                                LucideIcons.maximize2,
-                                size: 13,
-                                color: isDark
-                                    ? const Color(0xFF0C312B)
-                                    : const Color(0xFFF4EFE3),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                  const SizedBox(width: 2),
+                  Icon(LucideIcons.chevronRight, size: 15, color: accent),
                 ],
-              ),
+              ],
             ),
           ],
-        ),
+        ],
       ),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: projectId == null
+          ? card
+          : _PressableScale(
+              onTap: () => context.push('/investor/projects/$projectId'),
+              child: card,
+            ),
     );
   }
 
@@ -833,7 +590,7 @@ class _InvestorPortfolioScreenState
         color: placeholderBg,
         child: Icon(
           LucideIcons.building2,
-          size: 48,
+          size: 28,
           color: (isDark ? Colors.white : const Color(0xFF0C312B)).withValues(
             alpha: 0.15,
           ),
@@ -844,7 +601,7 @@ class _InvestorPortfolioScreenState
     return CachedNetworkImage(
       fadeInDuration: Duration.zero,
       fadeOutDuration: Duration.zero,
-      memCacheWidth: 1080,
+      memCacheWidth: 512,
       // The backend's card-size copy (image_variants.dart).
       imageUrl: sizedImageUrl(apiClient.resolveUrl(url), ImageSize.card),
       fit: BoxFit.cover,
@@ -856,226 +613,12 @@ class _InvestorPortfolioScreenState
         color: placeholderBg,
         child: Icon(
           LucideIcons.building2,
-          size: 48,
+          size: 28,
           color: (isDark ? Colors.white : const Color(0xFF0C312B)).withValues(
             alpha: 0.15,
           ),
         ),
       ),
-    );
-  }
-
-  // ─── Performance sheet ───────────────────────────────────────────────────────
-  void _showPerformance(dynamic holding, bool isDark) {
-    final name = _projectName(holding);
-    final location = _location(holding);
-    final units =
-        (holding['units'] ??
-                holding['unitNumber'] ??
-                holding['quantity'] ??
-                '—')
-            .toString();
-    final area = _squareFeet(holding);
-    final areaText = area > 0 ? _formatArea(area) : '—';
-    final yieldVal =
-        (holding['yield'] ??
-                holding['rentalYield'] ??
-                holding['annualYield'] ??
-                '—')
-            .toString();
-    final imageUrl = _firstImage(holding);
-
-    final textPrimary = isDark ? Colors.white : const Color(0xFF0C312B);
-    final muted = textPrimary.withValues(alpha: 0.5);
-    final sheetBg = isDark ? const Color(0xFF141B3A) : const Color(0xFFF4EFE3);
-    final border = isDark
-        ? Colors.white.withValues(alpha: 0.08)
-        : Colors.black.withValues(alpha: 0.06);
-
-    showM4Sheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (sheetContext) {
-        return Container(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(sheetContext).size.height * 0.85,
-          ),
-          decoration: BoxDecoration(
-            color: sheetBg,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(36)),
-            border: Border.all(color: border),
-          ),
-          child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(36)),
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // 16:9 cover — the ratio every card image uses.
-                  AspectRatio(
-                    aspectRatio: 16 / 9,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        _buildImage(imageUrl, isDark),
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: 0,
-                          height: 130,
-                          child: Container(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [
-                                  Colors.transparent,
-                                  sheetBg.withValues(alpha: 0.95),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          left: 24,
-                          right: 24,
-                          bottom: 20,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                name.toUpperCase(),
-                                style: GoogleFonts.gelasio(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w700,
-                                  color: textPrimary,
-                                  letterSpacing: -0.3,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Row(
-                                children: [
-                                  Icon(
-                                    LucideIcons.mapPin,
-                                    size: 11,
-                                    color: M4Theme.premiumBlue.withValues(
-                                      alpha: 0.7,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      location.toUpperCase(),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: GoogleFonts.gelasio(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                        color: M4Theme.premiumBlue.withValues(
-                                          alpha: 0.7,
-                                        ),
-                                        letterSpacing: 2,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _SpecItem(
-                                icon: LucideIcons.ruler,
-                                label: 'AREA',
-                                value: areaText,
-                                muted: muted,
-                                textPrimary: textPrimary,
-                              ),
-                            ),
-                            Expanded(
-                              child: _SpecItem(
-                                icon: LucideIcons.percent,
-                                label: 'YIELD',
-                                value: yieldVal,
-                                muted: muted,
-                                textPrimary: textPrimary,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 24),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _SpecItem(
-                                icon: LucideIcons.layers,
-                                label: 'UNITS / STAKE',
-                                value: units,
-                                muted: muted,
-                                textPrimary: textPrimary,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 24),
-                        Container(height: 1, color: border),
-                        const SizedBox(height: 24),
-                        _PressableScale(
-                          onTap: () => Navigator.of(sheetContext).pop(),
-                          child: Container(
-                            height: 48,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: textPrimary,
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  LucideIcons.shieldCheck,
-                                  size: 16,
-                                  color: isDark
-                                      ? const Color(0xFF0C312B)
-                                      : const Color(0xFFF4EFE3),
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  'VERIFIED INVESTMENT',
-                                  style: GoogleFonts.gelasio(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: isDark
-                                        ? const Color(0xFF0C312B)
-                                        : const Color(0xFFF4EFE3),
-                                    letterSpacing: 2,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
     );
   }
 
@@ -1092,7 +635,7 @@ class _InvestorPortfolioScreenState
             Icon(LucideIcons.pieChart, size: 56, color: faint),
             const SizedBox(height: 20),
             Text(
-              'NO INVESTMENTS YET',
+              'NO PROPERTIES YET',
               style: GoogleFonts.gelasio(
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
@@ -1102,7 +645,7 @@ class _InvestorPortfolioScreenState
             ),
             const SizedBox(height: 8),
             Text(
-              'Your portfolio holdings will appear here.',
+              'Properties allotted to you will appear here.',
               textAlign: TextAlign.center,
               style: GoogleFonts.inter(
                 fontSize: 13,
@@ -1124,7 +667,7 @@ class _InvestorPortfolioScreenState
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Text(
-                  'EXPLORE OPPORTUNITIES',
+                  'EXPLORE PROPERTIES',
                   style: GoogleFonts.gelasio(
                     fontSize: 10,
                     fontWeight: FontWeight.w700,
@@ -1154,7 +697,7 @@ class _InvestorPortfolioScreenState
             Icon(LucideIcons.alertTriangle, size: 48, color: muted),
             const SizedBox(height: 20),
             Text(
-              'UNABLE TO LOAD PORTFOLIO',
+              'UNABLE TO LOAD PROPERTIES',
               style: GoogleFonts.gelasio(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
@@ -1208,26 +751,117 @@ class _InvestorPortfolioScreenState
     return 0;
   }
 
-  /// Square footage allotted to a stake. Stakes are denominated in area now;
-  /// amounts / market value / equity share are no longer recorded for them.
-  double _squareFeet(dynamic h) =>
-      _num(h, ['squareFeet', 'square_ft', 'sqft', 'areaSqft', 'area']);
+  /// Square footage of a holding: a stake's own figure, else the allotted
+  /// flat's area (web order: carpet, then saleable, then the free-text area).
+  double _squareFeet(dynamic h) {
+    final own = _areaIn(h, [
+      'squareFeet',
+      'square_ft',
+      'sqft',
+      'areaSqft',
+      'area',
+    ]);
+    if (own > 0 || h is! Map) return own;
+    return _areaIn(h['unit'], ['carpetArea', 'saleableArea', 'area']);
+  }
+
+  /// First positive area among [keys], in square feet. Admins type some of
+  /// these by hand ("1,250 sq. ft.", "45 m²"), so only the leading number is
+  /// read and metric figures are converted.
+  static double _areaIn(dynamic source, List<String> keys) {
+    if (source is! Map) return 0;
+    for (final k in keys) {
+      final v = source[k];
+      if (v is num && v > 0) return v.toDouble();
+      if (v is! String) continue;
+      final match = RegExp(r'\d[\d,]*(?:\.\d+)?').firstMatch(v);
+      if (match == null) continue;
+      final n = double.tryParse(match.group(0)!.replaceAll(',', '')) ?? 0;
+      if (n <= 0) continue;
+      final metric = RegExp(r'm²|sq\.?\s*m', caseSensitive: false).hasMatch(v);
+      return metric ? n * 10.7639 : n;
+    }
+    return 0;
+  }
+
+  /// The facts shown on a property card, in reading order. Anything the admin
+  /// has not filled in is left out rather than shown as an empty dash.
+  List<_Fact> _facts(dynamic h) {
+    if (h is! Map) return const [];
+    String text(dynamic v) => (v ?? '').toString().trim();
+
+    final unit = h['unit'] is Map ? h['unit'] as Map : const {};
+    final isStake = h['kind'] == 'stake';
+    final number = [
+      unit['unitNumber'],
+      h['unitNumber'],
+      h['units'],
+      h['quantity'],
+    ].map(text).firstWhere((v) => v.isNotEmpty, orElse: () => '');
+    final floor = text(unit['floor']);
+    final area = _squareFeet(h);
+
+    return [
+      if (number.isNotEmpty)
+        _Fact('Unit', number)
+      else if (isStake)
+        const _Fact('Holding', 'Project stake'),
+      if (floor.isNotEmpty) _Fact('Floor', floor == '0' ? 'Ground' : floor),
+      if (text(unit['configuration']).isNotEmpty)
+        _Fact('Type', text(unit['configuration'])),
+      if (area > 0) _Fact('Area', _formatArea(area)),
+    ];
+  }
+
+  /// "Mazgaon · Tower A · Wing B"; the parts the admin left empty are skipped.
+  String _placeLine(dynamic h) {
+    final unit = h is Map && h['unit'] is Map ? h['unit'] as Map : const {};
+    String part(String word, dynamic raw) {
+      final v = (raw ?? '').toString().trim();
+      if (v.isEmpty || v.toLowerCase().contains(word.toLowerCase())) return v;
+      return '$word\u00A0$v'; // never split "Wing B" over two lines
+    }
+
+    return [
+      _location(h),
+      part('Tower', unit['tower']),
+      part('Wing', unit['wing']),
+    ].where((v) => v.isNotEmpty).join(' · ');
+  }
+
+  /// "15 Dec 2026" in India time, or null when missing / unreadable.
+  static String? _dateText(dynamic raw) {
+    final s = (raw ?? '').toString().trim();
+    final parsed = DateTime.tryParse(s);
+    if (parsed == null) return null;
+    // A bare date has no time zone to convert.
+    final day = s.length <= 10 ? parsed : istWallClock(parsed);
+    return DateFormat('d MMM yyyy').format(day);
+  }
+
+  /// An allotted flat reads "Allotted" (as on the web) instead of the
+  /// backend's generic "Active".
+  String _statusText(dynamic h) {
+    final status = (h is Map ? h['status'] ?? '' : '').toString().trim();
+    if (h is Map &&
+        h['kind'] == 'unit' &&
+        (status.isEmpty || status.toLowerCase() == 'active')) {
+      return 'Allotted';
+    }
+    return status.isEmpty ? 'Active' : status;
+  }
+
+  String? _projectId(dynamic h) {
+    final project = h is Map ? h['project'] : null;
+    if (project is! Map) return null;
+    final id = (project['id'] ?? project['_id'] ?? '').toString().trim();
+    return id.isEmpty ? null : id;
+  }
 
   /// Thousands-grouped square footage, e.g. `1,250 SQ FT`.
   String _formatArea(double area) {
     if (area <= 0) return '—';
-    return '${NumberFormat('#,##0').format(area)} SQ FT';
-  }
-
-  // Yield is the only performance metric still supplied for stakes; when the
-  // server omits it there is nothing to show and the strip stays hidden.
-  String? get _avgYield {
-    final s = _summary;
-    if (s == null) return null;
-    final v = s['avgYield'] ?? s['averageYield'] ?? s['yield'];
-    if (v == null) return null;
-    final str = v.toString();
-    return str.isEmpty ? null : str;
+    return '${NumberFormat('#,##0').format(area)} sq ft';
   }
 
   /// Extracts the holdings list (and summary map, when present) from an
@@ -1348,33 +982,6 @@ class _PressableScaleState extends State<_PressableScale> {
   }
 }
 
-class _Pill extends StatelessWidget {
-  final String text;
-  final Color bg;
-  final Color fg;
-  const _Pill({required this.text, required this.bg, required this.fg});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Text(
-        text.toUpperCase(),
-        style: GoogleFonts.gelasio(
-          fontSize: 10,
-          fontWeight: FontWeight.w700,
-          color: fg,
-          letterSpacing: 1.5,
-        ),
-      ),
-    );
-  }
-}
-
 class _StatusPill extends StatelessWidget {
   final String status;
   const _StatusPill({required this.status});
@@ -1384,117 +991,95 @@ class _StatusPill extends StatelessWidget {
     final s = status.toLowerCase();
     final positive =
         s.contains('active') ||
+        s.contains('allotted') ||
         s.contains('ready') ||
         s.contains('confirmed') ||
         s.contains('completed');
-    final color = positive ? const Color(0xFF163A2C) : const Color(0xFFC5A35B);
+    final color = positive ? M4Theme.deepGreen : M4Theme.coral;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.2),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withValues(alpha: 0.25)),
+        color: color,
+        borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
         status.toUpperCase(),
-        style: GoogleFonts.gelasio(
+        style: GoogleFonts.inter(
           fontSize: 10,
           fontWeight: FontWeight.w700,
-          color: color,
-          letterSpacing: 1.5,
+          color: M4Theme.cream,
+          letterSpacing: 0.8,
         ),
       ),
     );
   }
 }
 
-class _DetailItem extends StatelessWidget {
+class _Fact {
   final String label;
   final String value;
-  final Color muted;
-  final Color textPrimary;
-  const _DetailItem({
-    required this.label,
-    required this.value,
-    required this.muted,
-    required this.textPrimary,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: GoogleFonts.gelasio(
-            fontSize: 10,
-            fontWeight: FontWeight.w700,
-            color: muted,
-            letterSpacing: 1.5,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          value.toUpperCase(),
-          style: GoogleFonts.inter(
-            fontSize: 11,
-            fontWeight: FontWeight.w500,
-            fontStyle: FontStyle.italic,
-            color: textPrimary,
-          ),
-        ),
-      ],
-    );
-  }
+  const _Fact(this.label, this.value);
 }
 
-class _SpecItem extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-  final Color muted;
-  final Color textPrimary;
-  const _SpecItem({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.muted,
-    required this.textPrimary,
-  });
+/// A property's key facts side by side, split by hairlines.
+class _FactStrip extends StatelessWidget {
+  final List<_Fact> facts;
+  final bool isDark;
+  const _FactStrip(this.facts, {required this.isDark});
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
+    final ink = isDark ? Colors.white : M4Theme.deepGreen;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      decoration: BoxDecoration(
+        color: ink.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Icon(icon, size: 12, color: muted),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                label,
-                style: GoogleFonts.gelasio(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  color: muted,
-                  letterSpacing: 1.5,
+            for (final (i, fact) in facts.indexed) ...[
+              if (i > 0)
+                VerticalDivider(
+                  width: 1,
+                  thickness: 1,
+                  color: ink.withValues(alpha: 0.1),
+                ),
+              Expanded(
+                // The area ("1,250 sq ft") is the longest value.
+                flex: fact.label == 'Area' ? 4 : 3,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Column(
+                    children: [
+                      _line(fact.label, 11, FontWeight.w500, ink, 0.65),
+                      const SizedBox(height: 2),
+                      _line(fact.value, 14, FontWeight.w700, ink, 1),
+                    ],
+                  ),
                 ),
               ),
-            ),
+            ],
           ],
         ),
-        const SizedBox(height: 8),
-        Text(
-          value.toUpperCase(),
-          style: GoogleFonts.inter(
-            fontSize: 12,
-            fontWeight: FontWeight.w500,
-            color: textPrimary,
-          ),
-        ),
-      ],
+      ),
     );
   }
+
+  /// One line that shrinks rather than being cut off.
+  Widget _line(String s, double size, FontWeight w, Color ink, double alpha) =>
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          s,
+          maxLines: 1,
+          style: GoogleFonts.inter(
+            fontSize: size,
+            fontWeight: w,
+            color: ink.withValues(alpha: alpha),
+          ),
+        ),
+      );
 }

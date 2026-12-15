@@ -473,7 +473,7 @@ class _DocumentDetailSheet extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           _DetailRow(
-            label: 'PROJECT',
+            label: 'PROPERTY',
             value: (doc['project']?['title'] ?? 'GENERAL').toUpperCase(),
             isDark: isDark,
             icon: LucideIcons.tag,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,6 +9,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'package:m4_mobile/presentation/widgets/m4_filter_dropdown.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/providers/cp_shell_provider.dart';
+import 'package:m4_mobile/presentation/screens/cp/cp_tracker_leads_screen.dart';
 
 import 'package:m4_mobile/presentation/widgets/cp_sidebar_menu.dart';
 
@@ -31,12 +34,19 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
   DateTime _month = DateTime.now();
   DateTime? _selectedDay;
 
+  // Live refresh: the tracker response carries an ETag; we re-check every ~45s
+  // with If-None-Match, so an admin change shows up without reopening the screen
+  // (a 304 means nothing changed and costs almost nothing).
+  String? _etag;
+  Timer? _poll;
+
   static const _statuses = [
     'All',
     'Pending',
     'In Progress',
     'Completed',
     'Cancelled',
+    'Closed',
   ];
 
   /// Each status's dot in the filter menu.
@@ -46,12 +56,22 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
     'In Progress': Color(0xFF3E7CB1),
     'Completed': Color(0xFF2E7D32),
     'Cancelled': Color(0xFFC65B46),
+    // Backend: `?status=Closed` returns only closed deals.
+    'Closed': Color(0xFF163A2C),
   };
 
   @override
   void initState() {
     super.initState();
     _load();
+    // Cheap ETag re-check while the screen is open (no push signal for leads).
+    _poll = Timer.periodic(const Duration(seconds: 45), (_) => _pollTick());
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -63,6 +83,7 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
       final qp = <String, dynamic>{};
       if (_statusFilter != 'All') qp['status'] = _statusFilter;
       final tr = await api.getCpTracker(queryParameters: qp);
+      _etag = tr.headers.value('etag') ?? _etag;
       if (tr.statusCode == 200 && tr.data['status'] == true) {
         final d = tr.data['data'];
         if (d is List) _trackers = List<dynamic>.from(d);
@@ -85,6 +106,34 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
       } catch (_) {}
     } catch (_) {}
     if (mounted) setState(() => _loading = false);
+  }
+
+  /// Cheap periodic re-check: send the last ETag; a 304 means nothing changed
+  /// (so we do nothing), a 200 means an admin edit landed → refresh in place.
+  Future<void> _pollTick() async {
+    if (!mounted || _loading) return;
+    try {
+      final api = ref.read(apiClientProvider);
+      final qp = <String, dynamic>{};
+      if (_statusFilter != 'All') qp['status'] = _statusFilter;
+      final tr = await api.getCpTrackerIfChanged(
+        queryParameters: qp,
+        etag: _etag,
+      );
+      if (tr.statusCode == 304) return; // unchanged
+      if (tr.statusCode == 200 && tr.data is Map && tr.data['status'] == true) {
+        _etag = tr.headers.value('etag') ?? _etag;
+        final d = tr.data['data'];
+        final s = tr.data['summary'];
+        if (!mounted) return;
+        setState(() {
+          if (d is List) _trackers = List<dynamic>.from(d);
+          if (s is Map) _summary = Map<String, dynamic>.from(s);
+        });
+      }
+    } catch (_) {
+      // Ignore a failed poll; the next tick retries.
+    }
   }
 
   List<dynamic> get _filtered {
@@ -256,6 +305,7 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
             '$visits',
             const Color(0xFF0C312B),
             scheme,
+            onTap: () => _openCategory(CpLeadCategory.visits),
           ),
         ),
         const SizedBox(width: 8),
@@ -266,6 +316,7 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
             '$interested',
             const Color(0xFF2E7D32),
             scheme,
+            onTap: () => _openCategory(CpLeadCategory.interested),
           ),
         ),
         const SizedBox(width: 8),
@@ -276,6 +327,7 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
             '$notInterested',
             const Color(0xFFC65B46),
             scheme,
+            onTap: () => _openCategory(CpLeadCategory.notInterested),
           ),
         ),
         const SizedBox(width: 8),
@@ -286,6 +338,7 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
             '$closed',
             const Color(0xFF163A2C),
             scheme,
+            onTap: () => _openCategory(CpLeadCategory.closed),
           ),
         ),
       ],
@@ -319,67 +372,88 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
         .length;
   }
 
+  /// Tapping a stat tile opens that category's own page: the leads behind the
+  /// count, each of which opens its details.
+  void _openCategory(CpLeadCategory category) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CpTrackerLeadsScreen(category: category),
+      ),
+    );
+  }
+
   Widget _statBox(
     IconData icon,
     String label,
     String value,
     Color iconColor,
-    ColorScheme scheme,
-  ) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
-      decoration: BoxDecoration(
-        color: scheme.surface,
+    ColorScheme scheme, {
+    VoidCallback? onTap,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.3)),
-      ),
-      child: Column(
-        children: [
-          // Web parity: colored icon in a tinted rounded tile.
-          Container(
-            width: 28,
-            height: 28,
-            decoration: BoxDecoration(
-              color: iconColor.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(9),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+          decoration: BoxDecoration(
+            color: scheme.surface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(alpha: 0.3),
             ),
-            child: Center(child: Icon(icon, color: iconColor, size: 14)),
           ),
-          const SizedBox(height: 7),
-          // Reserve two lines so single- and two-word labels ("VISITS" vs
-          // "NOT INTERESTED") keep the value rows across all four tiles aligned.
-          SizedBox(
-            height: 24,
-            child: Center(
-              child: Text(
-                label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: GoogleFonts.inter(
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w600,
-                  color: scheme.onSurface.withValues(alpha: 0.68),
-                  letterSpacing: 0.2,
-                  height: 1.15,
+          child: Column(
+            children: [
+              // Web parity: colored icon in a tinted rounded tile.
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: iconColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Center(child: Icon(icon, color: iconColor, size: 14)),
+              ),
+              const SizedBox(height: 7),
+              // Reserve two lines so single- and two-word labels ("VISITS" vs
+              // "NOT INTERESTED") keep the value rows across all four tiles
+              // aligned.
+              SizedBox(
+                height: 24,
+                child: Center(
+                  child: Text(
+                    label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.inter(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurface.withValues(alpha: 0.68),
+                      letterSpacing: 0.2,
+                      height: 1.15,
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-          const SizedBox(height: 4),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              value,
-              maxLines: 1,
-              style: GoogleFonts.inter(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: scheme.onSurface,
+              const SizedBox(height: 4),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  style: GoogleFonts.inter(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.onSurface,
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -457,6 +531,17 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
   Widget _buildPipelineCard(dynamic t, ColorScheme scheme, NumberFormat fmt) {
     final status = (t['status'] ?? 'PENDING').toString().toUpperCase();
     final isCompleted = status == 'COMPLETED';
+    // Backend: a deal's closed state lives in `closed` / `leadStatus` — NOT in
+    // `status`, which is now the payment stage (a closed deal can still read
+    // "Pending" there). So the card shows closure from these fields.
+    final isClosed =
+        t['closed'] == true ||
+        (t['leadStatus']?.toString().toUpperCase() == 'CLOSED');
+    // Verification-lifecycle chips are PAYMENT steps: they light up when the
+    // client pays, not when the deal closes.
+    final paySettled = _payDone(t['paymentFromClient']);
+    final payInitiated = _payDone(t['paymentInitiated']);
+    final payCleared = _payDone(t['paymentFromDeveloperToCP']);
 
     final isDark = scheme.brightness == Brightness.dark;
     return Container(
@@ -534,7 +619,7 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
                               const SizedBox(width: 4),
                               Flexible(
                                 child: Text(
-                                  (t['project'] ?? 'PROJECT')
+                                  (t['project'] ?? 'PROPERTY')
                                       .toString()
                                       .toUpperCase(),
                                   style: GoogleFonts.inter(
@@ -554,35 +639,76 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
                         ],
                       ),
                     ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        // Web parity: Pending = bg-muted with a subtle border.
-                        color: isCompleted
-                            ? Colors.green.withValues(alpha: 0.1)
-                            : scheme.onSurface.withValues(alpha: 0.05),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
+                    // Closed deals show a prominent green CLOSED pill; otherwise
+                    // the payment stage (Pending / Completed / …).
+                    if (isClosed)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(
+                            0xFF163A2C,
+                          ).withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: const Color(
+                              0xFF163A2C,
+                            ).withValues(alpha: 0.4),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              LucideIcons.checkCircle2,
+                              size: 13,
+                              color: Color(0xFF163A2C),
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              'CLOSED',
+                              style: GoogleFonts.inter(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: const Color(0xFF163A2C),
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          // Web parity: Pending = bg-muted with a subtle border.
                           color: isCompleted
-                              ? Colors.green.withValues(alpha: 0.25)
-                              : scheme.outlineVariant.withValues(alpha: 0.78),
+                              ? Colors.green.withValues(alpha: 0.1)
+                              : scheme.onSurface.withValues(alpha: 0.05),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: isCompleted
+                                ? Colors.green.withValues(alpha: 0.25)
+                                : scheme.outlineVariant.withValues(alpha: 0.78),
+                          ),
+                        ),
+                        child: Text(
+                          status,
+                          style: GoogleFonts.inter(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: isCompleted
+                                ? Colors.green[700]
+                                : scheme.onSurface.withValues(alpha: 0.68),
+                            letterSpacing: 0.5,
+                          ),
                         ),
                       ),
-                      child: Text(
-                        status,
-                        style: GoogleFonts.inter(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: isCompleted
-                              ? Colors.green[700]
-                              : scheme.onSurface.withValues(alpha: 0.68),
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                    ),
                   ],
                 ),
                 const SizedBox(height: 20),
@@ -627,7 +753,13 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
                           child: _infoCol(
                             'FINANCIAL PULSE',
                             const Color(0xFF163A2C),
-                            [('VISITS', _val(t['visits'], '0'))],
+                            [
+                              ('VISITS', _val(t['visits'], '0')),
+                              // `status` is the payment stage (backend).
+                              ('PAYMENT', _val(t['status'], 'PENDING')),
+                              if (isClosed)
+                                ('CLOSED ON', _fmtDate(t['closedAt'])),
+                            ],
                             scheme,
                           ),
                         ),
@@ -676,20 +808,20 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
                 Row(
                   children: [
                     Expanded(
-                      child: _verifyChip('SETTLED', isCompleted, false, scheme),
+                      child: _verifyChip('SETTLED', paySettled, false, scheme),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: _verifyChip(
                         'INITIATED',
-                        isCompleted,
+                        payInitiated,
                         false,
                         scheme,
                       ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: _verifyChip('CLEARED', false, true, scheme),
+                      child: _verifyChip('CLEARED', payCleared, true, scheme),
                     ),
                   ],
                 ),
@@ -699,6 +831,32 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
         ],
       ),
     );
+  }
+
+  // A payment step counts as done when the backend marks it Yes / Completed /
+  // Cleared / Paid, or a numeric progress reaches 100. Anything else (Pending,
+  // No, blank, 0) is still outstanding.
+  bool _payDone(dynamic v) {
+    if (v is bool) return v;
+    if (v is num) return v >= 100;
+    final s = v?.toString().trim().toLowerCase() ?? '';
+    return s == 'yes' ||
+        s == 'true' ||
+        s == 'completed' ||
+        s == 'complete' ||
+        s == 'settled' ||
+        s == 'cleared' ||
+        s == 'paid' ||
+        s == 'done' ||
+        s == 'success';
+  }
+
+  // Formats an ISO date (e.g. closedAt) as "Dec 12, 2026", or "—" when absent.
+  String _fmtDate(dynamic v) {
+    if (v == null) return '—';
+    final dt = DateTime.tryParse(v.toString());
+    if (dt == null) return '—';
+    return DateFormat('MMM d, y').format(dt.toLocal());
   }
 
   // Returns [value] unless it's null or blank, in which case [fallback]

@@ -100,7 +100,7 @@ void main() {
     tester,
   ) async {
     await openReferralForm(tester);
-    final field = find.text('SELECT PROJECT').last;
+    final field = find.text('SELECT PROPERTY').last;
     final fieldBox = tester.getRect(
       find.ancestor(of: field, matching: find.byType(Container)).first,
     );
@@ -129,7 +129,7 @@ void main() {
     tester,
   ) async {
     await openReferralForm(tester);
-    await tester.tap(find.text('SELECT PROJECT').last);
+    await tester.tap(find.text('SELECT PROPERTY').last);
     await tester.pumpAndSettle();
     await tester.tap(menuItem('OCEAN VIEW'));
     await tester.pumpAndSettle();

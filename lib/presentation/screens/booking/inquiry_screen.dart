@@ -168,7 +168,7 @@ class _InquiryScreenState extends ConsumerState<InquiryScreen> {
                     ),
                     child: Center(
                       child: Text(
-                        'RETURN TO PROJECT',
+                        'RETURN TO PROPERTY',
                         style: GoogleFonts.gelasio(
                           color: isDark
                               ? const Color(0xFF0C312B)

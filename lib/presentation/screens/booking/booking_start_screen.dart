@@ -20,7 +20,7 @@ class BookingStartScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final projectTitle = project?['title'] ?? 'Project';
+    final projectTitle = project?['title'] ?? 'Property';
 
     final List<Map<String, dynamic>> options = [
       {

@@ -641,7 +641,7 @@ class _PremiumCheckoutScreenState extends ConsumerState<PremiumCheckoutScreen> {
                       ),
                       child: Center(
                         child: Text(
-                          'Explore M4 Projects',
+                          'Explore M4 Properties',
                           style: GoogleFonts.inter(
                             fontSize: 14,
                             fontWeight: FontWeight.bold,

@@ -324,7 +324,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         setState(() => _projectsLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to load projects: $e'),
+            content: Text('Failed to load properties: $e'),
             backgroundColor: Colors.redAccent,
           ),
         );
@@ -1381,7 +1381,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                               Expanded(
                                 child: _EngageCell(
                                   icon: LucideIcons.building2,
-                                  title: 'EXPLORE PROJECTS',
+                                  title: 'EXPLORE PROPERTIES',
                                   desc: 'Browse our portfolio of properties',
                                   onTap: () =>
                                       ref

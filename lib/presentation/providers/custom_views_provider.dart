@@ -148,8 +148,18 @@ Future<void> reloadCustomViewsData(WidgetRef ref) async {
   }
 }
 
-// State for Tracking Wizard Steps (0 to 3)
+// Wizard steps: 0 = the allotted flat (fixed, never picked by the user),
+// 1 = Choose Materials, 2 = Finalise.
 final customViewsStepProvider = StateProvider<int>((ref) => 0);
+
+/// The first step the user can work on. Step 0 only marks the flat as allotted.
+const kFirstCustomViewsStep = 1;
+
+/// The step on screen: never the locked allotment step.
+final customViewsActiveStepProvider = Provider<int>((ref) {
+  final step = ref.watch(customViewsStepProvider);
+  return step < kFirstCustomViewsStep ? kFirstCustomViewsStep : step;
+});
 
 // Web parity: fetch the project/unit-specific config (spaces + per-space options).
 // Returns null when no specific config exists (frontend falls back to defaults).
@@ -213,8 +223,12 @@ final customViewsConfigLoadingProvider = Provider<bool>((ref) {
 
 /// A project id from a record's `project` field, which the API sends either
 /// populated ({_id, title, …}) or as the bare id string.
-String? customViewsProjectIdOf(dynamic project) {
-  final id = (project is Map ? project['_id'] : project)?.toString().trim();
+String? customViewsProjectIdOf(dynamic project) => customViewsRecordId(project);
+
+/// The id of any linked record (project, booking, allocation), which the API
+/// sends either populated or as the bare id string.
+String? customViewsRecordId(dynamic record) {
+  final id = (record is Map ? record['_id'] : record)?.toString().trim();
   return (id == null || id.isEmpty) ? null : id;
 }
 
@@ -256,7 +270,7 @@ final customViewsAllocationIdProvider = StateProvider<String?>((ref) => null);
 
 /// True when the wizard is pinned to an admin-allotted flat — either a
 /// booking/investor allotment (bookingId) or an allocation (allocationId).
-/// The wizard then locks the Project/Unit step and opens on SELECT SPACE.
+/// The wizard then locks the Project/Unit step and opens on CHOOSE MATERIALS.
 final customViewsIsAllottedProvider = Provider<bool>(
   (ref) =>
       ref.watch(customViewsBookingIdProvider) != null ||

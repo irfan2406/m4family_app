@@ -191,7 +191,7 @@ class GuestProfileScreen extends ConsumerWidget {
                               child: _InfoTile(
                                 title: 'EXCLUSIVE ACCESS',
                                 body:
-                                    'Get early access to new project launches.',
+                                    'Get early access to new property launches.',
                               ),
                             ),
                             SizedBox(width: 16),

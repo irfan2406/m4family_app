@@ -30,7 +30,7 @@ class _CreateTicketScreenState extends ConsumerState<CreateTicketScreen> {
     _TicketChoice('Billing', 'Payment & Billing', icon: LucideIcons.creditCard),
     _TicketChoice(
       'Project',
-      'Project / Possession',
+      'Property / Possession',
       icon: LucideIcons.building2,
     ),
     _TicketChoice('Technical', 'Legal & Technical', icon: LucideIcons.scale),

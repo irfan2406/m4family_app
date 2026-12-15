@@ -376,7 +376,7 @@ class _GuestContentHubScreenState extends ConsumerState<GuestContentHubScreen> {
         return 'MEDIA GALLERY';
       case 'highlight':
       case 'highlights':
-        return 'PROJECT HIGHLIGHTS';
+        return 'PROPERTY HIGHLIGHTS';
       case 'event':
       case 'events':
         return 'M4 EVENTS';

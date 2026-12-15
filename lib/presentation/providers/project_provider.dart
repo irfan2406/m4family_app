@@ -99,7 +99,7 @@ final projectsProvider = FutureProvider<List<dynamic>>((ref) async {
         if (response.statusCode == 200 || response.statusCode == 201) {
           return (response.data['data'] ?? []) as List<dynamic>;
         }
-        throw Exception('Failed to load projects (${response.statusCode})');
+        throw Exception('Failed to load properties (${response.statusCode})');
       } on DioException catch (e) {
         lastError = e;
         final retryable =
@@ -116,7 +116,7 @@ final projectsProvider = FutureProvider<List<dynamic>>((ref) async {
         break;
       }
     }
-    throw lastError ?? Exception('Failed to load projects');
+    throw lastError ?? Exception('Failed to load properties');
   }
 
   // Start that fetch at most once per session, and persist each success right
@@ -228,7 +228,6 @@ final projectCategoriesProvider = Provider<List<String>>((ref) {
 // Filter State Providers
 final projectFilterProvider = StateProvider<String>((ref) => 'Ongoing');
 final selectedLocationsProvider = StateProvider<List<String>>((ref) => []);
-final selectedBudgetsProvider = StateProvider<List<String>>((ref) => []);
 final selectedTypesProvider = StateProvider<List<String>>((ref) => []);
 final selectedConfigsProvider = StateProvider<List<String>>((ref) => []);
 final selectedAreasProvider = StateProvider<List<String>>((ref) => []);
@@ -240,7 +239,6 @@ final filteredProjectsProvider = Provider<List<dynamic>>((ref) {
   final projectsAsync = ref.watch(projectsProvider);
   final statusFilter = ref.watch(projectFilterProvider);
   final selectedLocs = ref.watch(selectedLocationsProvider);
-  final selectedBudgets = ref.watch(selectedBudgetsProvider);
   final selectedTypes = ref.watch(selectedTypesProvider);
   final selectedConfigs = ref.watch(selectedConfigsProvider);
   final selectedAreas = ref.watch(selectedAreasProvider);
@@ -287,7 +285,8 @@ final filteredProjectsProvider = Provider<List<dynamic>>((ref) {
           });
         }
 
-        // 5. Legacy Filters (Budget/Type)
+        // 5. Property Type Filter. Properties carry no pricing, so there is no
+        // budget filter here.
         final matchesType =
             selectedTypes.isEmpty ||
             selectedTypes.any(
@@ -295,43 +294,10 @@ final filteredProjectsProvider = Provider<List<dynamic>>((ref) {
                   p['category']?['name']?.toString().toUpperCase() ==
                   t.toUpperCase(),
             );
-        bool matchesBudget = selectedBudgets.isEmpty;
-        if (!matchesBudget) {
-          // Prefer the backend's numeric `priceValue` (in rupees); it is
-          // reliable regardless of how `startingPrice` is formatted. Fall back
-          // to parsing `startingPrice` (assumed in Cr) only when `priceValue`
-          // is absent/null, preserving behaviour for not-yet-populated data.
-          final pvRaw = p['priceValue'];
-          final num? priceRupees = pvRaw is num
-              ? pvRaw
-              : (pvRaw is String ? num.tryParse(pvRaw.trim()) : null);
-          final double priceCr = priceRupees != null
-              ? priceRupees / 10000000.0 // rupees -> crore (1 Cr = 1e7)
-              : (double.tryParse(
-                      (p['startingPrice']?.toString() ?? '')
-                          .replaceAll(RegExp(r'[^\d.]'), ''),
-                    ) ??
-                    0);
-          matchesBudget = selectedBudgets.any((b) {
-            switch (b) {
-              case '< 5 Cr':
-                return priceCr < 5;
-              case '5 - 10 Cr':
-                return priceCr >= 5 && priceCr <= 10;
-              case '10 - 20 Cr':
-                return priceCr >= 10 && priceCr <= 20;
-              case '20 Cr +':
-                return priceCr > 20;
-              default:
-                return true;
-            }
-          });
-        }
 
         return matchesStatus &&
             matchesLoc &&
             matchesType &&
-            matchesBudget &&
             matchesConfig &&
             matchesArea;
       }).toList();

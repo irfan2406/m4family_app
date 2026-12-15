@@ -437,7 +437,7 @@ final GoRouter _router = GoRouter(
     GoRoute(
       path: '/cp/highlights',
       builder: (context, state) => const GuestContentHubScreen(
-        title: 'PROJECT\nHIGHLIGHTS',
+        title: 'PROPERTY\nHIGHLIGHTS',
         subtitle: 'Stay updated with our latest achievements and milestones.',
         typeIcon: LucideIcons.zap,
         emptyMessage: 'No highlights posts found',
@@ -851,7 +851,7 @@ final GoRouter _router = GoRouter(
     GoRoute(
       path: '/investor/highlights',
       builder: (context, state) => const GuestContentHubScreen(
-        title: 'PROJECT\nHIGHLIGHTS',
+        title: 'PROPERTY\nHIGHLIGHTS',
         subtitle: 'Stay updated with our latest achievements and milestones.',
         typeIcon: LucideIcons.zap,
         emptyMessage: 'No highlights posts found',
@@ -1083,7 +1083,7 @@ final GoRouter _router = GoRouter(
     GoRoute(
       path: '/highlights',
       builder: (context, state) => const GuestContentHubScreen(
-        title: 'PROJECT\nHIGHLIGHTS',
+        title: 'PROPERTY\nHIGHLIGHTS',
         subtitle: 'Stay updated with our latest achievements and milestones.',
         typeIcon: LucideIcons.zap,
         emptyMessage: 'No highlights posts found',

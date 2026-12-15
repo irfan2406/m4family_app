@@ -13,7 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   // The four labels the grid actually carries.
   const items = <List<String>>[
-    ['EXPLORE PROJECTS', 'Browse our portfolio of properties'],
+    ['EXPLORE PROPERTIES', 'Browse our portfolio of properties'],
     ['BOOK A VIEWING', 'Schedule a visit to our show apartment'],
     ['MEDIA GALLERY', 'Watch films and view property renders'],
     ['REGISTER INTEREST', 'Register your interest in our properties'],

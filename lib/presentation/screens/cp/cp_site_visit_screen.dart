@@ -212,8 +212,8 @@ class _CpSiteVisitScreenState extends ConsumerState<CpSiteVisitScreen> {
     // say what's actually happening rather than surfacing a BSON error.
     if (_selectedProjectId!.length != 24) {
       _showMessage(
-        'Still loading the live project list — please wait a moment, '
-        'then reselect the project.',
+        'Still loading the live property list — please wait a moment, '
+        'then reselect the property.',
       );
       return;
     }
@@ -489,7 +489,7 @@ class _CpSiteVisitScreenState extends ConsumerState<CpSiteVisitScreen> {
                 _buildVisitTypeToggle(),
                 const SizedBox(height: 24),
 
-                _buildLabel('SELECT PROJECT'),
+                _buildLabel('SELECT PROPERTY'),
                 const SizedBox(height: 12),
                 projectsAsync.when(
                   data: (projects) => _buildDropdown(projects),
@@ -497,7 +497,7 @@ class _CpSiteVisitScreenState extends ConsumerState<CpSiteVisitScreen> {
                     child: CircularProgressIndicator.adaptive(strokeWidth: 2),
                   ),
                   error: (e, s) => Text(
-                    'Error loading projects',
+                    'Error loading properties',
                     style: TextStyle(color: Colors.red[400]),
                   ),
                 ),
@@ -800,7 +800,7 @@ class _CpSiteVisitScreenState extends ConsumerState<CpSiteVisitScreen> {
                 Text(
                   selectedProject != null
                       ? selectedProject['title'].toString().toUpperCase()
-                      : 'CHOOSE PROJECT',
+                      : 'CHOOSE PROPERTY',
                   style: GoogleFonts.inter(
                     color: selectedProject != null
                         ? (isDark ? Colors.white : const Color(0xFF0C312B))

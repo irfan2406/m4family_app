@@ -339,7 +339,7 @@ class _SiteVisitScreenState extends ConsumerState<SiteVisitScreen> {
                     ),
                     child: Center(
                       child: Text(
-                        'BACK TO PROJECT',
+                        'BACK TO PROPERTY',
                         style: GoogleFonts.gelasio(
                           color: isDark
                               ? const Color(0xFF0C312B)
@@ -474,7 +474,7 @@ class _SiteVisitScreenState extends ConsumerState<SiteVisitScreen> {
               'Enter Mobile Number',
             ),
             const SizedBox(height: 24),
-            _buildFieldLabel('SELECT PROJECT'),
+            _buildFieldLabel('SELECT PROPERTY'),
             Consumer(
               builder: (context, ref, child) {
                 final projectsAsync = ref.watch(projectsProvider);
@@ -514,7 +514,7 @@ class _SiteVisitScreenState extends ConsumerState<SiteVisitScreen> {
                             return DropdownMenuItem<String>(
                               value: p['_id']?.toString(),
                               child: Text(
-                                (p['title'] ?? 'PROJECT')
+                                (p['title'] ?? 'PROPERTY')
                                     .toString()
                                     .toUpperCase(),
                                 style: GoogleFonts.inter(
@@ -536,7 +536,7 @@ class _SiteVisitScreenState extends ConsumerState<SiteVisitScreen> {
                   loading: () =>
                       const Center(child: CupertinoActivityIndicator()),
                   error: (e, s) => Text(
-                    'Error loading projects',
+                    'Error loading properties',
                     style: GoogleFonts.inter(fontSize: 10, color: Colors.red),
                   ),
                 );

@@ -80,6 +80,13 @@ class _FakeApi extends ApiClient {
     );
   }
 
+  /// The wizard opens only for a flat in the user's own allotted list.
+  @override
+  Future<Response> getMyUnits() async =>
+      _ok('/api/customization/my-units', const [
+        {'type': 'Booking', 'bookingId': 'b1', 'projectId': 'p1'},
+      ]);
+
   @override
   Future<Response> getMyCustomViews() async =>
       _ok('/api/custom-views/my', const []);
@@ -248,6 +255,7 @@ void main() {
               ],
             ),
             customViewsStepProvider.overrideWith((ref) => step),
+            customViewsBookingIdProvider.overrideWith((ref) => 'b1'),
             // Rooms and finishes are per project (PDF p12): the wizard works
             // on the project the user picked.
             customViewsProjectProvider.overrideWith((ref) => 'p1'),

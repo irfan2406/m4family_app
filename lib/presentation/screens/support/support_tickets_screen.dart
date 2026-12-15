@@ -189,7 +189,7 @@ class _SupportTicketsScreenState extends ConsumerState<SupportTicketsScreen> {
     },
     {
       'id': 'LOG-5382',
-      'title': 'Project Update Notification',
+      'title': 'Property Update Notification',
       'status': 'Sent',
       'date': '1 Week ago',
       'type': 'Broadcast',

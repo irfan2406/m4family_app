@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:lucide_icons/lucide_icons.dart';
 import 'package:m4_mobile/core/network/api_client.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/providers/project_provider.dart';
@@ -165,5 +166,113 @@ void main() {
       ],
     );
     expect(find.text('NO ARCHITECTURAL MATCHES'), findsNothing);
+  });
+
+  testWidgets('REFINE SEARCH has no pricing: the budget filter is gone and the '
+      'other four still work', (tester) async {
+    await pump(tester, cpMode: true);
+    await tester.tap(find.byIcon(LucideIcons.slidersHorizontal));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    expect(find.text('REFINE SEARCH'), findsOneWidget);
+
+    // Walk the whole list: it scrolls inside the half-height sheet, so read
+    // it section by section.
+    final seen = <String>{};
+    for (var i = 0; i < 12; i++) {
+      for (final t in tester.widgetList<Text>(find.byType(Text))) {
+        if (t.data != null) seen.add(t.data!);
+      }
+      await tester.drag(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.byType(ListView),
+        ),
+        const Offset(0, -120),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    expect(
+      seen,
+      containsAll([
+        'LOCATION',
+        'CONFIGURATION',
+        'AREA (SQ FT)',
+        'PROPERTY TYPE',
+        'APPLY SEARCH MATRIX',
+      ]),
+    );
+    expect(
+      seen.where(
+        (t) =>
+            RegExp(r'budget|price|\bcr\b|₹', caseSensitive: false).hasMatch(t),
+      ),
+      isEmpty,
+    );
+
+    // A remaining filter still toggles and still filters the list behind it:
+    // Clédor is not a commercial property, so it is hidden.
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ProjectListScreen)),
+    );
+    expect(container.read(filteredProjectsProvider), hasLength(1));
+    await tester.tap(find.text('COMMERCIAL'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(container.read(selectedTypesProvider), ['COMMERCIAL']);
+    expect(container.read(filteredProjectsProvider), isEmpty);
+
+    await tester.tap(find.text('APPLY SEARCH MATRIX'));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    expect(find.text('REFINE SEARCH'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('REFINE SEARCH > CLEAR FILTERS resets all four and stays open', (
+    tester,
+  ) async {
+    await pump(tester, cpMode: true);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ProjectListScreen)),
+    );
+    final status = container.read(projectFilterProvider);
+    await tester.tap(find.byIcon(LucideIcons.slidersHorizontal));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    final clear = find.widgetWithText(OutlinedButton, 'CLEAR FILTERS');
+    bool enabled() => tester.widget<OutlinedButton>(clear).onPressed != null;
+    expect(clear, findsOneWidget);
+    expect(enabled(), isFalse, reason: 'nothing selected yet');
+
+    await tester.tap(find.text('1 BHK'));
+    container.read(selectedLocationsProvider.notifier).state = ['MAZGAON'];
+    container.read(selectedAreasProvider.notifier).state = ['< 1000'];
+    container.read(selectedTypesProvider.notifier).state = ['COMMERCIAL'];
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(container.read(selectedConfigsProvider), ['1 BHK']);
+    expect(container.read(filteredProjectsProvider), isEmpty);
+    expect(enabled(), isTrue);
+
+    await tester.tap(clear);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(container.read(selectedLocationsProvider), isEmpty);
+    expect(container.read(selectedConfigsProvider), isEmpty);
+    expect(container.read(selectedAreasProvider), isEmpty);
+    expect(container.read(selectedTypesProvider), isEmpty);
+    // The property is back, the status tab is untouched, the sheet is open.
+    expect(container.read(filteredProjectsProvider), hasLength(1));
+    expect(container.read(projectFilterProvider), status);
+    expect(find.text('REFINE SEARCH'), findsOneWidget);
+    expect(enabled(), isFalse);
+
+    // A filter can be picked again straight away.
+    await tester.tap(find.text('1 BHK'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(container.read(selectedConfigsProvider), ['1 BHK']);
+    expect(tester.takeException(), isNull);
   });
 }

@@ -456,7 +456,7 @@ class _CpHubScreenState extends ConsumerState<CpHubScreen> {
             ),
           ),
           child: Text(
-            '${_holdings.length} Active Projects',
+            '${_holdings.length} Active Properties',
             style: GoogleFonts.inter(
               fontSize: 10,
               fontWeight: FontWeight.w600,
@@ -525,7 +525,7 @@ class _CpHubScreenState extends ConsumerState<CpHubScreen> {
   }
 
   String _holdingName(Map<String, dynamic> h) =>
-      (h['title'] ?? h['name'] ?? 'Project').toString();
+      (h['title'] ?? h['name'] ?? 'Property').toString();
 
   String _holdingUnit(Map<String, dynamic> h) {
     final unit = h['unit'] ?? h['unitDesignation'] ?? h['propertyType'];

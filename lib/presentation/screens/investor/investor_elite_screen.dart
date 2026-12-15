@@ -40,7 +40,7 @@ class _InvestorEliteScreenState extends ConsumerState<InvestorEliteScreen> {
       'date': 'Jan 15, 2026',
     },
     {
-      'title': 'Project Brochure - M4 Elegance',
+      'title': 'Property Brochure - M4 Elegance',
       'type': 'PDF',
       'size': '5.8 MB',
       'date': 'Jan 10, 2026',

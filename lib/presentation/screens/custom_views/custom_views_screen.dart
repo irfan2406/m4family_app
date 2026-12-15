@@ -1,22 +1,23 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:m4_mobile/core/utils/image_variants.dart';
+import 'package:m4_mobile/core/utils/selection_display.dart';
 import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:m4_mobile/core/utils/api_error.dart';
-import 'package:m4_mobile/core/utils/validators.dart';
+import 'package:m4_mobile/presentation/providers/allotted_units_provider.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/providers/custom_views_provider.dart';
 import 'package:m4_mobile/presentation/providers/project_provider.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import 'package:m4_mobile/presentation/screens/custom_views/allotted_flat_gate.dart';
 import 'package:m4_mobile/presentation/widgets/side_menu_button.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:m4_mobile/presentation/widgets/conditional_drawer.dart';
 import 'package:m4_mobile/presentation/widgets/main_shell.dart';
 import 'package:m4_mobile/presentation/widgets/guest_main_shell.dart';
-import 'package:m4_mobile/presentation/widgets/ios/ios_dialogs.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -30,6 +31,9 @@ class CustomViewsScreen extends ConsumerStatefulWidget {
 class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
   /// True while a save is in flight, so repeat taps cannot stack requests.
   bool _saving = false;
+
+  /// Where the wizard (or the allotted-flat card) starts, for the page button.
+  final _wizardKey = GlobalKey();
 
   /// Saves the selections and reports what actually happened.
   Future<void> _confirmSelections() async {
@@ -146,20 +150,25 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
   @override
   void initState() {
     super.initState();
-    // Web parity: auto-load the user's latest customization draft on entry so
-    // project/unit/config resume seamlessly (web's fetchExistingCustomization).
-    Future.microtask(_loadLatestCustomization);
+    // A customer with a single allotted flat goes straight to it.
+    ref.listenManual(
+      allottedUnitsProvider,
+      (_, _) => Future.microtask(_openOnlyFlat),
+      fireImmediately: true,
+    );
     // Admin Panel edits must show the next time this screen opens, so a copy
     // fetched earlier in the session is re-read instead of reused. Checked
     // here, before the first build loads anything: the very first open has
     // nothing cached and just loads normally (no second fetch).
     final cached =
+        ref.exists(allottedUnitsProvider) &&
+            ref.read(allottedUnitsProvider).hasValue ||
         ref.exists(customizationPageProvider) ||
         ref.exists(customizationOptionsProvider) ||
         ref.exists(customViewsConfigProvider);
     if (cached) {
       Future.microtask(() {
-        if (mounted) reloadCustomViewsData(ref);
+        if (mounted) _reload();
       });
     }
   }
@@ -173,74 +182,110 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
     ),
   );
 
-  Future<void> _loadLatestCustomization() async {
-    // Don't override an explicit context (e.g. entered from My Custom Views).
-    if (ref.read(customViewsProjectProvider) != null) return;
+  /// Re-reads the admin's Custom Views data and the user's allotted flats (an
+  /// allotment made or cancelled by the admin must show on the next open).
+  Future<void> _reload() async {
+    ref.invalidate(allottedUnitsProvider);
+    await reloadCustomViewsData(ref);
     try {
-      final apiClient = ref.read(apiClientProvider);
-      final res = await apiClient.getMyCustomViews();
+      await ref.read(allottedUnitsProvider.future);
+    } catch (_) {
+      // The flat card shows the failure with a retry button.
+    }
+  }
+
+  /// Web parity: with one allotted flat and none open yet, open it.
+  void _openOnlyFlat() {
+    if (!mounted || ref.read(customViewsIsAllottedProvider)) return;
+    final flats = ref.read(allottedUnitsProvider).valueOrNull;
+    if (flats == null || flats.length != 1) return;
+    // A locked flat stays on the card, where a tap says why.
+    if (allottedUnitLockReason(flats.single) != null) return;
+    _openFlat(flats.single);
+  }
+
+  Future<void> _openFlat(Map<String, dynamic> flat) async {
+    final reason = allottedUnitLockReason(flat);
+    if (reason != null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(reason), backgroundColor: Colors.redAccent),
+        );
+      return;
+    }
+    openAllottedUnit(ref, flat);
+    await _resumeSavedSelections(flat);
+  }
+
+  String? get _openFlatId =>
+      ref.read(customViewsAllocationIdProvider) ??
+      ref.read(customViewsBookingIdProvider);
+
+  /// Web parity: brings back what was already saved for this flat.
+  Future<void> _resumeSavedSelections(Map<String, dynamic> flat) async {
+    final flatId = allottedUnitId(flat);
+    final projectId = customViewsProjectIdOf(
+      flat['projectId'] ?? flat['project'],
+    );
+    try {
+      final res = await ref.read(apiClientProvider).getMyCustomViews();
       final data = res.data;
-      final list = (data is Map ? (data['data'] ?? data) : data);
-      if (list is List && list.isNotEmpty) {
-        final existing = list[0] as Map;
-        final projectId = customViewsProjectIdOf(existing['project']);
-        if (projectId == null) return;
-        // The user may have picked a project while this loaded: theirs wins.
-        if (!mounted || ref.read(customViewsProjectProvider) != null) return;
+      final records = (data is Map ? data['data'] : data);
+      if (records is! List) return;
 
-        selectCustomViewsProject(ref, projectId);
-        if (existing['unitType'] != null) {
-          ref.read(customViewsUnitProvider.notifier).state =
-              existing['unitType'].toString();
+      Map? saved;
+      for (final record in records.whereType<Map>()) {
+        final recordId =
+            customViewsRecordId(record['allocationId']) ??
+            customViewsRecordId(record['bookingId']);
+        if (recordId == flatId) {
+          saved = record;
+          break;
         }
-        if (existing['unitNumber'] != null) {
-          ref.read(customViewsUnitNumberProvider.notifier).state =
-              existing['unitNumber'].toString();
-        }
-        if (existing['block'] != null) {
-          ref.read(customViewsBlockProvider.notifier).state = existing['block']
-              .toString();
-        }
-        if (existing['wing'] != null) {
-          ref.read(customViewsWingProvider.notifier).state = existing['wing']
-              .toString();
-        }
-        final selections = existing['selections'];
-        if (selections is Map) {
-          final sel = Map<String, dynamic>.from(selections);
-          if (sel['space'] == null && existing['space'] != null) {
-            sel['space'] = existing['space'];
-          }
-          if (sel['spaces'] == null && existing['space'] != null) {
-            sel['spaces'] = existing['space']
-                .toString()
-                .split(',')
-                .map((s) => s.trim())
-                .where((s) => s.isNotEmpty)
-                .toList();
-          }
-          ref.read(customViewsSelectionsProvider.notifier).state = sel;
-        }
-
-        // Resume at Choose Materials (step 1) when a unit context is known,
-        // skipping project selection.
-        if (ref.read(customViewsStepProvider) == 0) {
-          ref.read(customViewsStepProvider.notifier).state = 1;
+        // Older records carry no flat id: only this property's one counts.
+        if (recordId == null &&
+            projectId != null &&
+            customViewsProjectIdOf(record['project']) == projectId) {
+          saved ??= record;
         }
       }
+      final selections = saved?['selections'];
+      if (saved == null || selections is! Map) return;
+
+      // The user may have moved on while this loaded: theirs wins.
+      if (!mounted ||
+          _openFlatId != flatId ||
+          ref.read(customViewsSelectionsProvider).isNotEmpty) {
+        return;
+      }
+      final sel = Map<String, dynamic>.from(selections);
+      final space = saved['space']?.toString();
+      if (space != null) {
+        sel['space'] ??= space;
+        sel['spaces'] ??= space
+            .split(',')
+            .map((s) => s.trim())
+            .where((s) => s.isNotEmpty)
+            .toList();
+      }
+      ref.read(customViewsSelectionsProvider.notifier).state = sel;
     } catch (_) {
-      // Ignore — fall back to fresh project selection.
+      // Nothing to resume: the flat starts with no selections.
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final currentStep = ref.watch(customViewsStepProvider);
-    const isSubmitted = false;
+    final currentStep = ref.watch(customViewsActiveStepProvider);
+    final access = ref.watch(customViewsAccessProvider);
+    // The page button leads to the user's flats, so it needs at least one.
+    final hasFlats =
+        access == CustomViewsAccess.open || access == CustomViewsAccess.choose;
     // In the customer shell this screen stays mounted (tab 6 of an
     // IndexedStack), so initState runs once: reload each time the tab opens.
     ref.listen<int>(navigationProvider, (previous, next) {
-      if (next == 6 && previous != 6) reloadCustomViewsData(ref);
+      if (next == 6 && previous != 6) _reload();
     });
     // Admin Panel page copy and banner; empty until it loads or when unset,
     // and the built-in copy is used in its place.
@@ -266,9 +311,13 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
                 children: [
                   GestureDetector(
                     onTap: () {
-                      if (currentStep > 0) {
+                      if (access == CustomViewsAccess.open &&
+                          currentStep > kFirstCustomViewsStep) {
                         ref.read(customViewsStepProvider.notifier).state =
                             currentStep - 1;
+                      } else if (Navigator.of(context).canPop()) {
+                        // Opened as its own page (from MY PROPERTIES).
+                        Navigator.of(context).pop();
                       } else {
                         // Return to previous tab contextually
                         final prevIndex = ref.read(previousNavigationProvider);
@@ -323,7 +372,7 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
                   ? _buildUnavailable(context)
                   : RefreshIndicator(
                 // Pull down to re-read the Admin Panel's Custom Views data.
-                onRefresh: () => reloadCustomViewsData(ref),
+                onRefresh: _reload,
                 child: SingleChildScrollView(
                   // Pull-to-refresh works on short pages too.
                   physics: const AlwaysScrollableScrollPhysics(),
@@ -391,8 +440,10 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
                         ),
                       ),
 
-                      // Overview Section
-                      Padding(
+                      // Overview Section (full width: the text stays on the
+                      // left when there is no button below it).
+                      Container(
+                        width: double.infinity,
                         padding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -422,7 +473,8 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
                               ),
                             ),
                             // Admin Panel CTA (customization_cta_text / _link).
-                            if (page.ctaText.isNotEmpty) ...[
+                            // Only for users with an allotted flat.
+                            if (hasFlats && page.ctaText.isNotEmpty) ...[
                               const SizedBox(height: 20),
                               _ctaButton(context, page),
                             ],
@@ -431,8 +483,23 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
                       ),
                       ],
 
-                      const SizedBox(height: 24),
+                      SizedBox(key: _wizardKey, height: 24),
 
+                      // Only an allotted flat can be customised. Without one
+                      // the page is just its picture and text; the locked card
+                      // stands in only when the admin has hidden those.
+                      if (access == CustomViewsAccess.none && page.isVisible)
+                        const SizedBox.shrink()
+                      else if (access != CustomViewsAccess.open)
+                        AllottedFlatGate(
+                          access: access,
+                          units:
+                              ref.watch(allottedUnitsProvider).valueOrNull ??
+                              const [],
+                          onOpen: _openFlat,
+                          onRetry: () => ref.invalidate(allottedUnitsProvider),
+                        )
+                      else ...[
                       // Journey Steps Track: Project/Unit -> Choose Materials
                       // -> Finalise (the Select Space step was removed; rooms
                       // are now tabs inside the materials step).
@@ -443,7 +510,7 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
                           children: [
                             _StepIconIndicator(
                               index: 0,
-                              title: 'PROJECT &\nUNIT',
+                              title: 'PROPERTY &\nUNIT',
                               icon: LucideIcons.building2,
                             ),
                             _StepIconIndicator(
@@ -486,18 +553,21 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
                         ),
                         child: Consumer(
                           builder: (context, ref, child) {
-                            final currentStepVal = ref.watch(
-                              customViewsStepProvider,
+                            // The flat is allotted, so Choose Materials is the
+                            // first step and there is no BACK to the property.
+                            final activeStep = ref.watch(
+                              customViewsActiveStepProvider,
                             );
-                            final activeStep = currentStepVal == -1
-                                ? 0
-                                : currentStepVal;
-                            // When the unit is allotted by admin (bookingId OR
-                            // allocationId present), project selection (step 0)
-                            // is locked, so Choose Materials (step 1) is the
-                            // first usable step and there is no BACK to it.
-                            final minStep =
-                                ref.watch(customViewsIsAllottedProvider) ? 1 : 0;
+                            final isFirstStep =
+                                activeStep == kFirstCustomViewsStep;
+                            // With several flats, BACK returns to the list.
+                            final canChangeFlat =
+                                (ref
+                                        .watch(allottedUnitsProvider)
+                                        .valueOrNull
+                                        ?.length ??
+                                    0) >
+                                1;
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -523,21 +593,23 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
                                     verticalDirection: VerticalDirection.up,
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      // Hidden entirely when the current step is
-                                      // the first usable one (web parity: no BACK
-                                      // on SELECT SPACE for an admin allotment).
-                                      if (activeStep > minStep) ...[
+                                      // Hidden on the first step, unless there
+                                      // is another flat to go back and choose.
+                                      if (!isFirstStep || canChangeFlat) ...[
                                         GestureDetector(
-                                          onTap: () =>
-                                              ref
-                                                      .read(
-                                                        customViewsStepProvider
-                                                            .notifier,
-                                                      )
-                                                      .state =
-                                                  activeStep - 1,
+                                          onTap: () => isFirstStep
+                                              ? closeAllottedUnit(ref)
+                                              : ref
+                                                        .read(
+                                                          customViewsStepProvider
+                                                              .notifier,
+                                                        )
+                                                        .state =
+                                                    activeStep - 1,
                                           child: Text(
-                                            'BACK',
+                                            isFirstStep
+                                                ? 'CHANGE FLAT'
+                                                : 'BACK',
                                             style: GoogleFonts.gelasio(
                                               fontSize: 10,
                                               fontWeight: FontWeight.w700,
@@ -553,27 +625,6 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
                                       ],
                                       GestureDetector(
                                         onTap: () {
-                                          // Rooms and finishes are per
-                                          // project: nothing to choose from
-                                          // until one is picked.
-                                          if (activeStep == 0 &&
-                                              (ref
-                                                      .read(
-                                                        customViewsProjectProvider,
-                                                      )
-                                                      ?.isEmpty ??
-                                                  true)) {
-                                            ScaffoldMessenger.of(context)
-                                              ..hideCurrentSnackBar()
-                                              ..showSnackBar(
-                                                const SnackBar(
-                                                  content: Text(
-                                                    'Please select a project first',
-                                                  ),
-                                                ),
-                                              );
-                                            return;
-                                          }
                                           if (activeStep < 2) {
                                             ref
                                                     .read(
@@ -624,6 +675,7 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
                           },
                         ),
                       ),
+                      ],
 
                       const SizedBox(height: 64),
                     ],
@@ -712,16 +764,18 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
       }
       return;
     }
-    // "/custom-views" (or empty) stays on this screen: users who can customise
-    // (an admin-allotted unit / a project context) begin the wizard; everyone
-    // else gets the enquiry form.
-    final canCustomise =
-        ref.read(customViewsIsAllottedProvider) ||
-        (ref.read(customViewsProjectProvider)?.isNotEmpty ?? false);
-    if (canCustomise) {
-      ref.read(customViewsStepProvider.notifier).state = 1;
-    } else if (context.mounted) {
-      _ConsultationSection._showConsultationDialog(context, ref);
+    // "/custom-views" (or empty) stays on this screen and goes to the wizard,
+    // or to the list of flats. The button is hidden without an allotted flat.
+    if (ref.read(customViewsAccessProvider) == CustomViewsAccess.open) {
+      ref.read(customViewsStepProvider.notifier).state = kFirstCustomViewsStep;
+    }
+    final wizard = _wizardKey.currentContext;
+    if (wizard != null) {
+      await Scrollable.ensureVisible(
+        wizard,
+        duration: const Duration(milliseconds: 400),
+        curve: Curves.easeOut,
+      );
     }
   }
 
@@ -730,8 +784,6 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
       duration: const Duration(milliseconds: 300),
       child: () {
         switch (step) {
-          case 0:
-            return const _ProjectSelectionStep(key: ValueKey(0));
           case 1:
             return const _MaterialsSelectionStep(key: ValueKey(1));
           case 2:
@@ -757,8 +809,7 @@ class _StepIconIndicator extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final currentStep = ref.watch(customViewsStepProvider);
-    final activeStep = currentStep == -1 ? 0 : currentStep;
+    final activeStep = ref.watch(customViewsActiveStepProvider);
 
     // Web logic: when the flat is allotted (bookingId OR allocationId), Step 0
     // is ALLOTTED and locked.
@@ -816,410 +867,6 @@ class _StepIconIndicator extends ConsumerWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-// ======================== Step 0 ========================
-class _ProjectSelectionStep extends ConsumerWidget {
-  const _ProjectSelectionStep({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final projectsAsync = ref.watch(projectsProvider);
-    final selectedProject = ref.watch(customViewsProjectProvider);
-    final selectedUnit = ref.watch(customViewsUnitProvider);
-    final scheme = Theme.of(context).colorScheme;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'PROJECT &\nUNIT',
-          style: GoogleFonts.gelasio(
-            fontSize: 28,
-            fontWeight: FontWeight.w500,
-            color: Theme.of(context).colorScheme.onSurface,
-            height: 1.1,
-          ),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          'Select your project and unit\nconfiguration',
-          style: GoogleFonts.inter(
-            fontSize: 12,
-            color: Theme.of(context).colorScheme.onSurface.withOpacity(0.68),
-            height: 1.5,
-          ),
-        ),
-        const SizedBox(height: 40),
-
-        if (ref.watch(customViewsIsAllottedProvider)) ...[
-          Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: scheme.onSurface.withOpacity(0.05),
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: scheme.onSurface.withOpacity(0.1)),
-            ),
-            child: Row(
-              children: [
-                const Icon(
-                  LucideIcons.checkCircle2,
-                  color: Colors.green,
-                  size: 20,
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'UNIT ALLOTTED',
-                        style: GoogleFonts.inter(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.green,
-                          letterSpacing: 1,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Your project and unit configuration are locked for this booking.',
-                        style: GoogleFonts.inter(
-                          fontSize: 11,
-                          color: scheme.onSurface.withOpacity(0.68),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 32),
-        ],
-
-        // Projects List
-        Row(
-          children: [
-            Icon(
-              LucideIcons.building2,
-              size: 14,
-              color: Theme.of(context).colorScheme.onSurface.withOpacity(0.7),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              'PROJECT SELECTION',
-              style: GoogleFonts.gelasio(
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 2,
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        projectsAsync.when(
-          data: (projects) => Column(
-            children: projects.map<Widget>((p) {
-              final isSelected = selectedProject == p['_id'];
-              final isDark = Theme.of(context).brightness == Brightness.dark;
-              return GestureDetector(
-                // A different project clears the previous one's rooms and
-                // finishes — they must never carry into this project's flat.
-                onTap: () =>
-                    selectCustomViewsProject(ref, p['_id']?.toString()),
-                child: Container(
-                  margin: const EdgeInsets.only(bottom: 16),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 20,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isSelected ? scheme.onSurface : scheme.surface,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: scheme.onSurface.withValues(
-                        alpha: isSelected ? 1 : 0.1,
-                      ),
-                    ),
-                    boxShadow: isSelected
-                        ? []
-                        : [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.03),
-                              blurRadius: 10,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            p['title']?.toUpperCase() ?? 'PROJECT',
-                            style: GoogleFonts.inter(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: isSelected
-                                  ? scheme.surface
-                                  : scheme.onSurface,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            p['location']?['name']?.toUpperCase() ?? 'LOCATION',
-                            style: GoogleFonts.gelasio(
-                              fontSize: 8,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 2,
-                              color: isSelected
-                                  ? scheme.surface.withValues(alpha: 0.7)
-                                  : scheme.onSurface.withValues(alpha: 0.54),
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (isSelected)
-                        Icon(
-                          LucideIcons.check,
-                          color: scheme.surface,
-                          size: 20,
-                        ),
-                    ],
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-          loading: () =>
-              const Center(child: CircularProgressIndicator.adaptive()),
-          error: (e, s) => Text('Error: $e'),
-        ),
-
-        const SizedBox(height: 40),
-
-        // Unit Config
-        Row(
-          children: [
-            Icon(
-              LucideIcons.layoutGrid,
-              size: 14,
-              color: Theme.of(context).colorScheme.onSurface.withOpacity(0.7),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              'UNIT CONFIGURATION',
-              style: GoogleFonts.gelasio(
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 2,
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: ['1 BHK', '2 BHK', '3 BHK', '5 BHK'].map((unit) {
-            final isSelected = selectedUnit == unit;
-            final isDark = Theme.of(context).brightness == Brightness.dark;
-            return GestureDetector(
-              onTap: () =>
-                  ref.read(customViewsUnitProvider.notifier).state = unit,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 14,
-                ),
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? Theme.of(context).colorScheme.onBackground
-                      : (isDark ? Colors.white : const Color(0xFF0C312B))
-                            .withOpacity(0.04),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: isSelected
-                        ? Theme.of(context).colorScheme.onBackground
-                        : (isDark ? Colors.white : const Color(0xFF0C312B))
-                              .withOpacity(0.1),
-                  ),
-                ),
-                child: Text(
-                  unit,
-                  style: GoogleFonts.inter(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 1,
-                    color: isSelected
-                        ? Theme.of(context).colorScheme.background
-                        : Theme.of(context).colorScheme.onSurface,
-                  ),
-                ),
-              ),
-            );
-          }).toList(),
-        ),
-
-        const SizedBox(height: 32),
-
-        // Web parity: Unit Number / Block-Tower / Wing fields with top divider.
-        Container(
-          padding: const EdgeInsets.only(top: 24),
-          decoration: BoxDecoration(
-            border: Border(
-              top: BorderSide(color: scheme.onSurface.withValues(alpha: 0.08)),
-            ),
-          ),
-          child: const Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: _UnitDetailField(
-                  label: 'UNIT NUMBER',
-                  hint: 'Enter Unit Number',
-                  field: _UnitField.number,
-                ),
-              ),
-              SizedBox(width: 12),
-              Expanded(
-                child: _UnitDetailField(
-                  label: 'BLOCK / TOWER',
-                  hint: 'Enter Block or Tower',
-                  field: _UnitField.block,
-                ),
-              ),
-              SizedBox(width: 12),
-              Expanded(
-                child: _UnitDetailField(
-                  label: 'WING',
-                  hint: 'Enter Wing',
-                  field: _UnitField.wing,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    ).animate().fadeIn();
-  }
-}
-
-// Web parity: which detail field this input maps to.
-enum _UnitField { number, block, wing }
-
-class _UnitDetailField extends ConsumerStatefulWidget {
-  final String label;
-  final String hint;
-  final _UnitField field;
-  const _UnitDetailField({
-    required this.label,
-    required this.hint,
-    required this.field,
-  });
-
-  @override
-  ConsumerState<_UnitDetailField> createState() => _UnitDetailFieldState();
-}
-
-class _UnitDetailFieldState extends ConsumerState<_UnitDetailField> {
-  late final TextEditingController _controller;
-
-  StateProvider<String?> get _provider {
-    switch (widget.field) {
-      case _UnitField.number:
-        return customViewsUnitNumberProvider;
-      case _UnitField.block:
-        return customViewsBlockProvider;
-      case _UnitField.wing:
-        return customViewsWingProvider;
-    }
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(text: ref.read(_provider));
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Fixed-height single-line label so all three inputs align on one row.
-        SizedBox(
-          height: 16,
-          child: Padding(
-            padding: const EdgeInsets.only(left: 4),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                widget.label,
-                maxLines: 1,
-                style: GoogleFonts.inter(
-                  fontSize: 9,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 1.2,
-                  color: scheme.onSurface.withValues(alpha: 0.65),
-                ),
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Container(
-          height: 44,
-          decoration: BoxDecoration(
-            color: (isDark ? Colors.white : const Color(0xFF0C312B)).withValues(
-              alpha: 0.03,
-            ),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: scheme.onSurface.withValues(alpha: 0.1)),
-          ),
-          alignment: Alignment.center,
-          child: TextField(
-            controller: _controller,
-            onChanged: (v) => ref.read(_provider.notifier).state = v,
-            style: GoogleFonts.inter(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: scheme.onSurface,
-            ),
-            decoration: InputDecoration(
-              isCollapsed: true,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-              filled: false,
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              hintText: widget.hint,
-              hintStyle: GoogleFonts.inter(
-                fontSize: 11,
-                fontWeight: FontWeight.w500,
-                color: scheme.onSurface.withValues(alpha: 0.68),
-              ),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }
@@ -1573,8 +1220,10 @@ class _MaterialsSelectionStep extends ConsumerWidget {
                         itemCount: options.length,
                         itemBuilder: (context, index) {
                           final opt = options[index];
-                          final isSelected =
-                              spaceSel[catId]?['name'] == opt['name'];
+                          final isSelected = isSameSelectionOption(
+                            spaceSel[catId],
+                            opt,
+                          );
 
                           return GestureDetector(
                             onTap: () {
@@ -1916,7 +1565,7 @@ class _FinaliseStep extends ConsumerWidget {
               ),
               // Web parity: Project / Unit Number / Configuration / Block / Wing.
               _SummaryRow(
-                label: 'Project',
+                label: 'Property',
                 value: projectsAsync.maybeWhen(
                   data: (p) => p.firstWhere(
                     (e) => e['_id'] == selectedProject,
@@ -1970,7 +1619,10 @@ class _FinaliseStep extends ConsumerWidget {
                         rows.add(
                           _SummaryRow(
                             label: '$key / ${catTitleFor(catId)}'.toUpperCase(),
-                            value: opt['name'].toString(),
+                            value: withMaterialCode(
+                              opt['name'].toString(),
+                              opt,
+                            ),
                           ),
                         );
                       }
@@ -1980,7 +1632,7 @@ class _FinaliseStep extends ConsumerWidget {
                     rows.add(
                       _SummaryRow(
                         label: catTitleFor(key).toUpperCase(),
-                        value: val['name'].toString(),
+                        value: withMaterialCode(val['name'].toString(), val),
                       ),
                     );
                   }
@@ -2028,11 +1680,18 @@ class _SummaryRow extends StatelessWidget {
               ),
             ),
           ),
-          Column(
+          const SizedBox(width: 12),
+          // A long material name wraps instead of overflowing the row.
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.sizeOf(context).width * 0.4,
+            ),
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
                 value.toUpperCase(),
+                textAlign: TextAlign.end,
                 style: GoogleFonts.inter(
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
@@ -2050,6 +1709,7 @@ class _SummaryRow extends StatelessWidget {
                   ),
                 ),
             ],
+          ),
           ),
         ],
       ),
@@ -2193,347 +1853,6 @@ class _PremiumMaterialsSection extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _ConsultationSection extends ConsumerWidget {
-  const _ConsultationSection();
-
-  static void _showConsultationDialog(BuildContext context, WidgetRef ref) {
-    final nameController = TextEditingController();
-    final phoneController = TextEditingController();
-    final emailController = TextEditingController();
-    bool isLoading = false;
-
-    showM4Dialog(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setState) => Dialog(
-          backgroundColor: Colors.transparent,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surface,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: Theme.of(context).colorScheme.onSurface.withOpacity(0.1),
-              ),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Book a Consultation',
-                      style: GoogleFonts.gelasio(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                        color: Theme.of(context).colorScheme.onSurface,
-                      ),
-                    ),
-                    GestureDetector(
-                      onTap: () => Navigator.pop(context),
-                      child: Icon(
-                        LucideIcons.x,
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.onSurface.withOpacity(0.54),
-                        size: 20,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Leave your details with us and our elite interior design team will be in touch shortly.',
-                  style: GoogleFonts.inter(
-                    fontSize: 10,
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.onSurface.withOpacity(0.54),
-                    height: 1.5,
-                  ),
-                ),
-                const SizedBox(height: 32),
-                _buildField(
-                  context,
-                  'Enter Full Name',
-                  LucideIcons.user,
-                  nameController,
-                  keyboardType: TextInputType.name,
-                  inputFormatters: Validators.nameFormatters,
-                ),
-                _buildField(
-                  context,
-                  'Enter Mobile Number',
-                  LucideIcons.phone,
-                  phoneController,
-                  keyboardType: TextInputType.phone,
-                  inputFormatters: Validators.phoneFormatters,
-                ),
-                _buildField(
-                  context,
-                  'Enter Email Address (Optional)',
-                  LucideIcons.mail,
-                  emailController,
-                  keyboardType: TextInputType.emailAddress,
-                  inputFormatters: Validators.emailFormatters,
-                ),
-                const SizedBox(height: 32),
-                GestureDetector(
-                  onTap: isLoading
-                      ? null
-                      : () async {
-                          final vErr =
-                              Validators.nameError(
-                                nameController.text,
-                                field: 'full name',
-                              ) ??
-                              Validators.phoneError(phoneController.text) ??
-                              (emailController.text.trim().isEmpty
-                                  ? null
-                                  : Validators.emailError(
-                                      emailController.text,
-                                    ));
-                          if (vErr != null) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                backgroundColor: const Color(0xFFC65B46),
-                                content: Text(vErr),
-                              ),
-                            );
-                            return;
-                          }
-
-                          setState(() => isLoading = true);
-                          try {
-                            final apiClient = ref.read(apiClientProvider);
-                            // Backend spec for the Custom Views enquiry lead:
-                            // project / interest / source / status are fixed
-                            // values; email is optional (omitted when blank).
-                            final email = emailController.text.trim();
-                            await apiClient.submitLead({
-                              'name': nameController.text.trim(),
-                              'phone': phoneController.text.trim(),
-                              if (email.isNotEmpty) 'email': email,
-                              'project': 'Custom View Interest',
-                              'interest': 'General Enquiry',
-                              // Server-side enum: source = online | cp |
-                              // walk-in | referral | other.
-                              'source': 'online',
-                              'status': 'NEW',
-                            });
-
-                            if (context.mounted) {
-                              Navigator.pop(context);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Consultation request sent successfully!',
-                                    style: GoogleFonts.inter(
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.background,
-                                    ),
-                                  ),
-                                  backgroundColor: Theme.of(
-                                    context,
-                                  ).colorScheme.onBackground,
-                                ),
-                              );
-                            }
-                          } catch (e) {
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Failed to submit request. Please try again.',
-                                    style: GoogleFonts.inter(
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.onError,
-                                    ),
-                                  ),
-                                  backgroundColor: Theme.of(
-                                    context,
-                                  ).colorScheme.error,
-                                ),
-                              );
-                            }
-                          } finally {
-                            if (context.mounted)
-                              setState(() => isLoading = false);
-                          }
-                        },
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(vertical: 18),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.onSurface,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    alignment: Alignment.center,
-                    child: isLoading
-                        ? SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator.adaptive(
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                Theme.of(context).colorScheme.surface,
-                              ),
-                              strokeWidth: 2,
-                            ),
-                          )
-                        : Text(
-                            'SEND REQUEST',
-                            style: GoogleFonts.gelasio(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: Theme.of(context).colorScheme.surface,
-                              letterSpacing: 2,
-                            ),
-                          ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  static Widget _buildField(
-    BuildContext context,
-    String label,
-    IconData icon,
-    TextEditingController controller, {
-    TextInputType keyboardType = TextInputType.text,
-    List<TextInputFormatter>? inputFormatters,
-  }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.onSurface.withOpacity(0.04),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: Theme.of(context).colorScheme.onSurface.withOpacity(0.08),
-        ),
-      ),
-      child: TextField(
-        controller: controller,
-        keyboardType: keyboardType,
-        inputFormatters: inputFormatters,
-        style: GoogleFonts.inter(
-          color: Theme.of(context).colorScheme.onSurface,
-          fontSize: 15,
-        ),
-        decoration: InputDecoration(
-          labelText: label,
-          labelStyle: GoogleFonts.inter(
-            color: Theme.of(context).colorScheme.onSurface.withOpacity(0.68),
-            fontSize: 11,
-          ),
-          prefixIcon: Icon(
-            icon,
-            color: Theme.of(context).colorScheme.onSurface.withOpacity(0.24),
-            size: 18,
-          ),
-          filled: false,
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 20,
-            vertical: 12,
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 24),
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(40),
-      ),
-      child: Column(
-        children: [
-          Text(
-            'GET IN TOUCH',
-            style: GoogleFonts.gelasio(
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 4,
-              color: Theme.of(context).colorScheme.onSurface.withOpacity(0.68),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'READY TO\nSTART\nYOUR\nJOURNEY?',
-            textAlign: TextAlign.center,
-            style: GoogleFonts.gelasio(
-              fontSize: 32,
-              fontWeight: FontWeight.w500,
-              color: Theme.of(context).colorScheme.onSurface,
-              height: 1.1,
-            ),
-          ),
-          const SizedBox(height: 24),
-          Text(
-            'Schedule a private session with our interior consultants at our Experience Centre in South Mumbai.',
-            textAlign: TextAlign.center,
-            style: GoogleFonts.inter(
-              fontSize: 12,
-              color: Theme.of(context).colorScheme.onSurface.withOpacity(0.54),
-              height: 1.5,
-            ),
-          ),
-          const SizedBox(height: 40),
-          GestureDetector(
-            onTap: () => _showConsultationDialog(context, ref),
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.onSurface,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              alignment: Alignment.center,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    LucideIcons.phone,
-                    size: 16,
-                    color: Theme.of(context).colorScheme.surface,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'BOOK A CONSULTATION',
-                    style: GoogleFonts.inter(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: Theme.of(context).colorScheme.surface,
-                      letterSpacing: 1,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

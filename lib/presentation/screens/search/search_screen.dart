@@ -536,7 +536,7 @@ class _ResultCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final imageUrl = _resolveImage();
-    final title = project['title']?.toString() ?? 'M4 PROJECT';
+    final title = project['title']?.toString() ?? 'M4 PROPERTY';
     final status = project['status']?.toString() ?? '';
     final locationFull = project['location']?['name']?.toString() ?? '';
     final locationShort = locationFull.split(',').first.trim().isEmpty

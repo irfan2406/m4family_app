@@ -21,7 +21,7 @@ class CpBookingStartScreen extends ConsumerWidget {
     final textPrimary = isDark ? Colors.white : const Color(0xFF0C312B);
 
     final projectTitle =
-        (project is Map ? project['title'] : null)?.toString() ?? 'Project';
+        (project is Map ? project['title'] : null)?.toString() ?? 'Property';
 
     final List<Map<String, dynamic>> options = [
       {

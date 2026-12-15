@@ -26,6 +26,19 @@ class _RecordingApi extends ApiClient {
   final Map<String, dynamic>? body;
   final List<Map<String, dynamic>> calls = [];
 
+  /// The wizard opens only for a flat in the user's own allotted list.
+  @override
+  Future<Response> getMyUnits() async => Response(
+    requestOptions: RequestOptions(path: '/api/customization/my-units'),
+    statusCode: 200,
+    data: {
+      'status': true,
+      'data': [
+        {'type': 'Booking', 'bookingId': 'b1', 'projectId': 'p1'},
+      ],
+    },
+  );
+
   @override
   Future<Response> submitCustomViews(Map<String, dynamic> data) async {
     calls.add(data);
@@ -83,6 +96,7 @@ void main() {
             ],
           ),
           customViewsStepProvider.overrideWith((ref) => 2),
+          customViewsBookingIdProvider.overrideWith((ref) => 'b1'),
           customViewsProjectProvider.overrideWith((ref) => 'p1'),
           customViewsUnitProvider.overrideWith((ref) => '1 BHK'),
           customViewsUnitNumberProvider.overrideWith((ref) => 'A-0101'),

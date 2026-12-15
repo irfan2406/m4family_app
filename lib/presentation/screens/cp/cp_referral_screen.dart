@@ -655,7 +655,7 @@ class _CpReferralScreenState extends ConsumerState<CpReferralScreen> {
                   const SizedBox(height: 32),
 
                   // Project selector
-                  _buildFormLabel('SELECT PROJECT', scheme),
+                  _buildFormLabel('SELECT PROPERTY', scheme),
                   const SizedBox(height: 10),
                   Consumer(
                     builder: (ctx, ref, _) {
@@ -673,7 +673,8 @@ class _CpReferralScreenState extends ConsumerState<CpReferralScreen> {
                             ),
                           ),
                         ),
-                        error: (_, __) => const Text('Could not load projects'),
+                        error: (_, __) =>
+                            const Text('Could not load properties'),
                         data: (projects) {
                           return Container(
                             height: 56,
@@ -684,7 +685,7 @@ class _CpReferralScreenState extends ConsumerState<CpReferralScreen> {
                                 isExpanded: true,
                                 value: selectedProjectId,
                                 hint: Text(
-                                  'SELECT PROJECT',
+                                  'SELECT PROPERTY',
                                   style: GoogleFonts.inter(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w500,
@@ -709,7 +710,7 @@ class _CpReferralScreenState extends ConsumerState<CpReferralScreen> {
                                       DropdownMenuItem(
                                         value: p['_id'].toString(),
                                         child: Text(
-                                          (p['title'] ?? 'Project')
+                                          (p['title'] ?? 'Property')
                                               .toString()
                                               .toUpperCase(),
                                           style: GoogleFonts.inter(
@@ -771,7 +772,7 @@ class _CpReferralScreenState extends ConsumerState<CpReferralScreen> {
                               // behind it, so the user saw nothing.
                               showTopToast(
                                 ctx,
-                                vErr ?? 'Please select a project',
+                                vErr ?? 'Please select a property',
                               );
                               return;
                             }

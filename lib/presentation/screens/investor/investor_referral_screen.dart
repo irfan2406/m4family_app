@@ -146,14 +146,14 @@ class _InvestorReferralScreenState
           ?.toString() ??
       'REFERRAL';
   String _refProject(dynamic r) {
-    if (r is! Map) return 'M4 PROJECT';
+    if (r is! Map) return 'M4 PROPERTY';
     final pid = r['projectId'];
     final proj =
         r['project'] ??
         r['projectName'] ??
         (pid is Map ? (pid['title'] ?? pid['name']) : null);
     final s = proj?.toString();
-    return (s == null || s.isEmpty) ? 'M4 PROJECT' : s;
+    return (s == null || s.isEmpty) ? 'M4 PROPERTY' : s;
   }
 
   String _refPhone(dynamic r) =>
@@ -1113,7 +1113,7 @@ class _InvestorReferralScreenState
                     const SizedBox(height: 32),
 
                     // Project selector
-                    _formLabel('SELECT PROJECT', textPrimary),
+                    _formLabel('SELECT PROPERTY', textPrimary),
                     const SizedBox(height: 10),
                     Consumer(
                       builder: (ctx, ref, _) {
@@ -1143,7 +1143,7 @@ class _InvestorReferralScreenState
                             padding: const EdgeInsets.symmetric(horizontal: 20),
                             decoration: _inputBox(isDark, textPrimary),
                             child: Text(
-                              'COULD NOT LOAD PROJECTS',
+                              'COULD NOT LOAD PROPERTIES',
                               style: GoogleFonts.inter(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w500,
@@ -1159,7 +1159,7 @@ class _InvestorReferralScreenState
                                 if ((p['_id']?.toString() ?? '').isNotEmpty)
                                   MapEntry(
                                     p['_id'].toString(),
-                                    (p['title'] ?? p['name'] ?? 'PROJECT')
+                                    (p['title'] ?? p['name'] ?? 'PROPERTY')
                                         .toString()
                                         .toUpperCase(),
                                   ),
@@ -1196,7 +1196,7 @@ class _InvestorReferralScreenState
                                     children: [
                                       Expanded(
                                         child: Text(
-                                          selectedTitle ?? 'SELECT PROJECT',
+                                          selectedTitle ?? 'SELECT PROPERTY',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: GoogleFonts.inter(
@@ -1283,7 +1283,7 @@ class _InvestorReferralScreenState
                               if (selectedProjectId == null) {
                                 showTopToast(
                                   ctx,
-                                  'Please select a project to proceed',
+                                  'Please select a property to proceed',
                                 );
                                 return;
                               }

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:lucide_icons/lucide_icons.dart';
 import 'package:m4_mobile/core/network/api_client.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/screens/cp/cp_profile_screen.dart';
@@ -92,6 +93,26 @@ void main() {
 
     expect(find.text('EMPLOYEE MANAGEMENT'), findsOneWidget);
     expect(find.text('4 employees · Priya, Amit, Neha +1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('quick action icons are solid, not faded', (tester) async {
+    await pump(tester, _FakeApi());
+
+    final onSurface = Theme.of(
+      tester.element(find.text('QUICK ACTIONS')),
+    ).colorScheme.onSurface;
+    for (final icon in const [
+      LucideIcons.building2,
+      LucideIcons.calendar,
+      LucideIcons.clipboardList,
+      LucideIcons.mapPin,
+    ]) {
+      final widget = tester.widget<Icon>(find.byIcon(icon));
+      expect(widget.color, onSurface);
+      expect(widget.size, 24);
+      expect(widget.shadows, hasLength(4));
+    }
     expect(tester.takeException(), isNull);
   });
 }

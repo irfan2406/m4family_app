@@ -691,8 +691,19 @@ class _CpProfileScreenState extends ConsumerState<CpProfileScreen> {
                       alignment: Alignment.center,
                       child: Icon(
                         icon,
-                        size: 20,
-                        color: scheme.onSurface.withValues(alpha: 0.55),
+                        size: 24,
+                        color: scheme.onSurface,
+                        // The icon font has a single thin weight: copies a
+                        // fraction of a point to each side thicken the lines.
+                        shadows: [
+                          for (final offset in const [
+                            Offset(0.2, 0),
+                            Offset(-0.2, 0),
+                            Offset(0, 0.2),
+                            Offset(0, -0.2),
+                          ])
+                            Shadow(color: scheme.onSurface, offset: offset),
+                        ],
                       ),
                     ),
                   ),

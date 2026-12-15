@@ -134,14 +134,14 @@ class _InvestorReferralClosedScreenState
       'Referral';
 
   String _project(dynamic r) {
-    if (r is! Map) return 'M4 Project';
+    if (r is! Map) return 'M4 Property';
     final pid = r['projectId'];
     final proj =
         r['project'] ??
         r['projectName'] ??
         (pid is Map ? (pid['title'] ?? pid['name']) : null);
     final s = proj?.toString();
-    return (s == null || s.isEmpty) ? 'M4 Project' : s;
+    return (s == null || s.isEmpty) ? 'M4 Property' : s;
   }
 
   String _unitConfig(dynamic r) {

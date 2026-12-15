@@ -1734,7 +1734,7 @@ class _GuestDashboardScreenState extends ConsumerState<GuestDashboardScreen> {
                   children: [
                     _buildConnectItem(
                       LucideIcons.building2,
-                      'EXPLORE PROJECTS',
+                      'EXPLORE PROPERTIES',
                       'Browse our portfolio of properties',
                       () => Navigator.push(
                         context,

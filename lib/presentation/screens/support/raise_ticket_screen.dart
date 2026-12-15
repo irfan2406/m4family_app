@@ -51,7 +51,7 @@ class _RaiseTicketScreenState extends ConsumerState<RaiseTicketScreen> {
   // Web parity: value -> display label.
   static const _categories = <String, String>{
     'Billing': 'PAYMENT & BILLING',
-    'Project': 'PROJECT / POSSESSION',
+    'Project': 'PROPERTY / POSSESSION',
     'Technical': 'LEGAL & TECHNICAL',
     'Other': 'GENERAL QUERY',
   };

@@ -179,7 +179,7 @@ class _CommunityProjectsListScreenState
                             ),
                             const SizedBox(height: 10),
                             Text(
-                              'DISCOVER ALL PROJECTS IN THIS COMMUNITY',
+                              'DISCOVER ALL PROPERTIES IN THIS COMMUNITY',
                               style: GoogleFonts.gelasio(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w700,
@@ -445,7 +445,7 @@ class _EmptyState extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           Text(
-            'NO PROJECTS FOUND IN THIS COMMUNITY',
+            'NO PROPERTIES FOUND IN THIS COMMUNITY',
             textAlign: TextAlign.center,
             style: GoogleFonts.gelasio(
               fontSize: 12,
@@ -514,7 +514,7 @@ class _ErrorState extends StatelessWidget {
             ),
             const SizedBox(height: 18),
             Text(
-              'UNABLE TO LOAD PROJECTS',
+              'UNABLE TO LOAD PROPERTIES',
               textAlign: TextAlign.center,
               style: GoogleFonts.gelasio(
                 fontSize: 12,

@@ -630,7 +630,7 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
                         // occupying space but painting nothing.
                         Expanded(
                           child: _SectionHeader(
-                            title: 'Projects',
+                            title: 'Properties',
                             subtitle:
                                 'Explore ${_community['title']?.toString() ?? 'Community'} Masterpieces',
                           ),
@@ -1136,7 +1136,7 @@ class CommunityProjectsScreen extends ConsumerWidget {
                 children: [
                   _SectionHeader(
                     title: community['title']?.toString().toUpperCase() ?? '',
-                    subtitle: 'DISCOVER ALL PROJECTS IN THIS COMMUNITY',
+                    subtitle: 'DISCOVER ALL PROPERTIES IN THIS COMMUNITY',
                   ),
                 ],
               ),

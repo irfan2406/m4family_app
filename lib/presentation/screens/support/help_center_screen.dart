@@ -53,7 +53,7 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
         {
           'q': 'What is the token amount for booking?',
           'a':
-              'The token amount varies by project. Typically it is 1% of the property value or ₹1 Lakh, whichever is lower.',
+              'The token amount varies by property. Typically it is 1% of the property value or ₹1 Lakh, whichever is lower.',
         },
       ],
     },

@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:m4_mobile/presentation/widgets/main_shell.dart';
+import 'package:m4_mobile/presentation/providers/allotted_units_provider.dart';
 import 'package:m4_mobile/presentation/providers/custom_views_provider.dart';
 import 'package:m4_mobile/presentation/providers/my_custom_views_provider.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_dialogs.dart';
@@ -22,21 +23,6 @@ class MyCustomViewsScreen extends ConsumerStatefulWidget {
   @override
   ConsumerState<MyCustomViewsScreen> createState() =>
       _MyCustomViewsScreenState();
-}
-
-/// First of [keys] that the record actually carries a value for, else null.
-/// The unit payload names these differently depending on where the record was
-/// created, and an empty string must read as "absent" so the summary can fall
-/// back to N/A rather than printing a blank row.
-String? _firstValue(dynamic record, List<String> keys) {
-  if (record is! Map) return null;
-  for (final key in keys) {
-    final value = record[key];
-    if (value == null) continue;
-    final text = value.toString().trim();
-    if (text.isNotEmpty && text.toUpperCase() != 'N/A') return text;
-  }
-  return null;
 }
 
 class _MyCustomViewsScreenState extends ConsumerState<MyCustomViewsScreen> {
@@ -588,7 +574,7 @@ class _UnitCard extends ConsumerWidget {
                       ),
                       Text(
                         unit['projectName']?.toString().toUpperCase() ??
-                            'M4 PROJECT',
+                            'M4 PROPERTY',
                         style: GoogleFonts.inter(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
@@ -618,7 +604,7 @@ class _UnitCard extends ConsumerWidget {
               children: [
                 // Web parity: Project / Unit No. / Config (status is in the badge).
                 _DetailItem(
-                  label: 'PROJECT',
+                  label: 'PROPERTY',
                   value: unit['projectName']?.toString() ?? 'N/A',
                   isDark: isDark,
                 ),
@@ -642,109 +628,20 @@ class _UnitCard extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
             child: InkWell(
               onTap: () {
-                final project = unit['projectId'];
-                final unitNo = unit['unitNumber'];
-                final config = unit['config'];
-                // Backend spec (3 Dec 2026): each my-units row has a `type`.
-                // For "Allocation" the row's id is sent as allocationId; for
-                // "Booking" / "Investor" it is sent as bookingId.
-                final rowType = (unit['type'] ?? '').toString().toLowerCase();
-                final isAllocation = rowType == 'allocation';
-                final allocationId = isAllocation
-                    ? (unit['allocationId'] ?? unit['id'] ?? unit['_id'])
-                          ?.toString()
-                    : null;
-                final bookingId = isAllocation
-                    ? null
-                    : (unit['bookingId'] ?? unit['id'] ?? unit['_id'])
-                          ?.toString();
-                final currentStatus =
-                    unit['customizationStatus'] ?? 'NOT_STARTED';
-
-                const int modificationLimit = 2;
-                const int daysLimit = 30;
-                final int modCount = unit['modificationCount'] ?? 0;
-                final String? allotmentDate = unit['allotmentDate'];
-
-                bool isBreachedCount = modCount >= modificationLimit;
-                bool isBreachedTime = false;
-                if (allotmentDate != null) {
-                  final allotment = DateTime.tryParse(allotmentDate);
-                  if (allotment != null) {
-                    final daysPassed = DateTime.now()
-                        .difference(allotment)
-                        .inDays;
-                    if (daysPassed > daysLimit) isBreachedTime = true;
-                  }
+                final reason = allottedUnitLockReason(unit as Map);
+                if (reason != null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(reason),
+                      backgroundColor: Colors.redAccent,
+                    ),
+                  );
+                  return;
                 }
 
-                if ([
-                  'SUBMITTED',
-                  'APPROVED',
-                  'COMPLETED',
-                ].contains(currentStatus)) {
-                  if (isBreachedCount) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Maximum modification limit reached (2 revisions).',
-                        ),
-                        backgroundColor: Colors.redAccent,
-                      ),
-                    );
-                    return;
-                  }
-                  if (isBreachedTime) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'The 30-day modification window has expired.',
-                        ),
-                        backgroundColor: Colors.redAccent,
-                      ),
-                    );
-                    return;
-                  }
-                }
-
-                ref.read(customViewsBookingIdProvider.notifier).state =
-                    bookingId;
-                ref.read(customViewsAllocationIdProvider.notifier).state =
-                    allocationId;
-                // The unit's OWN project (the id may also arrive under
-                // `project`); switching clears the previous project's rooms.
-                selectCustomViewsProject(
-                  ref,
-                  customViewsProjectIdOf(project ?? unit['project']),
-                );
-                ref.read(customViewsActiveSpaceProvider.notifier).state = null;
-                ref.read(customViewsUnitNumberProvider.notifier).state = unitNo
-                    ?.toString();
-                ref.read(customViewsUnitProvider.notifier).state =
-                    config ?? '3 BHK';
-                // Carried over too, or the summary's Block / Tower and Wing
-                // rows fall back to their null default and read N/A. A unit
-                // stores this as block on the CustomView record and as
-                // tower in inventory.
-                ref.read(customViewsBlockProvider.notifier).state = _firstValue(
-                  unit,
-                  const ['block', 'tower', 'blockTower', 'towerName'],
-                );
-                ref.read(customViewsWingProvider.notifier).state = _firstValue(
-                  unit,
-                  const ['wing', 'wingName'],
-                );
-                ref.read(customViewsEditModeProvider.notifier).state = [
-                  'SUBMITTED',
-                  'APPROVED',
-                  'COMPLETED',
-                ].contains(currentStatus);
-                ref.read(customViewsSelectionsProvider.notifier).state = {};
-
-                // The unit is already allotted here — project, unit and config
-                // are set just above and the wizard locks them — so open on
-                // SELECT SPACE rather than the ALLOTTED step.
-                ref.read(customViewsStepProvider.notifier).state = 1;
+                // Sets the unit's own property, number and type, which the
+                // wizard then locks, and opens on CHOOSE MATERIALS.
+                openAllottedUnit(ref, unit);
 
                 if (context.canPop()) {
                   // Reached as a pushed route (from MY PROPERTIES): push the
@@ -1163,7 +1060,7 @@ class _DetailDialog {
                                                 const SizedBox(height: 2),
                                                 Text(
                                                   name.toUpperCase(),
-                                                  maxLines: 1,
+                                                  maxLines: 2,
                                                   overflow:
                                                       TextOverflow.ellipsis,
                                                   style: GoogleFonts.inter(
@@ -1190,7 +1087,9 @@ class _DetailDialog {
                                     selections,
                                     categoryNames,
                                   )) {
-                                    rows.add(specCard(r.label, r.material));
+                                    rows.add(
+                                      specCard(r.label, r.materialWithCode),
+                                    );
                                   }
                                   return rows;
                                 })(),
@@ -1303,12 +1202,13 @@ class _DetailDialog {
                                         // explicitly (null when absent) so a
                                         // previous selection never leaks in.
                                         ref
-                                                .read(
-                                                  customViewsAllocationIdProvider
-                                                      .notifier,
-                                                )
-                                                .state =
-                                            req['allocationId']?.toString();
+                                            .read(
+                                              customViewsAllocationIdProvider
+                                                  .notifier,
+                                            )
+                                            .state = customViewsRecordId(
+                                          req['allocationId'],
+                                        );
                                         // Clears another project's rooms;
                                         // this request's own values follow.
                                         selectCustomViewsProject(ref, project);

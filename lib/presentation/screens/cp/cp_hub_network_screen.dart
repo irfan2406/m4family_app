@@ -75,7 +75,7 @@ class _CpHubNetworkScreenState extends ConsumerState<CpHubNetworkScreen> {
         'type': 'Exclusive',
       },
       {
-        'title': 'Q3 Project Walkthrough',
+        'title': 'Q3 Property Walkthrough',
         'date': 'Oct 10, 2024',
         'location': 'Aura Heights Site',
         'type': 'Site Visit',

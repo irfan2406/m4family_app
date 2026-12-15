@@ -365,7 +365,7 @@ class _InvestorProjectDetailScreenState
   // ─── Inquiry modal ─────────────────────────────────────────────────────────
   void _openInquiry(String type, {String? planName}) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final title = _project?['title']?.toString() ?? 'this project';
+    final title = _project?['title']?.toString() ?? 'this property';
     _prefillFromAuth();
 
     String localType = type;
@@ -947,7 +947,7 @@ class _InvestorProjectDetailScreenState
                   ),
                   const SizedBox(height: 20),
                   Text(
-                    'PROJECT NOT FOUND',
+                    'PROPERTY NOT FOUND',
                     style: GoogleFonts.inter(
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
@@ -957,7 +957,7 @@ class _InvestorProjectDetailScreenState
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    'The project you are looking for might have been moved or is no longer active.',
+                    'The property you are looking for might have been moved or is no longer active.',
                     textAlign: TextAlign.center,
                     style: GoogleFonts.inter(
                       fontSize: 11,
@@ -1188,7 +1188,7 @@ class _InvestorProjectDetailScreenState
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            (project['title']?.toString() ?? 'Project Name').toUpperCase(),
+            (project['title']?.toString() ?? 'Property Name').toUpperCase(),
             style: GoogleFonts.gelasio(
               color: isDark ? Colors.white : const Color(0xFF0C312B),
               fontSize: 32,
@@ -1402,7 +1402,7 @@ class _InvestorProjectDetailScreenState
     );
   }
 
-  /// The project's media / downloadable assets — PROJECT FLYER, PROJECT
+  /// The project's media / downloadable assets — PROPERTY FLYER, PROPERTY
   /// BROCHURE, the WALKTHROUGH card and any DOCUMENTS. Shown BELOW the Amenities
   /// section (not under the Overview text). The standalone 360° tour card was
   /// removed; the 360° view still lives in the hero thumbnails.
@@ -1431,7 +1431,7 @@ class _InvestorProjectDetailScreenState
         children: [
           if (hasFlyer)
             _AssetCard(
-              title: 'PROJECT FLYER',
+              title: 'PROPERTY FLYER',
               subtitle: 'HIGH RES • PDF',
               icon: LucideIcons.fileText,
               isDark: isDark,
@@ -1441,7 +1441,7 @@ class _InvestorProjectDetailScreenState
           if (hasBrochure) ...[
             if (hasFlyer) const SizedBox(height: 16),
             _AssetCard(
-              title: 'PROJECT BROCHURE',
+              title: 'PROPERTY BROCHURE',
               subtitle: 'SHOWCASE • PDF',
               icon: LucideIcons.layers,
               isDark: isDark,
@@ -1869,7 +1869,7 @@ class _InvestorProjectDetailScreenState
                           ),
                           const SizedBox(height: 20),
                           Text(
-                            'As the project progresses, significant milestones are reached, showcasing our team\'s dedication and expertise. We are steadily moving closer to our completion goal, ensuring quality and safety at every step.',
+                            'As the property progresses, significant milestones are reached, showcasing our team\'s dedication and expertise. We are steadily moving closer to our completion goal, ensuring quality and safety at every step.',
                             maxLines: _showFullProgress ? null : 3,
                             overflow: _showFullProgress
                                 ? TextOverflow.visible
@@ -2342,7 +2342,7 @@ class _InvestorProjectDetailScreenState
                     ),
                     child: Center(
                       child: Text(
-                        'INVEST IN THIS PROJECT NOW',
+                        'INVEST IN THIS PROPERTY NOW',
                         style: GoogleFonts.gelasio(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,

@@ -22,10 +22,14 @@ class SelectionRow {
   /// Chosen option / material, e.g. "Italian Marble".
   final String material;
 
+  /// [material] with its code, e.g. "Tiles · 003" — names are not unique.
+  final String materialWithCode;
+
   const SelectionRow({
     required this.room,
     required this.category,
     required this.material,
+    required this.materialWithCode,
   });
 
   /// "Room → Category", or just "Category" when there is no room.
@@ -79,6 +83,7 @@ List<SelectionRow> buildSelectionRows(Map? selections, Map? categoryNames) {
               room: k,
               category: resolveCategory(catId.toString()),
               material: material,
+              materialWithCode: withMaterialCode(material, opt),
             ),
           );
         }
@@ -92,6 +97,7 @@ List<SelectionRow> buildSelectionRows(Map? selections, Map? categoryNames) {
             room: '',
             category: resolveCategory(k),
             material: material,
+            materialWithCode: withMaterialCode(material, val),
           ),
         );
       }
@@ -99,4 +105,44 @@ List<SelectionRow> buildSelectionRows(Map? selections, Map? categoryNames) {
   });
 
   return rows;
+}
+
+/// [name] followed by the option's material code: "Tiles · 003". Just [name]
+/// when there is no code, or when the admin already wrote it into the name.
+String withMaterialCode(String name, dynamic option) {
+  final code = option is Map
+      ? (option['materialCode'] ?? '').toString().trim()
+      : '';
+  final label = name.trim();
+  final inName = RegExp(
+    '(^|[^a-z0-9])${RegExp.escape(code)}(\$|[^a-z0-9])',
+    caseSensitive: false,
+  ).hasMatch(label);
+  if (code.isEmpty || inName) {
+    return label;
+  }
+  return label.isEmpty ? code : '$label · $code';
+}
+
+/// True when [saved] (the chosen option) is the catalogue option [option].
+///
+/// Compared by `_id`, as on the web: the admin may give every material in a
+/// category the same name (four tiles all called "Tiles"), so a name match
+/// ticks all of them. A record saved without an id is matched on everything
+/// that tells two materials apart.
+bool isSameSelectionOption(dynamic saved, dynamic option) {
+  if (saved is! Map || option is! Map) return false;
+  String text(dynamic v) => (v ?? '').toString().trim();
+
+  final savedId = text(saved['_id']);
+  final optionId = text(option['_id']);
+  if (savedId.isNotEmpty && optionId.isNotEmpty) return savedId == optionId;
+
+  return text(option['name']).isNotEmpty &&
+      [
+        'name',
+        'materialCode',
+        'image',
+        'colorCode',
+      ].every((k) => text(saved[k]) == text(option[k]));
 }

@@ -555,7 +555,7 @@ class _GuestProjectDetailScreenState
   ]) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final planName = plan is Map ? plan['name']?.toString() : plan?.toString();
-    final projectTitle = project?['title'] ?? 'this project';
+    final projectTitle = project?['title'] ?? 'this property';
 
     final authUser = ref.read(authProvider).user;
     if (authUser != null) {
@@ -1371,7 +1371,7 @@ class _GuestProjectDetailScreenState
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        (project?['title']?.toString() ?? 'Project Name')
+                        (project?['title']?.toString() ?? 'Property Name')
                             .toUpperCase(),
                         // Web parity: heavy sans title, not serif.
                         style: GoogleFonts.gelasio(
@@ -1530,7 +1530,7 @@ class _GuestProjectDetailScreenState
 
   /// Pinned bar after the hero scrolls away — keeps back + title visible.
   Widget _buildStickyHeader(dynamic project, bool isDark) {
-    final title = (project?['title']?.toString() ?? 'Project').toUpperCase();
+    final title = (project?['title']?.toString() ?? 'Property').toUpperCase();
     final top = MediaQuery.of(context).padding.top;
     return Positioned(
       top: 0,
@@ -1916,7 +1916,7 @@ class _GuestProjectDetailScreenState
                 _showMediaLightbox(real, 'IMAGE', initialIndex: start);
               }
             },
-            projectName: project?['title'] ?? 'PROJECT',
+            projectName: project?['title'] ?? 'PROPERTY',
             // Web parity: a real phase with no uploaded photo still shows a
             // construction image rather than a blank tile. (The "NO PHASES
             // RECORDED" state, for when there are no phases at all, is kept.)
@@ -3137,7 +3137,7 @@ class _ConstructionDashboardCard extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'As the project progresses, significant milestones are reached, showcasing our team\'s dedication and expertise. We are steadily moving closer to our completion goal, ensuring quality and safety at every step. Each phase is handled with precision to meet our luxury standards and timeline.',
+                          'As the property progresses, significant milestones are reached, showcasing our team\'s dedication and expertise. We are steadily moving closer to our completion goal, ensuring quality and safety at every step. Each phase is handled with precision to meet our luxury standards and timeline.',
                           maxLines: showFullProgress ? null : 3,
                           overflow: showFullProgress
                               ? TextOverflow.visible

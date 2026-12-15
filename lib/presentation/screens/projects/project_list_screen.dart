@@ -80,17 +80,28 @@ Widget _projListImage(
     maxHeightDiskCache: isCopy ? null : 1600,
     imageUrl: sizedUrl,
     fit: effFit,
-    placeholder: (context, u) => blurPlaceholder(
-      url,
-      fit: effFit,
-      orElse: const ImageLoadingShimmer(),
-    ),
+    placeholder: (context, u) =>
+        blurPlaceholder(url, fit: effFit, orElse: const ImageLoadingShimmer()),
     errorWidget: (context, u, e) => errorBox(),
   );
 }
 
 /// The three project states, in the order the filter control shows them.
 const List<String> _projectFilters = ['Ongoing', 'Upcoming', 'Completed'];
+
+/// True when any REFINE SEARCH filter is selected (the status tab is not one).
+bool _refineFiltersOn(WidgetRef ref) =>
+    ref.watch(selectedLocationsProvider).isNotEmpty ||
+    ref.watch(selectedTypesProvider).isNotEmpty ||
+    ref.watch(selectedConfigsProvider).isNotEmpty ||
+    ref.watch(selectedAreasProvider).isNotEmpty;
+
+void _clearRefineFilters(WidgetRef ref) {
+  ref.read(selectedLocationsProvider.notifier).state = [];
+  ref.read(selectedTypesProvider.notifier).state = [];
+  ref.read(selectedConfigsProvider.notifier).state = [];
+  ref.read(selectedAreasProvider.notifier).state = [];
+}
 
 /// Channel Partner catalog: set [cpCatalogMode] so back + detail routes match web `/cp/projects`.
 class ProjectListScreen extends ConsumerWidget {
@@ -136,7 +147,6 @@ class ProjectListScreen extends ConsumerWidget {
       "PENTHOUSE",
     ];
     final areaOptions = ["< 1000", "1000 - 2000", "2000 - 4000", "4000 +"];
-    const budgetOptions = ["< 5 Cr", "5 - 10 Cr", "10 - 20 Cr", "20 Cr +"];
 
     showM4Sheet(
       context: context,
@@ -235,9 +245,6 @@ class ProjectListScreen extends ConsumerWidget {
                               final selectedTypes = ref.watch(
                                 selectedTypesProvider,
                               );
-                              final selectedBudgets = ref.watch(
-                                selectedBudgetsProvider,
-                              );
 
                               return ListView(
                                 padding: const EdgeInsets.fromLTRB(
@@ -262,28 +269,6 @@ class ProjectListScreen extends ConsumerWidget {
                                       ref
                                               .read(
                                                 selectedLocationsProvider
-                                                    .notifier,
-                                              )
-                                              .state =
-                                          current;
-                                    },
-                                  ),
-                                  const SizedBox(height: 32),
-                                  _FilterSection(
-                                    title: 'BUDGET',
-                                    options: budgetOptions,
-                                    selectedOptions: selectedBudgets,
-                                    onToggle: (val) {
-                                      final current = List<String>.from(
-                                        ref.read(selectedBudgetsProvider),
-                                      );
-                                      if (current.contains(val))
-                                        current.remove(val);
-                                      else
-                                        current.add(val);
-                                      ref
-                                              .read(
-                                                selectedBudgetsProvider
                                                     .notifier,
                                               )
                                               .state =
@@ -370,31 +355,50 @@ class ProjectListScreen extends ConsumerWidget {
                             24,
                             12 + MediaQuery.of(context).padding.bottom,
                           ),
-                          child: SizedBox(
-                            width: double.infinity,
-                            height: 64,
-                            child: ElevatedButton(
-                              onPressed: () => Navigator.pop(context),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: isDark
-                                    ? Colors.white
-                                    : const Color(0xFF0C312B),
-                                foregroundColor: isDark
-                                    ? Colors.black
-                                    : const Color(0xFFF4EFE3),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(20),
+                          child: Row(
+                            children: [
+                              // Deselects everything and stays open, so new
+                              // filters can be picked straight away.
+                              const Expanded(
+                                flex: 2,
+                                child: _ClearFiltersButton(),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                flex: 3,
+                                child: SizedBox(
+                                  height: 64,
+                                  child: ElevatedButton(
+                                    onPressed: () => Navigator.pop(context),
+                                    style: ElevatedButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                      ),
+                                      backgroundColor: isDark
+                                          ? Colors.white
+                                          : const Color(0xFF0C312B),
+                                      foregroundColor: isDark
+                                          ? Colors.black
+                                          : const Color(0xFFF4EFE3),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(20),
+                                      ),
+                                    ),
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        'APPLY SEARCH MATRIX',
+                                        style: GoogleFonts.gelasio(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: 1.5,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
-                              child: Text(
-                                'APPLY SEARCH MATRIX',
-                                style: GoogleFonts.gelasio(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 1.5,
-                                ),
-                              ),
-                            ),
+                            ],
                           ),
                         ),
                       ],
@@ -418,12 +422,7 @@ class ProjectListScreen extends ConsumerWidget {
         : const Color(0xFF0C312B);
     // A refine-search filter left on hides everything and looks identical to
     // an empty catalog, so the two are told apart here.
-    final filtersOn =
-        ref.watch(selectedLocationsProvider).isNotEmpty ||
-        ref.watch(selectedBudgetsProvider).isNotEmpty ||
-        ref.watch(selectedTypesProvider).isNotEmpty ||
-        ref.watch(selectedConfigsProvider).isNotEmpty ||
-        ref.watch(selectedAreasProvider).isNotEmpty;
+    final filtersOn = _refineFiltersOn(ref);
     return Center(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(40, 0, 40, 120),
@@ -475,13 +474,7 @@ class ProjectListScreen extends ConsumerWidget {
             if (filtersOn) ...[
               const SizedBox(height: 22),
               GestureDetector(
-                onTap: () {
-                  ref.read(selectedLocationsProvider.notifier).state = [];
-                  ref.read(selectedBudgetsProvider.notifier).state = [];
-                  ref.read(selectedTypesProvider.notifier).state = [];
-                  ref.read(selectedConfigsProvider.notifier).state = [];
-                  ref.read(selectedAreasProvider.notifier).state = [];
-                },
+                onTap: () => _clearRefineFilters(ref),
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 24,
@@ -1145,7 +1138,7 @@ class _ProjectGridItem extends StatelessWidget {
       width: null,
       margin: const EdgeInsets.only(bottom: 16),
       image: (fit) => _projListImage(imageUrl, fit: fit, fill: true),
-      title: (project['title'] ?? 'M4 Project').toString(),
+      title: (project['title'] ?? 'M4 Property').toString(),
       caption: locName.split(',').first,
       tags: [status],
       // The Admin Panel image-overlay label, only while it is switched on.
@@ -1231,7 +1224,7 @@ class _ProjectListRowItem extends StatelessWidget {
                 _Badge(text: project['status']?.toUpperCase() ?? 'LIVE ESTATE'),
                 const SizedBox(height: 8),
                 Text(
-                  (project['title'] ?? 'M4 PROJECT').toString().toUpperCase(),
+                  (project['title'] ?? 'M4 PROPERTY').toString().toUpperCase(),
                   style: GoogleFonts.inter(
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
@@ -1314,6 +1307,44 @@ class _Badge extends StatelessWidget {
           fontWeight: FontWeight.w600,
           color: Theme.of(context).colorScheme.onSurface,
           letterSpacing: 1.0,
+        ),
+      ),
+    );
+  }
+}
+
+/// CLEAR FILTERS in the REFINE SEARCH sheet. Greyed out while nothing is
+/// selected, so it never looks like it did nothing.
+class _ClearFiltersButton extends ConsumerWidget {
+  const _ClearFiltersButton();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ink = Theme.of(context).colorScheme.onSurface;
+    final enabled = _refineFiltersOn(ref);
+    return SizedBox(
+      height: 64,
+      child: OutlinedButton(
+        onPressed: enabled ? () => _clearRefineFilters(ref) : null,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: ink,
+          disabledForegroundColor: ink.withValues(alpha: 0.35),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          side: BorderSide(color: ink.withValues(alpha: enabled ? 0.6 : 0.15)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            'CLEAR FILTERS',
+            style: GoogleFonts.gelasio(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1,
+            ),
+          ),
         ),
       ),
     );

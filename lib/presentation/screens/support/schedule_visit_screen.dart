@@ -497,7 +497,7 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
               ),
               const SizedBox(height: 24),
             ],
-            _buildLabel(_isCp ? 'SELECT PROJECT' : 'SELECT PROPERTY'),
+            _buildLabel('SELECT PROPERTY'),
             const SizedBox(height: 12),
             projectsAsync.when(
               data: (projects) => _buildDropdown(projects),
@@ -505,7 +505,7 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
                 child: CircularProgressIndicator.adaptive(strokeWidth: 2),
               ),
               error: (e, s) => Text(
-                'Error loading projects',
+                'Error loading properties',
                 style: TextStyle(color: Colors.red[400]),
               ),
             ),
@@ -852,7 +852,7 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
                   child: Text(
                     selectedProject != null
                         ? _projectLabel(selectedProject)
-                        : (_isCp ? 'CHOOSE PROJECT' : 'CHOOSE PROPERTY'),
+                        : 'CHOOSE PROPERTY',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.inter(

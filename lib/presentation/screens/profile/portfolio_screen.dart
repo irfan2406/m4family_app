@@ -332,7 +332,7 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> {
         : Colors.black.withValues(alpha: 0.06);
 
     final project = holding['project'] ?? {};
-    final name = (project['title'] ?? 'Unknown Project').toString();
+    final name = (project['title'] ?? 'Unknown Property').toString();
     final location = (project['location']?['name'] ?? 'Developing Area')
         .toString();
     final id = (holding['id'] ?? holding['_id'] ?? '—').toString();
@@ -566,7 +566,7 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> {
   // ─── Specifications sheet ─────────────────────────────────────────────────────
   void _showSpecifications(dynamic holding, bool isDark) {
     final project = holding['project'] ?? {};
-    final name = (project['title'] ?? 'Unknown Project').toString();
+    final name = (project['title'] ?? 'Unknown Property').toString();
     final unit = (holding['unitNumber'] ?? 'N/A').toString();
     final floor = (holding['floor'] ?? 'PENDING').toString();
     final area = (holding['area'] ?? holding['carpetArea'] ?? '—').toString();

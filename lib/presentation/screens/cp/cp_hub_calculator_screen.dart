@@ -182,7 +182,7 @@ class _CpHubCalculatorScreenState extends State<CpHubCalculatorScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Disclaimer: Calculations are estimates based on compounded annual growth rate. Actual returns may vary based on market conditions and project performance.',
+                    'Disclaimer: Calculations are estimates based on compounded annual growth rate. Actual returns may vary based on market conditions and property performance.',
                     style: GoogleFonts.inter(
                       fontSize: 10,
                       fontWeight: FontWeight.w700,

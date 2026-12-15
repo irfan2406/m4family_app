@@ -420,7 +420,7 @@ class _InvestorPaymentDetailScreenState
           ),
           _hr(divider),
           _row(
-            label: 'PROJECT',
+            label: 'PROPERTY',
             valueWidget: _constrainedValue(_projectLabel(), textPrimary),
           ),
           _hr(divider),

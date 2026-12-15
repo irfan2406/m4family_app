@@ -1114,7 +1114,7 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'SELECT PROJECT',
+                          'SELECT PROPERTY',
                           style: GoogleFonts.inter(
                             color: foreground.withOpacity(0.72),
                             fontSize: 10,
@@ -1142,7 +1142,7 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
                               children: [
                                 Text(
                                   selectedProjectName.isEmpty
-                                      ? 'CHOOSE PROJECT'
+                                      ? 'CHOOSE PROPERTY'
                                       : selectedProjectName.toUpperCase(),
                                   style: GoogleFonts.inter(
                                     color: selectedProjectName.isEmpty
@@ -1187,7 +1187,7 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
                                         child: Padding(
                                           padding: const EdgeInsets.all(20),
                                           child: Text(
-                                            'No projects available',
+                                            'No properties available',
                                             style: TextStyle(
                                               color: foreground.withOpacity(
                                                 0.72,
@@ -1203,7 +1203,7 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
                                           final name =
                                               p['title'] ??
                                               p['name'] ??
-                                              'UNKNOWN PROJECT';
+                                              'UNKNOWN PROPERTY';
                                           final isSelected =
                                               selectedProjectId == p['_id'];
                                           return GestureDetector(
@@ -1263,7 +1263,7 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
                                   error: (e, s) => const Padding(
                                     padding: EdgeInsets.all(20),
                                     child: Text(
-                                      'Failed to load projects',
+                                      'Failed to load properties',
                                       style: TextStyle(color: Colors.red),
                                     ),
                                   ),
@@ -1319,7 +1319,7 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
                               if (selectedProjectName.isEmpty) {
                                 showTopToast(
                                   context,
-                                  'Please select a project.',
+                                  'Please select a property.',
                                 );
                                 return;
                               }

@@ -13,6 +13,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/providers/cp_shell_provider.dart';
 import 'package:m4_mobile/presentation/widgets/cp_bottom_nav.dart';
+import 'package:m4_mobile/presentation/widgets/m4_filter_dropdown.dart';
 
 /// Web `/cp/visits` (`app/(cp)/cp/visits/page.tsx`) — "Performance Tracker":
 /// two tabs, Visit Tracking (search + project filter + visit cards with a
@@ -170,6 +171,13 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
     }
   }
 
+  /// A backend status code in plain words: NOT_INTERESTED → "Not Interested".
+  static String _statusLabel(String code) => code
+      .split(RegExp(r'[_\s]+'))
+      .where((w) => w.isNotEmpty)
+      .map((w) => w[0].toUpperCase() + w.substring(1).toLowerCase())
+      .join(' ');
+
   Future<void> _patchStatus(String id, String status) async {
     try {
       final res = await ref
@@ -181,7 +189,7 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               backgroundColor: const Color(0xFF163A2C),
-              content: Text('Status updated to $status'),
+              content: Text('Status updated to ${_statusLabel(status)}'),
             ),
           );
         }
@@ -215,8 +223,8 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
   String _projectTitle(dynamic visit) {
     final p = visit['projectId'];
     if (p is Map)
-      return p['title']?.toString() ?? p['name']?.toString() ?? 'M4 Project';
-    return 'M4 Project';
+      return p['title']?.toString() ?? p['name']?.toString() ?? 'M4 Property';
+    return 'M4 Property';
   }
 
   String _employeeName(dynamic visit) {
@@ -246,6 +254,9 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
       final t = _projectTitle(v);
       if (t.isNotEmpty) names.add(t);
     }
+    // Names come from the visits on screen: keep the chosen one listed on a
+    // page that has none of its visits, so the filter still shows what is on.
+    if (_selectedProject != 'all') names.add(_selectedProject);
     return ['all', ...names];
   }
 
@@ -507,6 +518,8 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
       children: [
         Expanded(
           child: Container(
+            height: 48,
+            alignment: Alignment.center,
             decoration: BoxDecoration(
               color: scheme.surface,
               borderRadius: BorderRadius.circular(18),
@@ -523,6 +536,7 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
             ),
             child: TextField(
               onChanged: (v) => setState(() => _searchQuery = v),
+              textAlignVertical: TextAlignVertical.center,
               style: GoogleFonts.inter(
                 fontSize: 15,
                 fontWeight: FontWeight.bold,
@@ -544,52 +558,31 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,
                 focusedBorder: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                contentPadding: EdgeInsets.zero,
               ),
             ),
           ),
         ),
         const SizedBox(width: 10),
-        Container(
-          height: 48,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          decoration: BoxDecoration(
-            color: scheme.surface,
-            borderRadius: BorderRadius.circular(18),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.08),
-                blurRadius: 20,
-                offset: const Offset(0, 10),
+        // Property filter — the app's shared filter dropdown. Capped so the
+        // search field keeps its room; a long name shortens on the pill.
+        M4FilterDropdown<String>(
+          value: _selectedProject,
+          heading: 'FILTER BY PROPERTY',
+          radius: 18,
+          maxWidth: (MediaQuery.sizeOf(context).width - 40) * 0.54,
+          markOnPill: false,
+          options: [
+            for (final n in _projectNames())
+              M4FilterOption(
+                value: n,
+                label: n == 'all' ? 'All Properties' : n,
+                icon: n == 'all'
+                    ? LucideIcons.layoutGrid
+                    : LucideIcons.building2,
               ),
-            ],
-            border: Border.all(
-              color: scheme.outlineVariant.withValues(alpha: 0.4),
-            ),
-          ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              value: _selectedProject,
-              icon: Icon(
-                LucideIcons.chevronDown,
-                size: 16,
-                color: scheme.onSurfaceVariant,
-              ),
-              style: GoogleFonts.inter(
-                fontSize: 9,
-                fontWeight: FontWeight.w600,
-                color: scheme.onSurface,
-                letterSpacing: 0.8,
-              ),
-              items: _projectNames().map((n) {
-                return DropdownMenuItem(
-                  value: n,
-                  child: Text(n == 'all' ? 'ALL PROJECTS' : n.toUpperCase()),
-                );
-              }).toList(),
-              onChanged: (v) => setState(() => _selectedProject = v ?? 'all'),
-            ),
-          ),
+          ],
+          onChanged: (v) => setState(() => _selectedProject = v),
         ),
       ],
     );
@@ -755,7 +748,7 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
               Expanded(
                 child: _detailCell(
                   scheme,
-                  label: 'PROJECT FOCUS',
+                  label: 'PROPERTY FOCUS',
                   child: Row(
                     children: [
                       Icon(
@@ -1205,7 +1198,7 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
         break;
       default:
         base = scheme.onSurfaceVariant;
-        label = status;
+        label = _statusLabel(status).toUpperCase();
     }
     final fg = isDark ? Color.lerp(base, Colors.white, 0.28)! : base;
     return Container(
@@ -1380,7 +1373,7 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
     final sanctioned = b['isSanctioned'] == true;
     final projectTitle =
         (b['project'] is Map ? b['project']['title'] : null)?.toString() ??
-        'Project Name';
+        'Property Name';
     final clientName = b['name']?.toString() ?? 'Client Name';
     final accent = isReady ? Colors.green : scheme.primary;
 

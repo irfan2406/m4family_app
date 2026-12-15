@@ -28,7 +28,7 @@ class _CpMyBookingsScreenState extends ConsumerState<CpMyBookingsScreen> {
   bool _loading = true;
   final _searchController = TextEditingController();
   String _searchQuery = '';
-  String _selectedProject = 'All Projects';
+  String _selectedProject = 'All Properties';
 
   @override
   void dispose() {
@@ -38,16 +38,16 @@ class _CpMyBookingsScreenState extends ConsumerState<CpMyBookingsScreen> {
 
   String _projectNameOf(dynamic raw) {
     final b = _m(raw) ?? const <String, dynamic>{};
-    return _s(_m(b['project'])?['title'], 'M4 Project');
+    return _s(_m(b['project'])?['title'], 'M4 Property');
   }
 
-  // Web parity: ["All Projects", ...unique project names].
+  // ["All Properties", ...unique property names].
   List<String> _projectNames() {
     final names = <String>{};
     for (final raw in _list) {
       names.add(_projectNameOf(raw));
     }
-    return ['All Projects', ...names];
+    return ['All Properties', ...names];
   }
 
   // Web parity: client-side search (client name / project / unit / id) + filter.
@@ -66,7 +66,8 @@ class _CpMyBookingsScreenState extends ConsumerState<CpMyBookingsScreen> {
           unitNo.toLowerCase().contains(q) ||
           id.toLowerCase().contains(q);
       final matchesProject =
-          _selectedProject == 'All Projects' || projectName == _selectedProject;
+          _selectedProject == 'All Properties' ||
+          projectName == _selectedProject;
       return matchesSearch && matchesProject;
     }).toList();
   }
@@ -257,7 +258,7 @@ class _CpMyBookingsScreenState extends ConsumerState<CpMyBookingsScreen> {
     final loc = _m(proj['location']);
 
     final id = _s(b['bookingId'], _s(b['_id'], _s(b['id'], '')));
-    final projectName = _s(proj['title'], 'M4 Project');
+    final projectName = _s(proj['title'], 'M4 Property');
     final location = _s(loc?['name'], _s(proj['location'], 'Mumbai'));
     // Web: projectType = project.category.name || project.type || "Residential".
     final projectType = _s(
@@ -710,7 +711,7 @@ class _CpMyBookingsScreenState extends ConsumerState<CpMyBookingsScreen> {
     final projects = _projectNames();
     final value = projects.contains(_selectedProject)
         ? _selectedProject
-        : 'All Projects';
+        : 'All Properties';
     return Row(
       children: [
         Expanded(
@@ -821,7 +822,7 @@ class _CpMyBookingsScreenState extends ConsumerState<CpMyBookingsScreen> {
                     )
                     .toList(),
                 onChanged: (v) =>
-                    setState(() => _selectedProject = v ?? 'All Projects'),
+                    setState(() => _selectedProject = v ?? 'All Properties'),
               ),
             ),
           ),
