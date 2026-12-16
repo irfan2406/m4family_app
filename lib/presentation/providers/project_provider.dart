@@ -63,6 +63,12 @@ Future<List<dynamic>>? _liveCatalog;
 /// When [_liveCatalog] finished. Null while the request is still in flight.
 DateTime? _liveCatalogAt;
 
+/// True when the last catalog download failed, so [projectsProvider] is holding
+/// its fallback (the saved copy, or an empty list). Live sync reads this to
+/// load the properties again as soon as the server answers.
+bool get catalogFetchFailed => _catalogFetchFailed;
+bool _catalogFetchFailed = false;
+
 /// How long a COMPLETED catalog fetch keeps being reused before the next read
 /// goes back to the network.
 ///
@@ -138,6 +144,7 @@ final projectsProvider = FutureProvider<List<dynamic>>((ref) async {
     });
     _liveCatalog = started;
     _liveCatalogAt = null;
+    _catalogFetchFailed = false;
     // Stamp a success so it ages out, and forget a failure so the next read
     // hits the network again. Uses then(onError:) rather than catchError so the
     // derived future completes normally and never reports an unhandled async
@@ -153,6 +160,7 @@ final projectsProvider = FutureProvider<List<dynamic>>((ref) async {
           if (identical(_liveCatalog, started)) {
             _liveCatalog = null;
             _liveCatalogAt = null;
+            _catalogFetchFailed = true;
           }
         },
       ),

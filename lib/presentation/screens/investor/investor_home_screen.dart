@@ -846,38 +846,38 @@ class _InvestorHomeScreenState extends ConsumerState<InvestorHomeScreen> {
                       ),
                       child: Padding(
                         padding: const EdgeInsets.only(right: 24),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              tab.toUpperCase(),
-                              style: GoogleFonts.gelasio(
+                        // The active underline spans the whole word, as on the
+                        // Guest and Customer homes.
+                        child: Container(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(
                                 color: isSelected
                                     ? (isDark
                                           ? Colors.white
                                           : const Color(0xFF0C312B))
-                                    : (isDark
-                                              ? Colors.white
-                                              : const Color(0xFF0C312B))
-                                          .withValues(alpha: 0.72),
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 2,
+                                    : Colors.transparent,
+                                width: 2,
                               ),
                             ),
-                            const SizedBox(height: 10),
-                            if (isSelected)
-                              Container(
-                                width: 24,
-                                height: 2,
-                                decoration: BoxDecoration(
-                                  color: isDark
-                                      ? Colors.white
-                                      : const Color(0xFF0C312B),
-                                  borderRadius: BorderRadius.circular(1),
-                                ),
-                              ),
-                          ],
+                          ),
+                          child: Text(
+                            tab.toUpperCase(),
+                            style: GoogleFonts.gelasio(
+                              color: isSelected
+                                  ? (isDark
+                                        ? Colors.white
+                                        : const Color(0xFF0C312B))
+                                  : (isDark
+                                            ? Colors.white
+                                            : const Color(0xFF0C312B))
+                                        .withValues(alpha: 0.72),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 2,
+                            ),
+                          ),
                         ),
                       ),
                     );
@@ -901,22 +901,11 @@ class _InvestorHomeScreenState extends ConsumerState<InvestorHomeScreen> {
             if (tabItems.isEmpty) {
               return SizedBox(height: 360, child: _buildTabEmpty());
             }
-            return SizedBox(
-              // Media tiles are landscape (wider than tall); Communities and
-              // Properties keep their portrait cards, so the row height
-              // follows the active tab. 230 leaves the tile 220 tall after its
-              // 10 bottom margin — the overlay needs ~160 from the bottom
-              // (title, location, the 44 circle), so anything shorter clips it.
-              // Every tab draws the same full-bleed 16:9 tile (320 wide -> 180
-              // tall) plus the card's 10dp bottom margin.
-              // Every tab draws the same card: picture plus name panel.
-              height: HomeImageCard.rowHeight,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(),
-                itemCount: tabItems.length,
-                itemBuilder: (context, index) => _buildTabCard(tabItems[index]),
-              ),
+            return HomeCardRow(
+              // Each tab starts at its first card.
+              key: ValueKey(_activeTab),
+              itemCount: tabItems.length,
+              itemBuilder: (context, index) => _buildTabCard(tabItems[index]),
             );
           },
         ),

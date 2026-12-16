@@ -73,6 +73,7 @@ class _CommunityProjectsListScreenState
           setState(() {
             _community = community;
             _projects = projects;
+            _error = null;
             _loading = false;
           });
         }
@@ -85,7 +86,8 @@ class _CommunityProjectsListScreenState
         }
       }
     } catch (e) {
-      if (mounted) {
+      // A failed silent reload keeps the page already on screen.
+      if (mounted && !(silent && _community != null)) {
         setState(() {
           _error = e.toString();
           _loading = false;

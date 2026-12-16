@@ -68,6 +68,7 @@ void main() {
           '/investor/support/tickets/:id',
           '/cp/notifications',
           '/cp/support/tickets/:id',
+          '/cp/visits',
         ])
           GoRoute(path: p, builder: (_, s) => page(s)),
       ],
@@ -117,6 +118,21 @@ void main() {
       expect(find.text('page $prefix/notifications'), findsOneWidget);
     });
   }
+
+  testWidgets('a commission answer opens the partner Payment Tracker', (
+    tester,
+  ) async {
+    for (final type in ['COMMISSION_APPROVED', 'COMMISSION_DECLINED']) {
+      final router = await pump(tester, user: {'_id': 'u1', 'role': 'cp'});
+      await tap(tester, {'type': type, 'bookingId': 'b1'});
+      expect(find.text('page /cp/visits'), findsOneWidget);
+      expect(
+        router.routerDelegate.currentConfiguration.last.matchedLocation,
+        '/cp/visits',
+      );
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
 
   testWidgets('a reply without a ticket id falls back to Notifications', (
     tester,

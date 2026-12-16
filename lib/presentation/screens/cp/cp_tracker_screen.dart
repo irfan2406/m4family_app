@@ -24,7 +24,11 @@ class CpTrackerScreen extends ConsumerStatefulWidget {
   ConsumerState<CpTrackerScreen> createState() => _CpTrackerScreenState();
 }
 
-class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
+class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen>
+    with WidgetsBindingObserver {
+  /// This page's tab in the partner shell.
+  static const _shellTab = 1;
+
   List<dynamic> _trackers = [];
   Map<String, dynamic>? _summary;
   List<dynamic> _meetings = [];
@@ -39,6 +43,12 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
   // (a 304 means nothing changed and costs almost nothing).
   String? _etag;
   Timer? _poll;
+
+  /// Goes up with every load: only the latest one's answer is shown.
+  int _run = 0;
+
+  /// Whether a page or menu was covering this one.
+  bool _covered = false;
 
   static const _statuses = [
     'All',
@@ -63,6 +73,7 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
     // Cheap ETag re-check while the screen is open (no push signal for leads).
     _poll = Timer.periodic(const Duration(seconds: 45), (_) => _pollTick());
@@ -70,19 +81,44 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _poll?.cancel();
     super.dispose();
   }
 
-  Future<void> _load() async {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_covered && _tabOpen) _reload();
+  }
+
+  // Runs again whenever a page opened on top of this one comes or goes.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final covered = ModalRoute.of(context)?.isCurrent == false;
+    final back = _covered && !covered;
+    _covered = covered;
+    if (back && _tabOpen) _reload();
+  }
+
+  bool get _tabOpen =>
+      !widget.embeddedInShell ||
+      ref.read(cpNavigationIndexProvider) == _shellTab;
+
+  /// Brings the numbers and cards up to date behind what is on screen.
+  void _reload() => _load(quiet: true);
+
+  Future<void> _load({bool quiet = false}) async {
+    final run = ++_run;
     // Keep any rows already on screen visible while refreshing - showing the
     // blocking spinner every time is what made this feel slow.
-    if (_trackers.isEmpty) setState(() => _loading = true);
+    if (_trackers.isEmpty && !quiet) setState(() => _loading = true);
     try {
       final api = ref.read(apiClientProvider);
       final qp = <String, dynamic>{};
       if (_statusFilter != 'All') qp['status'] = _statusFilter;
       final tr = await api.getCpTracker(queryParameters: qp);
+      if (!mounted || run != _run) return;
       _etag = tr.headers.value('etag') ?? _etag;
       if (tr.statusCode == 200 && tr.data['status'] == true) {
         final d = tr.data['data'];
@@ -92,6 +128,7 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
       }
       try {
         final lr = await api.getLeads(queryParameters: {'source': 'cp'});
+        if (!mounted || run != _run) return;
         if (lr.statusCode == 200 && lr.data['status'] == true) {
           final list = lr.data['data'];
           if (list is List) {
@@ -105,13 +142,14 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
         }
       } catch (_) {}
     } catch (_) {}
-    if (mounted) setState(() => _loading = false);
+    if (mounted && run == _run) setState(() => _loading = false);
   }
 
   /// Cheap periodic re-check: send the last ETag; a 304 means nothing changed
   /// (so we do nothing), a 200 means an admin edit landed → refresh in place.
   Future<void> _pollTick() async {
     if (!mounted || _loading) return;
+    final run = _run;
     try {
       final api = ref.read(apiClientProvider);
       final qp = <String, dynamic>{};
@@ -120,6 +158,7 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
         queryParameters: qp,
         etag: _etag,
       );
+      if (run != _run) return; // reloaded meanwhile
       if (tr.statusCode == 304) return; // unchanged
       if (tr.statusCode == 200 && tr.data is Map && tr.data['status'] == true) {
         _etag = tr.headers.value('etag') ?? _etag;
@@ -156,6 +195,13 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // As a shell tab this page stays mounted, so initState runs once: reload
+    // each time the tab opens.
+    if (widget.embeddedInShell) {
+      ref.listen<int>(cpNavigationIndexProvider, (previous, next) {
+        if (next == _shellTab && previous != next) _reload();
+      });
+    }
     final scheme = Theme.of(context).colorScheme;
     final fmt = NumberFormat.currency(
       locale: 'en_IN',
@@ -537,6 +583,14 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
     final isClosed =
         t['closed'] == true ||
         (t['leadStatus']?.toString().toUpperCase() == 'CLOSED');
+    // The lead's status is the card's main badge; the payment stage has its
+    // own row below.
+    final leadStatus = isClosed
+        ? 'CLOSED'
+        : _val(t['leadStatus'], '').toUpperCase().replaceAll('_', ' ');
+    final leadColor =
+        CpLeadStatusColors.of(context, leadStatus) ??
+        scheme.onSurface.withValues(alpha: 0.68);
     // Verification-lifecycle chips are PAYMENT steps: they light up when the
     // client pays, not when the deal closes.
     final paySettled = _payDone(t['paymentFromClient']);
@@ -639,44 +693,48 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
                         ],
                       ),
                     ),
-                    // Closed deals show a prominent green CLOSED pill; otherwise
-                    // the payment stage (Pending / Completed / …).
-                    if (isClosed)
+                    // Only a card without a lead status falls back to the
+                    // payment stage (as the website does).
+                    if (leadStatus.isNotEmpty)
                       Container(
+                        margin: const EdgeInsets.only(left: 8),
+                        constraints: const BoxConstraints(maxWidth: 150),
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
                           vertical: 6,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(
-                            0xFF163A2C,
-                          ).withValues(alpha: 0.12),
+                          color: leadColor.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(
-                            color: const Color(
-                              0xFF163A2C,
-                            ).withValues(alpha: 0.4),
+                            color: leadColor.withValues(alpha: 0.4),
                           ),
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              LucideIcons.checkCircle2,
-                              size: 13,
-                              color: Color(0xFF163A2C),
-                            ),
-                            const SizedBox(width: 5),
-                            Text(
-                              'CLOSED',
-                              style: GoogleFonts.inter(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                color: const Color(0xFF163A2C),
-                                letterSpacing: 0.5,
+                        // A long status shrinks instead of pushing the name out.
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (isClosed) ...[
+                                Icon(
+                                  LucideIcons.checkCircle2,
+                                  size: 13,
+                                  color: leadColor,
+                                ),
+                                const SizedBox(width: 5),
+                              ],
+                              Text(
+                                leadStatus,
+                                style: GoogleFonts.inter(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: leadColor,
+                                  letterSpacing: 0.5,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       )
                     else
@@ -728,6 +786,7 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
+                          flex: 3,
                           child: _infoCol(
                             'PROPERTY INFO',
                             // Web parity: text-primary/40 (dark), not purple.
@@ -746,10 +805,13 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
                         ),
                         Container(
                           width: 1,
-                          margin: const EdgeInsets.symmetric(horizontal: 14),
+                          margin: const EdgeInsets.symmetric(horizontal: 10),
                           color: scheme.outlineVariant.withValues(alpha: 0.25),
                         ),
+                        // The wider side: "CLOSED ON  DEC 15, 2026" is the
+                        // longest row on the card.
                         Expanded(
+                          flex: 4,
                           child: _infoCol(
                             'FINANCIAL PULSE',
                             const Color(0xFF163A2C),
@@ -874,24 +936,34 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
     List<(String, String)> rows,
     ColorScheme scheme,
   ) {
+    final titleStyle = GoogleFonts.inter(
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+      color: titleColor.withValues(alpha: 0.82),
+      letterSpacing: 1.2,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          title,
-          style: GoogleFonts.inter(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: titleColor.withValues(alpha: 0.82),
-            letterSpacing: 1.2,
-          ),
+        Row(
+          children: [
+            // Empty, full size: keeps the line's height when the title has to
+            // shrink, so the rows of both columns stay level.
+            Text('', style: titleStyle),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(title, style: titleStyle),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 10),
         ...rows.map(
           (r) => Padding(
             padding: const EdgeInsets.only(bottom: 5),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   r.$1,
@@ -901,20 +973,33 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen> {
                     color: scheme.onSurface.withValues(alpha: 0.62),
                   ),
                 ),
-                const SizedBox(width: 8),
-                Text(
-                  r.$2.toUpperCase(),
-                  style: GoogleFonts.inter(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: scheme.onSurface.withValues(alpha: 0.92),
-                  ),
-                ),
+                const SizedBox(width: 6),
+                Expanded(child: _infoValue(r.$2.toUpperCase(), scheme)),
               ],
             ),
           ),
         ),
       ],
+    );
+  }
+
+  // A row's value, in the room its label leaves: several words wrap, a single
+  // long word ("COMPLETED") shrinks, so neither can run out of the card.
+  Widget _infoValue(String value, ColorScheme scheme) {
+    final text = Text(
+      value,
+      textAlign: TextAlign.right,
+      style: GoogleFonts.inter(
+        fontSize: 11.5,
+        fontWeight: FontWeight.w600,
+        color: scheme.onSurface.withValues(alpha: 0.92),
+      ),
+    );
+    if (value.contains(' ')) return text;
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerRight,
+      child: text,
     );
   }
 

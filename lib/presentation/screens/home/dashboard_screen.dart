@@ -95,6 +95,18 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   bool _communitiesLoading = true;
   String _topTabCategory = 'COMMUNITIES';
 
+  /// Lines the tab cards up with the hero and the tabs above them.
+  static const _tabRowPadding = EdgeInsets.symmetric(
+    horizontal: 24,
+    vertical: 20,
+  );
+
+  /// A spinner or message in the tabs' card area, centred in a card's height.
+  Widget _tabRowCentered({required Widget child}) => SizedBox(
+    height: HomeImageCard.rowHeight + _tabRowPadding.vertical,
+    child: Center(child: child),
+  );
+
   Timer? _heroTimer;
   Timer? _scrollTimer;
   final ScrollController _recommendedScrollController = ScrollController();
@@ -252,7 +264,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       media.add({'image': url, 'title': m['title']?.toString() ?? ''});
     }
     if (media.isEmpty) {
-      return Center(
+      return _tabRowCentered(
         child: Text(
           'NO MEDIA FOUND',
           style: GoogleFonts.gelasio(
@@ -267,10 +279,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ),
       );
     }
-    return ListView.builder(
-      scrollDirection: Axis.horizontal,
-      physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+    return HomeCardRow(
+      // Each tab starts at its first card.
+      key: const ValueKey('MEDIA'),
+      padding: _tabRowPadding,
       itemCount: media.length > 12 ? 12 : media.length,
       itemBuilder: (context, index) {
         final m = media[index];
@@ -768,153 +780,140 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           ),
 
           SliverToBoxAdapter(
-            child: SizedBox(
-              // Every tab draws the same full-bleed 16:9 tile. Sized so the
-              // CARD matches the other portals, not just the row: this list
-              // pads 20 top and bottom and the cards carry a 10 bottom margin,
-              // so the card is the row height minus 50 — 230 renders the
-              // 180-tall tile at 320 wide, the same as CP, Investor and Guest.
-              // Every tab draws the same card (picture plus name panel); the
-              // list pads 20 above and below.
-              height: HomeImageCard.rowHeight + 40,
-              child:
-                  (_topTabCategory == 'COMMUNITIES'
-                      ? _communitiesLoading
-                      : _projectsLoading)
-                  ? Center(
-                      // Was Colors.white10 — invisible on the light background,
-                      // so the section read as "nothing is loading".
-                      child: SizedBox(
-                        width: 24,
-                        height: 24,
-                        child: CircularProgressIndicator.adaptive(
-                          strokeWidth: 2,
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            Theme.of(
-                              context,
-                            ).colorScheme.onSurface.withValues(alpha: 0.4),
-                          ),
+            child:
+                (_topTabCategory == 'COMMUNITIES'
+                    ? _communitiesLoading
+                    : _projectsLoading)
+                ? _tabRowCentered(
+                    // Was Colors.white10 — invisible on the light background,
+                    // so the section read as "nothing is loading".
+                    child: SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator.adaptive(
+                        strokeWidth: 2,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          Theme.of(
+                            context,
+                          ).colorScheme.onSurface.withValues(alpha: 0.4),
                         ),
                       ),
-                    )
-                  : Builder(
-                      builder: (context) {
-                        // Web parity: MEDIA tab shows a gallery of every project's
-                        // heroImages (image tiles), not the project cards.
-                        if (_topTabCategory == 'MEDIA') {
-                          return _buildMediaRow(context);
-                        }
-                        final items = _topTabCategory == 'COMMUNITIES'
-                            ? _communities
-                            : _projects.where((p) {
-                                if (_selectedCategory == 'ALL') return true;
-                                return p['status']?.toString().toUpperCase() ==
-                                    _selectedCategory;
-                              }).toList();
+                    ),
+                  )
+                : Builder(
+                    builder: (context) {
+                      // Web parity: MEDIA tab shows a gallery of every project's
+                      // heroImages (image tiles), not the project cards.
+                      if (_topTabCategory == 'MEDIA') {
+                        return _buildMediaRow(context);
+                      }
+                      final items = _topTabCategory == 'COMMUNITIES'
+                          ? _communities
+                          : _projects.where((p) {
+                              if (_selectedCategory == 'ALL') return true;
+                              return p['status']?.toString().toUpperCase() ==
+                                  _selectedCategory;
+                            }).toList();
 
-                        if (items.isEmpty) {
-                          return Center(
-                            child: Text(
-                              'NO ITEMS FOUND',
-                              style: GoogleFonts.gelasio(
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurface.withValues(alpha: 0.72),
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 1.5,
-                              ),
+                      if (items.isEmpty) {
+                        return _tabRowCentered(
+                          child: Text(
+                            'NO ITEMS FOUND',
+                            style: GoogleFonts.gelasio(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurface.withValues(alpha: 0.72),
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.5,
                             ),
-                          );
-                        }
-
-                        return ListView.builder(
-                          scrollDirection: Axis.horizontal,
-                          physics: const BouncingScrollPhysics(),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 20,
                           ),
-                          itemCount: items.length > 8 ? 8 : items.length,
-                          itemBuilder: (context, index) {
-                            final item = items[index];
-                            if (_topTabCategory == 'COMMUNITIES') {
-                              return _CommunityCard(
-                                title: item['title'] ?? 'UNTITLED',
-                                description:
-                                    item['overview'] ??
-                                    item['description'] ??
-                                    'Explore this master-planned community',
-                                imageUrl: (() {
-                                  // The community's own image, exactly like the
-                                  // web. Two titles used to be pinned to stock
-                                  // photos here, which is why Mazgaon showed a
-                                  // villa instead of the artwork the Admin
-                                  // Panel had published for it.
-                                  final rawImg = mediaUrlOf(item['image']);
-                                  if (rawImg.isNotEmpty &&
-                                      rawImg != 'null' &&
-                                      rawImg != '[]' &&
-                                      !isStockImageUrl(rawImg)) {
-                                    return rawImg;
-                                  }
-                                  for (final u in mediaUrlList(
-                                    item['heroImages'],
-                                  )) {
-                                    if (!isStockImageUrl(u)) return u;
-                                  }
-                                  // Backend-driven: blank placeholder, no stock.
-                                  return '';
-                                })(),
-                                onTap: () {
+                        );
+                      }
+
+                      return HomeCardRow(
+                        // Each tab starts at its first card.
+                        key: ValueKey(_topTabCategory),
+                        padding: _tabRowPadding,
+                        itemCount: items.length > 8 ? 8 : items.length,
+                        itemBuilder: (context, index) {
+                          final item = items[index];
+                          if (_topTabCategory == 'COMMUNITIES') {
+                            return _CommunityCard(
+                              title: item['title'] ?? 'UNTITLED',
+                              description:
+                                  item['overview'] ??
+                                  item['description'] ??
+                                  'Explore this master-planned community',
+                              imageUrl: (() {
+                                // The community's own image, exactly like the
+                                // web. Two titles used to be pinned to stock
+                                // photos here, which is why Mazgaon showed a
+                                // villa instead of the artwork the Admin
+                                // Panel had published for it.
+                                final rawImg = mediaUrlOf(item['image']);
+                                if (rawImg.isNotEmpty &&
+                                    rawImg != 'null' &&
+                                    rawImg != '[]' &&
+                                    !isStockImageUrl(rawImg)) {
+                                  return rawImg;
+                                }
+                                for (final u in mediaUrlList(
+                                  item['heroImages'],
+                                )) {
+                                  if (!isStockImageUrl(u)) return u;
+                                }
+                                // Backend-driven: blank placeholder, no stock.
+                                return '';
+                              })(),
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) =>
+                                        CommunityDetailScreen(
+                                          community: item,
+                                        ),
+                                  ),
+                                );
+                              },
+                            );
+                          } else {
+                            final locData = item['location'];
+                            final locationName = (locData is Map)
+                                ? locData['name']?.toString() ?? ''
+                                : '';
+                            final imageUrl = _projImg(item, 0);
+
+                            return _ProjectCard(
+                              title: item['title']?.toString() ?? 'Untitled',
+                              location: locationName,
+                              status: item['status']?.toString() ?? '',
+                              imageUrl: imageUrl,
+                              onTap: () {
+                                final projectId =
+                                    item['_id']?.toString() ??
+                                    item['id']?.toString() ??
+                                    '';
+                                if (projectId.isNotEmpty) {
                                   Navigator.push(
                                     context,
                                     MaterialPageRoute(
                                       builder: (context) =>
-                                          CommunityDetailScreen(
-                                            community: item,
+                                          ProjectDetailScreen(
+                                            projectId: projectId,
+                                            projectData: item,
                                           ),
                                     ),
                                   );
-                                },
-                              );
-                            } else {
-                              final locData = item['location'];
-                              final locationName = (locData is Map)
-                                  ? locData['name']?.toString() ?? ''
-                                  : '';
-                              final imageUrl = _projImg(item, 0);
-
-                              return _ProjectCard(
-                                title: item['title']?.toString() ?? 'Untitled',
-                                location: locationName,
-                                status: item['status']?.toString() ?? '',
-                                imageUrl: imageUrl,
-                                onTap: () {
-                                  final projectId =
-                                      item['_id']?.toString() ??
-                                      item['id']?.toString() ??
-                                      '';
-                                  if (projectId.isNotEmpty) {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (context) =>
-                                            ProjectDetailScreen(
-                                              projectId: projectId,
-                                              projectData: item,
-                                            ),
-                                      ),
-                                    );
-                                  }
-                                },
-                              );
-                            }
-                          },
-                        );
-                      },
-                    ),
-            ),
+                                }
+                              },
+                            );
+                          }
+                        },
+                      );
+                    },
+                  ),
           ),
 
           // 5. 📜 Stage 5: Our Philosophy

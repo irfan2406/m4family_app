@@ -961,7 +961,12 @@ final GoRouter _router = GoRouter(
     ),
     GoRoute(
       path: '/cp/visits',
-      builder: (context, state) => const CpVisitsScreen(),
+      builder: (context, state) => CpVisitsScreen(
+        initialTab: state.uri.queryParameters['tab'] == 'payments'
+            ? 'payments'
+            : 'visits',
+        bookingId: state.uri.queryParameters['bookingId'],
+      ),
     ),
     GoRoute(
       path: '/cp/blog',

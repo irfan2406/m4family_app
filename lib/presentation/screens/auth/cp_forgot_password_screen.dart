@@ -65,6 +65,11 @@ class _CpForgotPasswordScreenState
       if (!mounted) return;
       if (res.statusCode == 200 && res.data['status'] == true) {
         final dev = res.data['data']?['devOtp']?.toString();
+        // A new code was sent: the one typed before no longer works, and may
+        // belong to another email.
+        for (final controller in _otpControllers) {
+          controller.clear();
+        }
         setState(() {
           _devOtp = dev;
           _step = 1;
@@ -430,6 +435,11 @@ class _CpForgotPasswordScreenState
                                     onPressed: _loading ? null : _sendEmail,
                                     style: FilledButton.styleFrom(
                                       backgroundColor: const Color(0xFFF4EFE3),
+                                      // Off while waiting: the default off
+                                      // colour disappears on this green.
+                                      disabledBackgroundColor: const Color(
+                                        0xFFF4EFE3,
+                                      ),
                                       foregroundColor: const Color(0xFF0C312B),
                                       minimumSize: const Size(
                                         double.infinity,
@@ -734,6 +744,11 @@ class _CpForgotPasswordScreenState
                                     onPressed: _loading ? null : _resetPassword,
                                     style: FilledButton.styleFrom(
                                       backgroundColor: const Color(0xFFF4EFE3),
+                                      // Off while waiting: the default off
+                                      // colour disappears on this green.
+                                      disabledBackgroundColor: const Color(
+                                        0xFFF4EFE3,
+                                      ),
                                       foregroundColor: const Color(0xFF0C312B),
                                       minimumSize: const Size(
                                         double.infinity,

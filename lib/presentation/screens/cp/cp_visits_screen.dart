@@ -10,7 +10,13 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:m4_mobile/core/theme/app_theme.dart';
+import 'package:m4_mobile/core/utils/api_error.dart';
+import 'package:m4_mobile/core/utils/cp_bookings.dart';
+import 'package:m4_mobile/core/utils/ist_time.dart';
+import 'package:m4_mobile/core/utils/partner_cache_key.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
+import 'package:m4_mobile/presentation/screens/cp/cp_tracker_leads_screen.dart';
 import 'package:m4_mobile/presentation/providers/cp_shell_provider.dart';
 import 'package:m4_mobile/presentation/widgets/cp_bottom_nav.dart';
 import 'package:m4_mobile/presentation/widgets/m4_filter_dropdown.dart';
@@ -20,14 +26,22 @@ import 'package:m4_mobile/presentation/widgets/m4_filter_dropdown.dart';
 /// status-update dropdown) and Payment Tracker (booking payment-progress
 /// rings + notify-admin).
 class CpVisitsScreen extends ConsumerStatefulWidget {
-  const CpVisitsScreen({super.key});
+  const CpVisitsScreen({super.key, this.initialTab = 'visits', this.bookingId});
+
+  /// 'visits' or 'payments' (a tapped commission pop-up opens the latter).
+  final String initialTab;
+
+  /// The booking a tapped commission answer is about: the Payment Tracker
+  /// scrolls to it and outlines it.
+  final String? bookingId;
 
   @override
   ConsumerState<CpVisitsScreen> createState() => _CpVisitsScreenState();
 }
 
-class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
-  String _activeTab = 'visits'; // 'visits' | 'payments'
+class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen>
+    with WidgetsBindingObserver {
+  late String _activeTab = widget.initialTab; // 'visits' | 'payments'
 
   // Visit Tracking state
   bool _loading = true;
@@ -40,13 +54,41 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
 
   // Payment Tracker state
   bool _bookingsLoading = false;
+  bool _checkingBookings = false;
   List<dynamic> _bookings = [];
 
-  static const _visitsCacheKey = 'cp_visits_cache';
+  /// The visit whose new status is on its way.
+  String? _updatingVisitId;
+
+  /// On the card of [CpVisitsScreen.bookingId], to scroll to it once.
+  final _targetKey = GlobalKey();
+  bool _targetShown = false;
+
+  /// The booking whose commission request is on its way.
+  String? _requestingId;
+
+  /// Goes up whenever the bookings are reloaded or a request is sent, so an
+  /// answer asked for before that can't put older data back on the card.
+  int _bookingsVersion = 0;
+
+  /// Re-checks the bookings while the Payment Tracker is open, so the admin's
+  /// answer shows up by itself (same cadence as the support chat).
+  Timer? _bookingsTimer;
+
+  /// Before it was kept per partner, one saved list served whoever signed in.
+  static const _oldVisitsCacheKey = 'cp_visits_cache';
+
+  String? get _visitsCacheKey =>
+      partnerCacheKey(_oldVisitsCacheKey, ref.read(authProvider).user);
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _bookingsTimer = Timer.periodic(
+      const Duration(seconds: 15),
+      (_) => _checkBookings(),
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       // Show the last-loaded visits instantly, then refresh in the background —
       // so reopening the screen feels fast even when the backend is slow.
@@ -56,10 +98,24 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
     });
   }
 
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _bookingsTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _checkBookings();
+  }
+
   Future<void> _loadCachedVisits() async {
     try {
+      final key = _visitsCacheKey;
       final prefs = await SharedPreferences.getInstance();
-      final cached = prefs.getString(_visitsCacheKey);
+      await prefs.remove(_oldVisitsCacheKey);
+      final cached = key == null ? null : prefs.getString(key);
       if (cached == null || !mounted || _visits.isNotEmpty) return;
       final list = jsonDecode(cached);
       if (list is List && list.isNotEmpty) {
@@ -77,6 +133,8 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
       _error = null;
     });
     try {
+      // Read now: whose visits these are, even if they sign out meanwhile.
+      final cacheKey = _visitsCacheKey;
       final res = await ref
           .read(apiClientProvider)
           .getCpVisits(page: page, limit: 10)
@@ -93,8 +151,10 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
         _totalPages = (d['totalPages'] as num?)?.toInt() ?? 1;
         // Cache so the next open shows this list instantly.
         try {
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setString(_visitsCacheKey, jsonEncode(_visits));
+          if (cacheKey != null) {
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.setString(cacheKey, jsonEncode(_visits));
+          }
         } catch (_) {}
       } else {
         _error = 'Could not load visits';
@@ -121,54 +181,185 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
     if (mounted) setState(() => _loading = false);
   }
 
-  Future<void> _loadBookings() async {
-    setState(() => _bookingsLoading = true);
+  /// All the partner's bookings, or null when they could not be read.
+  Future<List<dynamic>?> _fetchBookings({
+    void Function(List<dynamic> bookings)? onFirstPage,
+  }) async {
     try {
-      final res = await ref
-          .read(apiClientProvider)
-          .getCpBookings()
-          .timeout(const Duration(seconds: 15));
-      final body = res.data;
-      if (body is Map && body['status'] == true && body['data'] is Map) {
-        final raw = (body['data'] as Map)['bookings'];
-        _bookings = raw is List ? List<dynamic>.from(raw) : [];
-      }
-    } catch (_) {}
-    if (mounted) setState(() => _bookingsLoading = false);
+      return await fetchAllCpBookings(
+        ref.read(apiClientProvider),
+        onFirstPage: onFirstPage,
+        onScreen: () => _bookings,
+      );
+    } catch (_) {
+      return null;
+    }
   }
 
-  Future<void> _notifyAdmin(String bookingId) async {
+  bool _isTarget(dynamic b) {
+    final id = widget.bookingId ?? '';
+    return id.isNotEmpty && b is Map && b['_id']?.toString() == id;
+  }
+
+  /// Brings the notification's booking into view, the first time it is there.
+  void _showTarget() {
+    if (_targetShown || !_bookings.any(_isTarget)) return;
+    _targetShown = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final card = _targetKey.currentContext;
+      if (card == null || !card.mounted) return;
+      Scrollable.ensureVisible(
+        card,
+        alignment: 0.2,
+        duration: const Duration(milliseconds: 400),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
+  Future<void> _loadBookings() async {
+    final version = ++_bookingsVersion;
+    setState(() => _bookingsLoading = true);
+    final next = await _fetchBookings(
+      onFirstPage: (bookings) {
+        // Something to look at already, unless there is a list on screen.
+        if (!mounted || version != _bookingsVersion || _bookings.isNotEmpty) {
+          return;
+        }
+        setState(() => _bookings = bookings);
+        _showTarget();
+      },
+    );
+    if (!mounted) return;
+    setState(() {
+      if (next != null && version == _bookingsVersion) _bookings = next;
+      _bookingsLoading = false;
+    });
+    _showTarget();
+  }
+
+  /// Quiet re-check while the Payment Tracker is on screen: folds in whatever
+  /// the admin changed and says so when a commission was approved or declined.
+  Future<void> _checkBookings() async {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (!mounted ||
+        _activeTab != 'payments' ||
+        _bookingsLoading ||
+        _checkingBookings ||
+        _requestingId != null ||
+        (lifecycle != null && lifecycle != AppLifecycleState.resumed) ||
+        ModalRoute.of(context)?.isCurrent == false) {
+      return;
+    }
+    final version = _bookingsVersion;
+    _checkingBookings = true;
+    final next = await _fetchBookings();
+    _checkingBookings = false;
+    if (!mounted || next == null || version != _bookingsVersion) return;
+
+    final before = {for (final b in _bookings) b['_id']?.toString(): b};
+    String? news;
+    var approved = false;
+    for (final b in next) {
+      final old = before[b['_id']?.toString()];
+      if (old == null) continue;
+      final client = b['name']?.toString() ?? 'your client';
+      if (b['isSanctioned'] == true && old['isSanctioned'] != true) {
+        news = 'The admin approved your commission for $client.';
+        approved = true;
+      } else if (b['commissionDeclinedAt'] != null &&
+          b['commissionDeclinedAt'] != old['commissionDeclinedAt']) {
+        news =
+            'The admin declined your commission request for $client. '
+            'You can apply again.';
+        approved = false;
+      }
+    }
+    setState(() => _bookings = next);
+    _showTarget();
+    if (news != null) _showCommissionMessage(news, good: approved);
+  }
+
+  void _showCommissionMessage(String message, {required bool good}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: good
+            ? const Color(0xFF163A2C)
+            : const Color(0xFFC65B46),
+        content: Text(message),
+      ),
+    );
+  }
+
+  /// Asks the admin for the commission on a fully paid booking.
+  Future<void> _requestCommission(String bookingId) async {
+    if (_requestingId != null) return;
+    _bookingsVersion++;
+    setState(() => _requestingId = bookingId);
+    String? refusal;
     try {
       final res = await ref
           .read(apiClientProvider)
           .notifyAdminForSettlement(bookingId);
       final body = res.data;
-      final ok = body is Map && body['status'] == true;
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: const Color(0xFFC65B46),
-            content: Text(
-              ok
-                  ? 'Admin notified'
-                  : (body is Map
-                        ? (body['message']?.toString() ??
-                              'Could not notify admin')
-                        : 'Could not notify admin'),
-            ),
-          ),
-        );
+      if (body is Map && body['status'] == true) {
+        final data = body['data'];
+        final sentAt = data is Map ? data['commissionRequestedAt'] : null;
+        _bookings = [
+          for (final b in _bookings)
+            if (b['_id']?.toString() == bookingId)
+              {
+                ...b as Map,
+                'commissionRequestedAt':
+                    sentAt ?? DateTime.now().toUtc().toIso8601String(),
+                'commissionDeclinedAt': null,
+              }
+            else
+              b,
+        ];
+      } else {
+        refusal =
+            (body is Map ? body['message']?.toString() : null) ??
+            'Could not send the request';
       }
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            backgroundColor: Color(0xFFC65B46),
-            content: Text('Failed to send notification'),
-          ),
-        );
-      }
+    } catch (e) {
+      refusal = friendlyApiError(e, fallback: 'Could not send the request');
     }
+    if (!mounted) return;
+    setState(() => _requestingId = null);
+    _showCommissionMessage(
+      refusal ?? 'Commission request sent. The admin has been notified.',
+      good: refusal == null,
+    );
+    // Refused: the booking has moved on (approved or already requested, say),
+    // so show where it stands now.
+    if (refusal != null) _loadBookings();
+  }
+
+  /// Where a booking's commission stands, in the website's words.
+  static String _commissionNote(dynamic b, int progress) {
+    String? day(String key) {
+      final date = DateTime.tryParse(b[key]?.toString() ?? '');
+      return date == null
+          ? null
+          : DateFormat('d MMM yyyy').format(istWallClock(date));
+    }
+
+    if (b['isSanctioned'] == true) {
+      return 'The admin approved your commission for this client';
+    }
+    if (b['commissionRequestedAt'] != null) {
+      final sent = day('commissionRequestedAt');
+      return '${sent == null ? 'Request sent' : 'Sent on $sent'}'
+          ' · the admin has been notified';
+    }
+    if (progress < 100) {
+      return "Opens when the client's payment reaches 100% (now $progress%)";
+    }
+    final declined = day('commissionDeclinedAt');
+    return declined == null
+        ? 'Client payment is 100% · ask the admin for your commission'
+        : 'Your last request was declined on $declined · you can apply again';
   }
 
   /// A backend status code in plain words: NOT_INTERESTED → "Not Interested".
@@ -179,6 +370,8 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
       .join(' ');
 
   Future<void> _patchStatus(String id, String status) async {
+    if (_updatingVisitId != null) return;
+    setState(() => _updatingVisitId = id);
     try {
       final res = await ref
           .read(apiClientProvider)
@@ -203,20 +396,25 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
               content: Text(msg ?? 'Update failed'),
             ),
           );
+          await _load(page: _page);
         }
       }
     } on DioException catch (e) {
-      final m = e.response?.data is Map
-          ? (e.response!.data as Map)['message']?.toString()
-          : e.message;
+      // The server's own message when it sends one.
+      final m = friendlyApiError(e, fallback: 'Could not update the status');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: const Color(0xFFC65B46),
-            content: Text(m ?? 'Error'),
+            content: Text(m),
           ),
         );
+        // Refused (400): the deal was closed or the client became an M4 lead
+        // meanwhile, so what the card shows is out of date.
+        if (e.response?.statusCode == 400) await _load(page: _page);
       }
+    } finally {
+      if (mounted) setState(() => _updatingVisitId = null);
     }
   }
 
@@ -411,7 +609,10 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
       final active = _activeTab == key;
       return Expanded(
         child: GestureDetector(
-          onTap: () => setState(() => _activeTab = key),
+          onTap: () {
+            setState(() => _activeTab = key);
+            _checkBookings();
+          },
           child: Container(
             height: 40,
             alignment: Alignment.center,
@@ -589,7 +790,9 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
   }
 
   Widget _buildVisitCard(ColorScheme scheme, dynamic v) {
-    final status = (v['status'] ?? '').toString();
+    final status = v is Map && CpLeadInfo(v).isClosed
+        ? 'CLOSED'
+        : (v['status'] ?? '').toString();
     final dateStr = v['visitDate'] != null
         ? DateFormat('MMM d, y')
               .format(DateTime.parse(v['visitDate'].toString()).toLocal())
@@ -933,8 +1136,19 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
                     ),
                   ),
                 )
-              else if (status != 'NOT_INTERESTED')
-                _updateStatusMenu(scheme, v, status),
+              else
+                // Shrinks on a very narrow phone instead of running past the
+                // card's edge.
+                Flexible(
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: _updateStatusMenu(scheme, v, status),
+                    ),
+                  ),
+                ),
             ],
           ),
         ],
@@ -1027,45 +1241,41 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
     );
   }
 
+  /// The partner may switch between the two as often as needed, until the
+  /// deal is closed (backend, Dec 16). The current one carries a check.
   Widget _updateStatusMenu(ColorScheme scheme, dynamic v, String status) {
-    if (status == 'INTERESTED') {
-      return Text(
-        'AWAITING ADMIN CLOSURE',
-        style: GoogleFonts.inter(
-          fontSize: 7,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0.8,
-          color: scheme.onSurfaceVariant.withValues(alpha: 0.68),
-        ),
-      );
-    }
-    // status == 'NEW'
+    final id = _visitId(v);
+    final updating = _updatingVisitId == id;
     return PopupMenuButton<String>(
-      onSelected: (val) => _patchStatus(_visitId(v), val),
+      enabled: _updatingVisitId == null,
+      onSelected: (val) {
+        if (val != status) _patchStatus(id, val);
+      },
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       itemBuilder: (context) => [
-        PopupMenuItem(
-          value: 'INTERESTED',
-          child: Text(
-            'Interested',
-            style: GoogleFonts.inter(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: Colors.amber.shade800,
+        for (final (value, label, color) in [
+          ('INTERESTED', 'Interested', CpLeadStatusColors.interested),
+          ('NOT_INTERESTED', 'Not Interested', CpLeadStatusColors.notInterested),
+        ])
+          PopupMenuItem(
+            value: value,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    label,
+                    style: GoogleFonts.inter(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: color,
+                    ),
+                  ),
+                ),
+                if (value == status)
+                  Icon(LucideIcons.check, size: 14, color: color),
+              ],
             ),
           ),
-        ),
-        PopupMenuItem(
-          value: 'NOT_INTERESTED',
-          child: Text(
-            'Not Interested',
-            style: GoogleFonts.inter(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: Colors.red,
-            ),
-          ),
-        ),
       ],
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -1089,11 +1299,23 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
               ),
             ),
             const SizedBox(width: 6),
-            Icon(
-              LucideIcons.moreVertical,
-              size: 13,
-              color: scheme.onSurfaceVariant,
-            ),
+            if (updating)
+              SizedBox(
+                width: 13,
+                height: 13,
+                child: CircularProgressIndicator.adaptive(
+                  strokeWidth: 1.5,
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    M4Theme.loaderGreen(context),
+                  ),
+                ),
+              )
+            else
+              Icon(
+                LucideIcons.moreVertical,
+                size: 13,
+                color: scheme.onSurfaceVariant,
+              ),
           ],
         ),
       ),
@@ -1185,15 +1407,15 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
         label = 'NEW VISIT';
         break;
       case 'INTERESTED':
-        base = const Color(0xFF0C312B); // amber
+        base = CpLeadStatusColors.interested;
         label = 'INTERESTED';
         break;
       case 'NOT_INTERESTED':
-        base = const Color(0xFFC65B46); // red
+        base = CpLeadStatusColors.notInterested;
         label = 'NOT INTERESTED';
         break;
       case 'CLOSED':
-        base = const Color(0xFF163A2C); // green
+        base = CpLeadStatusColors.closed;
         label = 'CLOSED / BOOKING';
         break;
       default:
@@ -1371,13 +1593,21 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
         : 0;
     final isReady = progress >= 100;
     final sanctioned = b['isSanctioned'] == true;
+    final id = (b['_id'] ?? '').toString();
+    final sending = _requestingId == id;
+    // The server refuses a request for a commission that is already approved or
+    // already asked for, so the bell is live only when neither is true.
+    final canRequest =
+        isReady && !sanctioned && b['commissionRequestedAt'] == null;
     final projectTitle =
         (b['project'] is Map ? b['project']['title'] : null)?.toString() ??
         'Property Name';
     final clientName = b['name']?.toString() ?? 'Client Name';
     final accent = isReady ? Colors.green : scheme.primary;
+    final target = _isTarget(b);
 
     return Container(
+      key: target ? _targetKey : null,
       margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -1388,7 +1618,10 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
             : scheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(28),
         border: Border.all(
-          color: isReady
+          width: target ? 2 : 1,
+          color: target
+              ? M4Theme.loaderGreen(context)
+              : isReady
               ? const Color(0xFF163A2C).withValues(alpha: 0.35)
               : (scheme.brightness == Brightness.dark
                     ? Colors.white.withValues(alpha: 0.07)
@@ -1508,81 +1741,114 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen> {
                 ),
               ),
               const SizedBox(width: 8),
-              Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: isReady
-                      ? () => _notifyAdmin((b['_id'] ?? '').toString())
-                      : null,
-                  borderRadius: BorderRadius.circular(16),
-                  child: Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: isReady
-                          ? scheme.onSurface
-                          : scheme.surfaceContainerHighest.withValues(
-                              alpha: 0.5,
-                            ),
-                      borderRadius: BorderRadius.circular(16),
-                      border: isReady
-                          ? null
-                          : Border.all(
-                              color: scheme.outlineVariant.withValues(
-                                alpha: 0.4,
+              Semantics(
+                button: canRequest,
+                label: sanctioned
+                    ? 'Commission approved'
+                    : canRequest
+                    ? 'Apply for commission'
+                    : b['commissionRequestedAt'] != null
+                    ? 'Commission requested'
+                    : 'Commission not open yet',
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: canRequest && !sending
+                        ? () => _requestCommission(id)
+                        : null,
+                    borderRadius: BorderRadius.circular(16),
+                    child: Container(
+                      width: 48,
+                      height: 48,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: canRequest
+                            ? scheme.onSurface
+                            : sanctioned
+                            ? Colors.green.withValues(alpha: 0.1)
+                            : scheme.surfaceContainerHighest.withValues(
+                                alpha: 0.5,
                               ),
+                        borderRadius: BorderRadius.circular(16),
+                        border: canRequest
+                            ? null
+                            : Border.all(
+                                color: sanctioned
+                                    ? Colors.green.withValues(alpha: 0.2)
+                                    : scheme.outlineVariant.withValues(
+                                        alpha: 0.4,
+                                      ),
+                              ),
+                      ),
+                      child: sending
+                          ? SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: scheme.surface,
+                              ),
+                            )
+                          : Icon(
+                              sanctioned
+                                  ? LucideIcons.checkCircle2
+                                  : LucideIcons.bellRing,
+                              size: 20,
+                              color: canRequest
+                                  ? scheme.surface
+                                  : sanctioned
+                                  ? Colors.green
+                                  : scheme.onSurfaceVariant.withValues(
+                                      alpha: 0.35,
+                                    ),
                             ),
-                    ),
-                    child: Icon(
-                      LucideIcons.bellRing,
-                      size: 20,
-                      color: isReady
-                          ? scheme.surface
-                          : scheme.onSurfaceVariant.withValues(alpha: 0.2),
                     ),
                   ),
                 ),
               ),
             ],
           ),
-          if (isReady && !sanctioned) ...[
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.only(top: 14),
-              decoration: BoxDecoration(
-                border: Border(
-                  top: BorderSide(
-                    color: scheme.outlineVariant.withValues(alpha: 0.3),
-                  ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.only(top: 14),
+            decoration: BoxDecoration(
+              border: Border(
+                top: BorderSide(
+                  color: scheme.outlineVariant.withValues(alpha: 0.3),
                 ),
               ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 6,
-                    height: 6,
-                    decoration: const BoxDecoration(
-                      color: Colors.amber,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      '100% Payment achieved. Notify admin for commission settlement.'
-                          .toUpperCase(),
-                      style: GoogleFonts.inter(
-                        fontSize: 7,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.amber.shade800,
-                        letterSpacing: 0.4,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
             ),
-          ],
+            child: Row(
+              children: [
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: sanctioned
+                        ? Colors.green
+                        : canRequest
+                        ? Colors.amber
+                        : scheme.onSurfaceVariant.withValues(alpha: 0.5),
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _commissionNote(b, progress).toUpperCase(),
+                    style: GoogleFonts.inter(
+                      fontSize: 8,
+                      fontWeight: FontWeight.w600,
+                      color: canRequest
+                          ? Colors.amber.shade800
+                          : scheme.onSurfaceVariant,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );

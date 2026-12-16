@@ -34,6 +34,20 @@ class NotificationModel {
   bool get isTicketReply =>
       metaType == 'TICKET_REPLY' && (ticketId?.isNotEmpty ?? false);
 
+  /// The admin's answer to a partner's commission request, e.g.
+  /// "COMMISSION_APPROVED" or "COMMISSION_DECLINED".
+  static bool isCommissionType(String? type) =>
+      type?.startsWith('COMMISSION_') ?? false;
+
+  /// The partner's Payment Tracker, at the booking the answer is about.
+  static String commissionLocation(Object? bookingId) {
+    final id = bookingId?.toString() ?? '';
+    return Uri(
+      path: '/cp/visits',
+      queryParameters: {'tab': 'payments', if (id.isNotEmpty) 'bookingId': id},
+    ).toString();
+  }
+
   factory NotificationModel.fromJson(Map<String, dynamic> json) {
     final rawMeta = json['metadata'];
     return NotificationModel(
@@ -46,9 +60,7 @@ class NotificationModel {
           ? DateTime.parse(json['createdAt'])
           : DateTime.now(),
       link: json['link']?.toString(),
-      metadata: rawMeta is Map
-          ? Map<String, dynamic>.from(rawMeta)
-          : const {},
+      metadata: rawMeta is Map ? Map<String, dynamic>.from(rawMeta) : const {},
     );
   }
 

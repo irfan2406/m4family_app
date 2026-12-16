@@ -130,6 +130,28 @@ Color _readableAccent(BuildContext context, Color accent) {
       : accent;
 }
 
+/// Each lead status badge's own colour on the partner pages, so they can be
+/// told apart at a glance: the tiles' green and red, and blue for Closed (its
+/// tile's deep green reads the same as Interested).
+abstract final class CpLeadStatusColors {
+  static const interested = Color(0xFF2E7D32);
+  static const notInterested = Color(0xFFC65B46);
+  static const closed = Color(0xFF2F6690);
+
+  /// The badge colour for [status], or null when it has none of its own.
+  static Color? of(BuildContext context, String status) {
+    final color = switch (status) {
+      'INTERESTED' => interested,
+      'NOT INTERESTED' => notInterested,
+      'CLOSED' => closed,
+      _ => null,
+    };
+    return color != null && Theme.of(context).brightness == Brightness.dark
+        ? Color.lerp(color, Colors.white, 0.35)
+        : color;
+  }
+}
+
 /// Full page listing the leads behind a tapped Success Pipeline tile. It
 /// fetches on open, so it includes status changes an admin made in the CRM.
 /// Pull down to refresh; tap a card for the lead's details.
@@ -154,12 +176,6 @@ class _CpTrackerLeadsScreenState extends ConsumerState<CpTrackerLeadsScreen> {
     _fetch();
   }
 
-  static String _norm(dynamic s) => (s ?? '')
-      .toString()
-      .trim()
-      .toUpperCase()
-      .replaceAll(RegExp(r'[-\s]'), '_');
-
   Future<List<dynamic>> _request() async {
     final api = ref.read(apiClientProvider);
     final want = widget.category.status;
@@ -176,24 +192,23 @@ class _CpTrackerLeadsScreenState extends ConsumerState<CpTrackerLeadsScreen> {
       final visits = data is Map ? data['visits'] : null;
       return visits is List ? visits : const [];
     }
-    // Interested / Not interested / Closed come from the leads list. Fetched
-    // up to 100 and filtered here by leadStatus / closed: a closed and booked
-    // lead comes back with status "converted", so asking the server to filter
-    // by `status` would hide it.
+    // Backend: `?status=` returns exactly the leads the tile counts, so the
+    // list is shown as it comes.
     final res = await api
-        .getLeads(queryParameters: {'source': 'cp', 'limit': 100})
+        .getLeads(queryParameters: {'status': want, 'limit': 100})
         .timeout(const Duration(seconds: 20));
     final body = res.data;
     if (body is! Map || body['status'] != true) throw StateError('leads');
-    final all = body['data'];
-    if (all is! List) return const [];
-    return all.where((l) {
-      if (l is! Map) return false;
-      if (want == 'CLOSED') {
-        return l['closed'] == true || _norm(l['leadStatus']) == 'CLOSED';
-      }
-      return _norm(l['leadStatus'] ?? l['status']) == want;
-    }).toList();
+    final leads = body['data'];
+    if (leads is! List) return const [];
+    return [
+      for (final l in leads)
+        // A closed lead's own `status` moves on to "converted": without a
+        // `leadStatus`, the list it came in says what it is.
+        l is Map && (l['leadStatus'] ?? '').toString().trim().isEmpty
+            ? {...l, 'leadStatus': want}
+            : l,
+    ];
   }
 
   Future<void> _fetch() async {
@@ -339,7 +354,12 @@ class _CpTrackerLeadsScreenState extends ConsumerState<CpTrackerLeadsScreen> {
                     ),
                     if (lead.status.isNotEmpty) ...[
                       const SizedBox(width: 8),
-                      _Pill(text: lead.status, color: accent),
+                      _Pill(
+                        text: lead.status,
+                        color:
+                            CpLeadStatusColors.of(context, lead.status) ??
+                            accent,
+                      ),
                     ],
                   ],
                 ),
@@ -470,7 +490,15 @@ class CpLeadDetailScreen extends StatelessWidget {
                               ),
                               if (info.status.isNotEmpty) ...[
                                 const SizedBox(height: 8),
-                                _Pill(text: info.status, color: ink),
+                                _Pill(
+                                  text: info.status,
+                                  color:
+                                      CpLeadStatusColors.of(
+                                        context,
+                                        info.status,
+                                      ) ??
+                                      ink,
+                                ),
                               ],
                             ],
                           ),

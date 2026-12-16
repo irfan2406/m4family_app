@@ -106,23 +106,26 @@ String allottedUnitSummary(Map unit) {
 
 const _submittedStatuses = {'SUBMITTED', 'APPROVED', 'COMPLETED'};
 
+/// How many times a flat's sent selections may be changed.
+const int allottedUnitRevisionLimit = 2;
+
+/// For how many days after allotment they may be changed.
+const int allottedUnitDaysLimit = 30;
+
+/// Why a flat cannot be customised right now (see [showFlatLockedDialog]).
+enum AllottedUnitLock { unavailable, revisionsUsed, windowExpired }
+
 /// Why [unit] cannot be customised right now, or null when it can.
-String? allottedUnitLockReason(Map unit) {
-  if (allottedUnitId(unit) == null) {
-    return 'This unit cannot be opened right now. Please contact M4 Support.';
-  }
+AllottedUnitLock? allottedUnitLock(Map unit) {
+  if (allottedUnitId(unit) == null) return AllottedUnitLock.unavailable;
   if (!_submittedStatuses.contains(unit['customizationStatus'])) return null;
 
-  const modificationLimit = 2;
-  const daysLimit = 30;
   final used = num.tryParse('${unit['modificationCount'] ?? 0}') ?? 0;
-  if (used >= modificationLimit) {
-    return 'Maximum modification limit reached (2 revisions).';
-  }
+  if (used >= allottedUnitRevisionLimit) return AllottedUnitLock.revisionsUsed;
   final allotted = DateTime.tryParse('${unit['allotmentDate'] ?? ''}');
   if (allotted != null &&
-      DateTime.now().difference(allotted).inDays > daysLimit) {
-    return 'The 30-day modification window has expired.';
+      DateTime.now().difference(allotted).inDays > allottedUnitDaysLimit) {
+    return AllottedUnitLock.windowExpired;
   }
   return null;
 }

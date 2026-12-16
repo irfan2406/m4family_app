@@ -30,6 +30,19 @@ class _FakeApi extends ApiClient {
   int calls = 0;
   int configCalls = 0;
 
+  /// Every enquiry the page sent.
+  final leads = <Map<String, dynamic>>[];
+
+  @override
+  Future<Response> submitLead(Map<String, dynamic> data) async {
+    leads.add(data);
+    return Response(
+      requestOptions: RequestOptions(path: '/api/leads'),
+      statusCode: 201,
+      data: const {'status': true},
+    );
+  }
+
   @override
   Future<Response> getPublicConfig() async {
     configCalls++;
@@ -352,7 +365,7 @@ void main() {
     });
   });
 
-  group('Customer Views text (customViewsText)', () {
+  group('Custom Views text (customViewsText)', () {
     testWidgets('the admin text', (tester) async {
       await pump(
         tester,
@@ -363,6 +376,9 @@ void main() {
       );
       await openStep(tester, 'CUSTOM VIEWS');
       expect(shows(tester, '"Custom View is a service."'), isTrue);
+      // The step and the card heading carry the same name.
+      expect(find.text('CUSTOM VIEWS'), findsNWidgets(2));
+      expect(find.text('CUSTOMER VIEWS'), findsNothing);
       expect(shows(tester, 'luxury is deeply personal'), isFalse);
     });
 
@@ -376,6 +392,96 @@ void main() {
       );
       await openStep(tester, 'CUSTOM VIEWS');
       expect(shows(tester, 'luxury is deeply personal'), isTrue);
+    });
+  });
+
+  group('Custom Views headings and buttons (customViewsLabels)', () {
+    const defaults = [
+      'INTERACTIVE LIVING',
+      'YOUR DESIGN JOURNEY',
+      'PERSONALISE EVERY DETAIL',
+      'ENQUIRE FOR CUSTOM VIEWS',
+    ];
+
+    testWidgets("the admin's, a visitor's button", (tester) async {
+      await pump(
+        tester,
+        _FakeApi({
+          ..._page(['']),
+          'customViewsLabels': {
+            'heading': 'Living, your way',
+            'quoteTitle': 'In our words',
+            'intro': 'Design it  before we build it.\n',
+            'cardTitle': 'Start today',
+            'cardSubtitle': 'Every corner',
+            'cardText': 'Pick your finishes.',
+            'enquireButton': 'Ask us',
+            'openButton': 'Open it',
+          },
+        }),
+      );
+      await openStep(tester, 'CUSTOM VIEWS');
+      for (final s in [
+        'LIVING, YOUR WAY',
+        'IN OUR WORDS',
+        'START TODAY',
+        'EVERY CORNER',
+        'PICK YOUR FINISHES.',
+        'ASK US',
+      ]) {
+        expect(find.text(s), findsOneWidget, reason: s);
+      }
+      expect(shows(tester, 'DESIGN IT BEFORE WE BUILD IT.'), isTrue);
+      expect(find.text('OPEN IT'), findsNothing); // signed-in users only
+      for (final s in defaults) {
+        expect(find.text(s), findsNothing, reason: s);
+      }
+    });
+
+    for (final (name, labels) in [
+      ('missing', null),
+      ('empty', {'heading': '', 'cardTitle': ' ', 'enquireButton': null}),
+      ('not a map', 'x'),
+    ]) {
+      testWidgets('$name: the app text', (tester) async {
+        await pump(
+          tester,
+          _FakeApi({
+            ..._page(['']),
+            'customViewsLabels': ?labels,
+          }),
+        );
+        await openStep(tester, 'CUSTOM VIEWS');
+        for (final s in defaults) {
+          expect(find.text(s), findsOneWidget, reason: s);
+        }
+        expect(shows(tester, 'EXPERIENCE THE FUTURE OF HOME'), isTrue);
+      });
+    }
+
+    testWidgets('an enquiry is filed under Custom Views', (tester) async {
+      final api = _FakeApi(_page(['']));
+      await pump(tester, api);
+      await openStep(tester, 'CUSTOM VIEWS');
+      await tester.ensureVisible(find.text('ENQUIRE FOR CUSTOM VIEWS'));
+      await tester.tap(find.text('ENQUIRE FOR CUSTOM VIEWS'));
+      await settle(tester);
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.at(0), 'Asha Rao');
+      await tester.enterText(fields.at(1), '9876543210');
+      await tester.enterText(fields.at(2), 'asha@example.com');
+      await tester.tap(find.text('SEND REQUEST'));
+      await settle(tester);
+      expect(api.leads, [
+        {
+          'name': 'Asha Rao',
+          'phone': '9876543210',
+          'email': 'asha@example.com',
+          'interest': 'Custom Views',
+          'source': 'App - Custom Views',
+        },
+      ]);
+      await tester.pump(const Duration(seconds: 6)); // the toast's timer
     });
   });
 

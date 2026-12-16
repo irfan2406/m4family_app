@@ -16,19 +16,18 @@ import 'package:m4_mobile/presentation/screens/projects/project_detail_screen.da
 import 'package:m4_mobile/presentation/screens/projects/guest_project_detail_screen.dart';
 
 /// Query parameters that drive the search. Mirrors the web `/search` page which
-/// reads `query`, `location` (comma list), `budget` (comma list), `type`
-/// (comma list) and `status` from the URL search params.
+/// reads `query`, `location` (comma list), `type` (comma list) and `status`
+/// from the URL search params. Properties carry no pricing, so there is no
+/// budget filter.
 class SearchQuery {
   final String query;
   final List<String> locations;
-  final List<String> budgets;
   final List<String> types;
   final String status;
 
   const SearchQuery({
     this.query = '',
     this.locations = const [],
-    this.budgets = const [],
     this.types = const [],
     this.status = '',
   });
@@ -55,7 +54,6 @@ class SearchQuery {
     return SearchQuery(
       query: params['query']?.toString() ?? '',
       locations: splitParam(params['location']),
-      budgets: splitParam(params['budget']),
       types: splitParam(params['type']),
       status: params['status']?.toString() ?? '',
     );
@@ -67,17 +65,11 @@ class SearchQuery {
       other.query == query &&
       other.status == status &&
       other.locations.join(',') == locations.join(',') &&
-      other.budgets.join(',') == budgets.join(',') &&
       other.types.join(',') == types.join(',');
 
   @override
-  int get hashCode => Object.hash(
-    query,
-    status,
-    locations.join(','),
-    budgets.join(','),
-    types.join(','),
-  );
+  int get hashCode =>
+      Object.hash(query, status, locations.join(','), types.join(','));
 }
 
 /// Filters the shared catalog client-side, matching the web `/search` page
@@ -99,7 +91,6 @@ final searchResultsProvider = FutureProvider.family<List<dynamic>, SearchQuery>(
             .toLowerCase();
         final description = (p['description']?.toString() ?? '').toLowerCase();
         final statusVal = (p['status']?.toString() ?? '');
-        final startingPrice = (p['startingPrice']?.toString() ?? '');
         final projectType = (p['category']?['name']?.toString() ?? '');
 
         final matchesQuery =
@@ -116,38 +107,6 @@ final searchResultsProvider = FutureProvider.family<List<dynamic>, SearchQuery>(
             q.locations.isEmpty ||
             q.locations.any((loc) => location.contains(loc.toLowerCase()));
 
-        final matchesBudget =
-            q.budgets.isEmpty ||
-            q.budgets.any((budget) {
-              // Prefer the backend's numeric `priceValue` (in rupees); it is
-              // reliable regardless of how `startingPrice` is formatted. Fall
-              // back to parsing `startingPrice` (assumed in Cr) only when
-              // `priceValue` is absent/null, preserving the old behaviour for
-              // projects the backend has not populated yet.
-              final pvRaw = p['priceValue'];
-              final num? priceRupees = pvRaw is num
-                  ? pvRaw
-                  : (pvRaw is String ? num.tryParse(pvRaw.trim()) : null);
-              final double priceValue = priceRupees != null
-                  ? priceRupees / 10000000.0 // rupees -> crore (1 Cr = 1e7)
-                  : (double.tryParse(
-                          startingPrice.replaceAll(RegExp(r'[^\d.]'), ''),
-                        ) ??
-                        0);
-              switch (budget) {
-                case '< 5 Cr':
-                  return priceValue < 5;
-                case '5 - 10 Cr':
-                  return priceValue >= 5 && priceValue <= 10;
-                case '10 - 20 Cr':
-                  return priceValue >= 10 && priceValue <= 20;
-                case '20 Cr +':
-                  return priceValue > 20;
-                default:
-                  return true;
-              }
-            });
-
         final matchesType =
             q.types.isEmpty ||
             q.types.any(
@@ -156,11 +115,7 @@ final searchResultsProvider = FutureProvider.family<List<dynamic>, SearchQuery>(
                   description.contains(type.toLowerCase()),
             );
 
-        return matchesQuery &&
-            matchesStatus &&
-            matchesLocation &&
-            matchesBudget &&
-            matchesType;
+        return matchesQuery && matchesStatus && matchesLocation && matchesType;
       }).toList();
     } catch (_) {
       return const [];
@@ -259,11 +214,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       orElse: () => 0,
     );
 
-    final summaryTags = [
-      ..._query.locations,
-      ..._query.budgets,
-      ..._query.types,
-    ];
+    final summaryTags = [..._query.locations, ..._query.types];
 
     return Scaffold(
       backgroundColor: bg,

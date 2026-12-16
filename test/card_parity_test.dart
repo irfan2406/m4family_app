@@ -213,24 +213,32 @@ void main() {
     }
   }
 
-  /// The home cards are the 320-wide clipped tiles; the leftmost is the first.
-  /// Every tab draws [HomeImageCard]: the 16:9 picture plus its name panel
-  /// ([HomeImageCard.cardHeight] tall).
+  /// The first home card: the 16:9 picture plus its name panel, as wide as
+  /// the row.
   Finder firstCard(WidgetTester tester) {
-    final clips =
-        find.byWidgetPredicate((w) => w is ClipRRect).evaluate().where((e) {
-          final r = tester.getRect(find.byWidget(e.widget).first);
-          return (r.width - 320).abs() < 0.5 &&
-              ((r.height - 180).abs() < 0.5 ||
-                  (r.height - HomeImageCard.cardHeight).abs() < 0.5);
-        }).toList()..sort(
-          (a, b) => tester
-              .getRect(find.byWidget(a.widget).first)
-              .left
-              .compareTo(tester.getRect(find.byWidget(b.widget).first).left),
-        );
-    expect(clips, isNotEmpty, reason: 'no 320x180 card on screen');
-    return find.byWidget(clips.first.widget).first;
+    final card = find
+        .descendant(
+          of: find.descendant(
+            of: find.byType(HomeCardRow),
+            matching: find.byType(HomeImageCard),
+          ),
+          matching: find.byType(ClipRRect),
+        )
+        .first;
+    final size = tester.getSize(card);
+    expect(
+      size.width,
+      tester
+          .getSize(
+            find.descendant(
+              of: find.byType(HomeCardRow),
+              matching: find.byType(ListView),
+            ),
+          )
+          .width,
+    );
+    expect(size.height, closeTo(HomeImageCard.heightFor(size.width), 0.5));
+    return card;
   }
 
   final portals = <String, Widget Function()>{

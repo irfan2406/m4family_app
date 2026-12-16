@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -66,7 +67,15 @@ class _FakeApiClient extends ApiClient {
 }
 
 void main() {
-  setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    // Without it the saved-session check fails the customer tests at random.
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
+      (call) async => null,
+    );
+  });
 
   final portals = <String, Widget Function()>{
     'guest': () => const GuestDashboardScreen(),
@@ -139,10 +148,16 @@ void main() {
           findsOneWidget,
           reason: 'the backdrop is blurred',
         );
-        expect(cardRect.height, closeTo(HomeImageCard.rowHeight, 0.01));
+        // A single card fills the row: 411 less the 24 margins.
+        const cardWidth = 411.0 - 48;
+        expect(cardRect.width, closeTo(cardWidth, 0.01));
+        expect(
+          cardRect.height,
+          closeTo(HomeImageCard.heightFor(cardWidth) + 10, 0.01),
+        );
 
         // Every word on the card sits below the picture, in the panel.
-        final pictureBottom = cardRect.top + HomeImageCard.imageHeight;
+        final pictureBottom = cardRect.top + cardWidth * 9 / 16;
         final texts = find.descendant(of: card, matching: find.byType(Text));
         expect(texts, findsWidgets);
         for (final t in texts.evaluate()) {

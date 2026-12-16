@@ -9,6 +9,8 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import 'package:m4_mobile/core/utils/cp_bookings.dart';
+import 'package:m4_mobile/core/utils/partner_cache_key.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/providers/cp_shell_provider.dart';
 import 'package:m4_mobile/presentation/widgets/cp_bottom_nav.dart';
@@ -94,7 +96,11 @@ class _CpMyBookingsScreenState extends ConsumerState<CpMyBookingsScreen> {
   static Map<String, dynamic>? _m(dynamic v) =>
       v is Map ? v.cast<String, dynamic>() : null;
 
-  static const _bookingsCacheKey = 'cp_bookings_cache';
+  /// Before it was kept per partner, one saved list served whoever signed in.
+  static const _oldBookingsCacheKey = 'cp_bookings_cache';
+
+  String? get _bookingsCacheKey =>
+      partnerCacheKey(_oldBookingsCacheKey, ref.read(authProvider).user);
 
   @override
   void initState() {
@@ -109,8 +115,10 @@ class _CpMyBookingsScreenState extends ConsumerState<CpMyBookingsScreen> {
 
   Future<void> _loadCachedBookings() async {
     try {
+      final key = _bookingsCacheKey;
       final prefs = await SharedPreferences.getInstance();
-      final cached = prefs.getString(_bookingsCacheKey);
+      await prefs.remove(_oldBookingsCacheKey);
+      final cached = key == null ? null : prefs.getString(key);
       if (cached == null || !mounted || _list.isNotEmpty) return;
       final list = jsonDecode(cached);
       if (list is List && list.isNotEmpty) {
@@ -127,25 +135,30 @@ class _CpMyBookingsScreenState extends ConsumerState<CpMyBookingsScreen> {
     // otherwise the cached list stays on screen while we refresh behind it.
     if (_list.isEmpty) setState(() => _loading = true);
     try {
-      final res = await ref
-          .read(apiClientProvider)
-          .getCpBookings()
-          // Dio receiveTimeout is 90s — far too long. Cap it, and let a cold-
-          // started backend recover via a single silent auto-retry.
-          .timeout(const Duration(seconds: 15));
+      final key = _bookingsCacheKey;
+      final next = await fetchAllCpBookings(
+        ref.read(apiClientProvider),
+        onFirstPage: (bookings) {
+          // Something to look at already, unless there is a list on screen.
+          if (!mounted || _list.isNotEmpty) return;
+          setState(() {
+            _list = bookings;
+            _loading = false;
+          });
+        },
+        onScreen: () => _list,
+      );
       if (!mounted) return;
-      if (res.statusCode == 200 && res.data['status'] == true) {
-        final d = res.data['data'];
-        if (d is Map && d['bookings'] is List) {
-          _list = List<dynamic>.from(d['bookings']);
-          try {
-            final prefs = await SharedPreferences.getInstance();
-            await prefs.setString(_bookingsCacheKey, jsonEncode(_list));
-          } catch (_) {}
+      if (next != null) {
+        setState(() => _list = next);
+        if (key != null) {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString(key, jsonEncode(next));
         }
       }
     } on TimeoutException {
-      if (!retried) return _load(retried: true);
+      // A cold-started backend recovers with a single silent auto-retry.
+      if (!retried && mounted) return _load(retried: true);
     } catch (_) {}
     if (mounted) setState(() => _loading = false);
   }

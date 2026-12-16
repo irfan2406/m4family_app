@@ -17,6 +17,9 @@ class _FakeApiClient extends ApiClient {
 
   bool fail = false;
 
+  /// What the leads list was asked for.
+  final leadQueries = <Map<String, dynamic>>[];
+
   Response _ok(Map<String, dynamic> body) => Response(
     requestOptions: RequestOptions(path: '/'),
     statusCode: 200,
@@ -33,7 +36,7 @@ class _FakeApiClient extends ApiClient {
         'visits': 2,
         'interested': 1,
         'notInterested': 1,
-        'closed': 1,
+        'closed': 2,
       },
     },
   });
@@ -70,32 +73,44 @@ class _FakeApiClient extends ApiClient {
   @override
   Future<Response> getLeads({Map<String, dynamic>? queryParameters}) async {
     if (fail) throw Exception('offline');
-    return _ok({
-      'data': [
-        {
-          'name': 'Asha Interested',
-          'phone': '9000000002',
-          'email': 'asha@example.com',
-          'project': 'SKAI',
-          'leadStatus': 'INTERESTED',
-        },
-        {
-          'name': 'Ravi Declined With A Very Long Name That Must Not Overflow',
-          'phone': '9000000003',
-          'project': 'OCEAN VIEW',
-          'leadStatus': 'NOT_INTERESTED',
-        },
-        {
-          // Closed and booked: `status` has moved on to "converted".
-          'name': 'Kabir Closed',
-          'phone': '9000000004',
-          'project': 'SKAI',
-          'status': 'converted',
-          'closed': true,
-          'closedAt': '2026-12-10T10:00:00.000Z',
-        },
-      ],
-    });
+    leadQueries.add({...?queryParameters});
+    final want = queryParameters?['status'];
+    final leads = [
+      {
+        'name': 'Asha Interested',
+        'phone': '9000000002',
+        'email': 'asha@example.com',
+        'project': 'SKAI',
+        'leadStatus': 'INTERESTED',
+      },
+      {
+        'name': 'Ravi Declined With A Very Long Name That Must Not Overflow',
+        'phone': '9000000003',
+        'project': 'OCEAN VIEW',
+        'leadStatus': 'NOT_INTERESTED',
+      },
+      {
+        // Closed and booked: `status` has moved on to "converted".
+        'name': 'Kabir Closed',
+        'phone': '9000000004',
+        'project': 'SKAI',
+        'status': 'converted',
+        'closed': true,
+        'closedAt': '2026-12-10T10:00:00.000Z',
+      },
+      {
+        // Closed too, but the record itself does not say so.
+        'name': 'Dev Booked',
+        'project': 'SKAI',
+        'status': 'converted',
+      },
+    ];
+    bool isIn(Map l) => switch (want) {
+      null => true,
+      'CLOSED' => l['status'] == 'converted',
+      _ => l['leadStatus'] == want,
+    };
+    return _ok({'data': leads.where(isIn).toList()});
   }
 }
 
@@ -167,7 +182,7 @@ void main() {
     'NOT INTERESTED': [
       'RAVI DECLINED WITH A VERY LONG NAME THAT MUST NOT OVERFLOW',
     ],
-    'CLOSED': ['KABIR CLOSED'],
+    'CLOSED': ['KABIR CLOSED', 'DEV BOOKED'],
   };
 
   for (final width in [320.0, 360.0, 411.0]) {
@@ -189,6 +204,7 @@ void main() {
           );
           expect(find.byType(CpTrackerScreen), findsNothing);
           expect(find.text('${names.length}'), findsOneWidget);
+          expect(find.text('CONVERTED'), findsNothing);
 
           for (final name in names) {
             await tester.tap(find.text(name));
@@ -250,6 +266,26 @@ void main() {
     expect(find.text('CLOSED'), findsOneWidget);
     expect(find.text('CONVERTED'), findsNothing);
     expect(find.text('Dec 10, 2026'), findsOneWidget);
+    await finish(tester);
+  });
+
+  testWidgets('each list is the one the server gives for that status', (
+    tester,
+  ) async {
+    final api = await pumpTracker(tester);
+    for (final (tile, status) in [
+      ('INTERESTED', 'INTERESTED'),
+      ('NOT INTERESTED', 'NOT_INTERESTED'),
+      ('CLOSED', 'CLOSED'),
+    ]) {
+      api.leadQueries.clear();
+      await tester.tap(find.text(tile));
+      await settle(tester);
+      expect(api.leadQueries, [
+        {'status': status, 'limit': 100},
+      ]);
+      await back(tester);
+    }
     await finish(tester);
   });
 

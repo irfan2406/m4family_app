@@ -862,6 +862,13 @@ class _GuestDashboardScreenState extends ConsumerState<GuestDashboardScreen> {
     );
   }
 
+  /// A spinner or retry button in the tabs' card area, centred in a card's
+  /// height.
+  Widget _tabRowCentered({required Widget child}) => SizedBox(
+    height: HomeImageCard.rowHeight,
+    child: Center(child: child),
+  );
+
   Widget _buildTabsSection() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Column(
@@ -930,76 +937,64 @@ class _GuestDashboardScreenState extends ConsumerState<GuestDashboardScreen> {
           ],
         ),
         const SizedBox(height: 24),
-        SizedBox(
-          // The Properties info-card (image + text + button) needs more room
-          // than the image-overlay cards used by Communities/Media. Horizontal
-          // lists stretch children to this height, so it matches the card's
-          // content height exactly (image 180 + info section + margin).
-          // Media tiles are landscape (wider than tall); Communities and the
-          // Properties info-card stay portrait, so the row height follows the
-          // active tab rather than one shared value.
-          // One row height for every portal: 360 for Communities/Properties
-          // and 230 for the landscape Media tiles. With the cards' 10 bottom
-          // margin that renders 350 / 220 — the same card the CP, Investor and
-          // Customer homes draw.
-          // Every tab draws the same full-bleed 16:9 tile (320 wide -> 180
-          // tall) plus the card's 10dp bottom margin.
-          // Every tab draws the same card: picture plus name panel.
-          height: HomeImageCard.rowHeight,
-          child: Builder(
-            builder: (context) {
-              final isCommunities = _activeTab == 'Communities';
-              final isMediaTab = _activeTab == 'Media';
-              // Media is the admin's published media library — the feed this
-              // screen already fetches into `_media`. It used to render the
-              // projects payload instead, which is why the tab showed catalog
-              // projects captioned with their names (and, since the catalog's
-              // `thumbnail` is seeded with stock, an Unsplash photo).
-              final items = isCommunities
-                  ? _communities
-                  : (isMediaTab ? _media : _projects);
-              // Properties/Media render the projects payload, which arrives via
-              // projectsProvider and can take a while (multi-MB). Surface its
-              // real state — an empty box while loading/failed reads as broken.
-              if (items.isEmpty && !isCommunities && !isMediaTab) {
-                final projectsAsync = ref.watch(projectsProvider);
-                if (projectsAsync is AsyncLoading) {
-                  return const Center(
-                    child: SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-                    ),
-                  );
-                }
-                if (projectsAsync is AsyncError) {
-                  return Center(
-                    child: TextButton.icon(
-                      onPressed: () => ref.invalidate(projectsProvider),
-                      icon: const Icon(LucideIcons.refreshCw, size: 14),
-                      label: Text(
-                        'RETRY',
-                        style: GoogleFonts.gelasio(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1.5,
-                        ),
+        Builder(
+          builder: (context) {
+            final isCommunities = _activeTab == 'Communities';
+            final isMediaTab = _activeTab == 'Media';
+            // Media is the admin's published media library — the feed this
+            // screen already fetches into `_media`. It used to render the
+            // projects payload instead, which is why the tab showed catalog
+            // projects captioned with their names (and, since the catalog's
+            // `thumbnail` is seeded with stock, an Unsplash photo).
+            final items = isCommunities
+                ? _communities
+                : (isMediaTab ? _media : _projects);
+            // Properties/Media render the projects payload, which arrives via
+            // projectsProvider and can take a while (multi-MB). Surface its
+            // real state — an empty box while loading/failed reads as broken.
+            if (items.isEmpty && !isCommunities && !isMediaTab) {
+              final projectsAsync = ref.watch(projectsProvider);
+              if (projectsAsync is AsyncLoading) {
+                return _tabRowCentered(
+                  child: const SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+                  ),
+                );
+              }
+              if (projectsAsync is AsyncError) {
+                return _tabRowCentered(
+                  child: TextButton.icon(
+                    onPressed: () => ref.invalidate(projectsProvider),
+                    icon: const Icon(LucideIcons.refreshCw, size: 14),
+                    label: Text(
+                      'RETRY',
+                      style: GoogleFonts.gelasio(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.5,
                       ),
                     ),
-                  );
-                }
+                  ),
+                );
               }
-              // Nothing published for this tab: say so rather than leaving a
-              // 320px blank band under the tab row.
-              if (items.isEmpty) return _buildTabEmpty();
-              return ListView.builder(
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(),
-                itemCount: items.length,
-                itemBuilder: (context, index) => _buildTabCard(items[index]),
+            }
+            // Nothing published for this tab: say so rather than leaving a
+            // 320px blank band under the tab row.
+            if (items.isEmpty) {
+              return SizedBox(
+                height: HomeImageCard.rowHeight,
+                child: _buildTabEmpty(),
               );
-            },
-          ),
+            }
+            return HomeCardRow(
+              // Each tab starts at its first card.
+              key: ValueKey(_activeTab),
+              itemCount: items.length,
+              itemBuilder: (context, index) => _buildTabCard(items[index]),
+            );
+          },
         ),
       ],
     );

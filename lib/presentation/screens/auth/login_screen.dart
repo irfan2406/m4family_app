@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -30,6 +32,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     (index) => TextEditingController(),
   );
   final List<FocusNode> _focusNodes = List.generate(6, (index) => FocusNode());
+  final ScrollController _scrollController = ScrollController();
 
   late int _step;
   late String _selectedRole;
@@ -50,6 +53,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     for (var node in _focusNodes) {
       node.dispose();
     }
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -81,6 +85,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ),
           );
       } else if (next.status == AuthStatus.otpSent) {
+        // A new code was sent: the one typed before no longer works, and may
+        // belong to another number.
+        for (final controller in _otpControllers) {
+          controller.clear();
+        }
+        if (_focusNodes.any((node) => node.hasFocus)) {
+          _focusNodes.first.requestFocus();
+        }
         setState(() => _step = 2);
       }
     });
@@ -99,6 +111,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             // the screen. Trailing padding keeps the last item reachable.
             bottom: false,
             child: SingleChildScrollView(
+              controller: _scrollController,
               padding: const EdgeInsets.symmetric(horizontal: 32.0),
               child: Column(
                 children: [
@@ -106,8 +119,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   _buildHeader(),
                   const SizedBox(height: 48),
                   _buildStepContent(authState),
-                  const SizedBox(height: 48),
-                  _buildFooter(),
                   const SizedBox(height: 32),
                 ],
               ),
@@ -131,14 +142,67 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     );
   }
 
+  /// Closes the keyboard and glides to where the page will rest without it.
+  /// Left alone, a scrolled page snapped there once the keyboard was gone.
+  void _closeKeyboard() {
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    FocusScope.of(context).unfocus();
+    if (!_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    final rest = math.max(0.0, position.maxScrollExtent - keyboard);
+    if (position.pixels > rest) {
+      _scrollController.animateTo(
+        rest,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
   Widget _buildStepContent(AuthState authState) {
     return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 300),
-      child: _step == 0
-          ? _buildOptions()
-          : _step == 1
-          ? _buildPhoneInput(authState)
-          : _buildOtpInput(authState),
+      duration: const Duration(milliseconds: 260),
+      // One after the other: the old step is gone before the new one shows, so
+      // the two are never drawn over each other.
+      switchInCurve: const Interval(0.4, 1, curve: Curves.easeOut),
+      switchOutCurve: const Interval(0.6, 1, curve: Curves.easeIn),
+      // Both start at the same top. The default centres them in the taller
+      // one, which pushed the shorter step down and snapped it back at the end.
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.topCenter,
+        clipBehavior: Clip.none,
+        children: [
+          // Same widgets and key for both, so a step keeps its state when it
+          // becomes the old one (otherwise the code card vanished at once).
+          for (final old in previous)
+            Positioned(
+              key: old.key,
+              top: 0,
+              left: 0,
+              right: 0,
+              child: IgnorePointer(child: old),
+            ),
+          if (current != null)
+            Positioned(
+              key: current.key,
+              child: IgnorePointer(ignoring: false, child: current),
+            ),
+        ],
+      ),
+      // The footer belongs to the step: their heights differ, and on its own it
+      // would jump while they change.
+      child: Column(
+        key: ValueKey(_step),
+        children: [
+          _step == 0
+              ? _buildOptions()
+              : _step == 1
+              ? _buildPhoneInput(authState)
+              : _buildOtpInput(authState),
+          const SizedBox(height: 48),
+          _buildFooter(),
+        ],
+      ),
     );
   }
 
@@ -280,12 +344,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       );
                       return;
                     }
+                    // Now, while the code is requested, not in the middle of
+                    // the change to the next step.
+                    _closeKeyboard();
                     ref
                         .read(authProvider.notifier)
                         .sendOtp(_phoneController.text, _selectedRole);
                   },
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.white,
+              // Off while waiting for the server. The default off colour is
+              // this page's green, so the whole button disappeared.
+              disabledBackgroundColor: Colors.white,
               foregroundColor: const Color(0xFF0C312B),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(20),
@@ -330,7 +400,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         Align(
           alignment: Alignment.centerLeft,
           child: GestureDetector(
-            onTap: () => setState(() => _step = 1),
+            onTap: () {
+              _closeKeyboard();
+              setState(() => _step = 1);
+            },
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               decoration: BoxDecoration(
@@ -511,6 +584,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   },
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.white,
+              // Off while waiting for the server. The default off colour is
+              // this page's green, so the whole button disappeared.
+              disabledBackgroundColor: Colors.white,
               foregroundColor: const Color(0xFF0C312B),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),

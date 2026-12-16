@@ -8,6 +8,7 @@ import 'package:m4_mobile/presentation/widgets/main_shell.dart';
 import 'package:m4_mobile/presentation/providers/allotted_units_provider.dart';
 import 'package:m4_mobile/presentation/providers/custom_views_provider.dart';
 import 'package:m4_mobile/presentation/providers/my_custom_views_provider.dart';
+import 'package:m4_mobile/presentation/widgets/flat_locked_dialog.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_dialogs.dart';
 import 'package:m4_mobile/core/utils/selection_display.dart';
 
@@ -374,7 +375,13 @@ class _MyCustomViewsScreenState extends ConsumerState<MyCustomViewsScreen> {
             ),
           );
         }
-        return _UnitCard(unit: state.units[index - 1], isDark: isDark);
+        return _UnitCard(
+          unit: state.units[index - 1],
+          isDark: isDark,
+          onViewHistory: () {
+            if (mounted) setState(() => _activeTab = 1);
+          },
+        );
       }, childCount: state.units.length + 1),
     );
   }
@@ -519,7 +526,14 @@ class _MyCustomViewsScreenState extends ConsumerState<MyCustomViewsScreen> {
 class _UnitCard extends ConsumerWidget {
   final dynamic unit;
   final bool isDark;
-  const _UnitCard({required this.unit, required this.isDark});
+
+  /// Opens the HISTORY tab.
+  final VoidCallback onViewHistory;
+  const _UnitCard({
+    required this.unit,
+    required this.isDark,
+    required this.onViewHistory,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -628,13 +642,13 @@ class _UnitCard extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
             child: InkWell(
               onTap: () {
-                final reason = allottedUnitLockReason(unit as Map);
-                if (reason != null) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(reason),
-                      backgroundColor: Colors.redAccent,
-                    ),
+                final lock = allottedUnitLock(unit as Map);
+                if (lock != null) {
+                  showFlatLockedDialog(
+                    context,
+                    unit: unit,
+                    lock: lock,
+                    onViewHistory: onViewHistory,
                   );
                   return;
                 }

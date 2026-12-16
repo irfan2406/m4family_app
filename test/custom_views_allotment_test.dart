@@ -316,12 +316,16 @@ void main() {
     expect(find.text('CHOOSE YOUR FLAT'), findsOneWidget);
     await tester.tap(find.text('SKAI · UNIT A-101'));
     await settle(tester);
-    expect(
-      find.text('Maximum modification limit reached (2 revisions).'),
-      findsOneWidget,
-    );
+    expect(find.text('Revision Limit Reached'), findsOneWidget);
+    expect(find.text('2 of 2'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+    // There is no history tab on this page.
+    expect(find.text('VIEW HISTORY'), findsNothing);
+    await tester.tap(find.text('OK, GOT IT'));
+    await settle(tester);
+    expect(find.text('Revision Limit Reached'), findsNothing);
+    expect(find.text('CHOOSE YOUR FLAT'), findsOneWidget);
     expect(find.text('NEXT STEP'), findsNothing);
-    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('a failed load is not reported as "no unit", and retries', (

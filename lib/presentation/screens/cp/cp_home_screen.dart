@@ -129,6 +129,10 @@ class _CpHomeScreenState extends ConsumerState<CpHomeScreen> {
       final projectsFuture = ref.read(projectsProvider.future);
       final communitiesFuture = apiClient.getCommunities();
       final mediaFuture = apiClient.getContent('media', role: 'cp');
+      // Both are awaited (and their failures handled) after the projects; one
+      // that fails before that must not count as an unhandled error.
+      communitiesFuture.ignore();
+      mediaFuture.ignore();
       // Awaited independently. Both used to sit under one try, so when the
       // projects call failed (it is the bloated multi-MB catalog and can time
       // out) the already-successful communities response was discarded with it
@@ -137,26 +141,23 @@ class _CpHomeScreenState extends ConsumerState<CpHomeScreen> {
       try {
         projects = await projectsFuture;
       } catch (_) {
-        projects = const [];
+        projects = _projects;
       }
-      List<dynamic> communities = const [];
+      // A failed reload keeps what is already on screen.
+      List<dynamic> communities = _communities;
       try {
         final communitiesRes = await communitiesFuture;
         communities = communitiesRes.data['data'] ?? const [];
-      } catch (_) {
-        communities = const [];
-      }
+      } catch (_) {}
       // The Media tab is the admin's media library, the same feed the guest
       // and investor homes read. It used to be faked by flattening every
       // project's hero photos into "media" items, so the tab showed building
       // shots captioned with project names instead of published articles.
-      List<dynamic> media = const [];
+      List<dynamic> media = _media;
       try {
         final mediaRes = await mediaFuture;
         media = mediaRes.data['data'] ?? const [];
-      } catch (_) {
-        media = const [];
-      }
+      } catch (_) {}
 
       if (mounted) {
         setState(() {
@@ -862,38 +863,38 @@ class _CpHomeScreenState extends ConsumerState<CpHomeScreen> {
                       ),
                       child: Padding(
                         padding: const EdgeInsets.only(right: 24),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              tab.toUpperCase(),
-                              style: GoogleFonts.gelasio(
+                        // The active underline spans the whole word, as on the
+                        // Guest and Customer homes.
+                        child: Container(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(
                                 color: isSelected
                                     ? (isDark
                                           ? Colors.white
                                           : const Color(0xFF0C312B))
-                                    : (isDark
-                                              ? Colors.white
-                                              : const Color(0xFF0C312B))
-                                          .withValues(alpha: 0.68),
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 2,
+                                    : Colors.transparent,
+                                width: 2,
                               ),
                             ),
-                            const SizedBox(height: 10),
-                            if (isSelected)
-                              Container(
-                                width: 24,
-                                height: 2,
-                                decoration: BoxDecoration(
-                                  color: isDark
-                                      ? Colors.white
-                                      : const Color(0xFF0C312B),
-                                  borderRadius: BorderRadius.circular(1),
-                                ),
-                              ),
-                          ],
+                          ),
+                          child: Text(
+                            tab.toUpperCase(),
+                            style: GoogleFonts.gelasio(
+                              color: isSelected
+                                  ? (isDark
+                                        ? Colors.white
+                                        : const Color(0xFF0C312B))
+                                  : (isDark
+                                            ? Colors.white
+                                            : const Color(0xFF0C312B))
+                                        .withValues(alpha: 0.68),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 2,
+                            ),
+                          ),
                         ),
                       ),
                     );
@@ -907,24 +908,12 @@ class _CpHomeScreenState extends ConsumerState<CpHomeScreen> {
         if (_activeTabItems.isEmpty)
           _buildTabEmpty(isDark)
         else
-          SizedBox(
-            // Media tiles are landscape (wider than tall); Communities and
-            // Properties keep their portrait cards, so the row height follows
-            // the active tab. 230 leaves the tile 220 tall after its 10 bottom
-            // margin — the overlay needs ~160 from the bottom (title, location,
-            // the 44 circle) and ~45 for the badge at the top, so anything
-            // shorter makes the two collide.
-            // Every tab draws the same full-bleed 16:9 tile (320 wide -> 180
-            // tall) plus the card's 10dp bottom margin.
-            // Every tab draws the same card: picture plus name panel.
-            height: HomeImageCard.rowHeight,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              itemCount: _activeTabItems.length,
-              itemBuilder: (context, index) =>
-                  _buildTabCard(_activeTabItems[index]),
-            ),
+          HomeCardRow(
+            // Each tab starts at its first card.
+            key: ValueKey(_activeTab),
+            itemCount: _activeTabItems.length,
+            itemBuilder: (context, index) =>
+                _buildTabCard(_activeTabItems[index]),
           ),
       ],
     );

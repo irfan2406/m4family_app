@@ -136,7 +136,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
           role: user['role']?.toString(),
         );
         // Cache the profile so a later network blip cannot cost the session.
-        unawaited(_storage.write(key: 'cached_user', value: jsonEncode(user)));
+        unawaited(_cacheUser(user));
       }
     } on DioException catch (e) {
       // A 401 means the token really is dead - stay unauthenticated so the
@@ -148,6 +148,24 @@ class AuthNotifier extends StateNotifier<AuthState> {
     } catch (_) {
       await _restoreCachedUser();
     }
+  }
+
+  /// Saves [user] for [_restoreCachedUser]. Every sign-in does this, so the
+  /// account that used this phone before can never come back in its place; a
+  /// body that identifies no account removes the saved one instead.
+  Future<void> _cacheUser(Map<String, dynamic>? user) async {
+    final account = _asUserMap(user);
+    try {
+      if (account != null) {
+        await _storage.write(key: 'cached_user', value: jsonEncode(account));
+        return;
+      }
+    } catch (_) {
+      // Not saved: whoever was saved before must go all the same.
+    }
+    try {
+      await _storage.delete(key: 'cached_user');
+    } catch (_) {}
   }
 
   /// Re-authenticates from the cached profile when the network is unavailable
@@ -238,6 +256,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       } else if (raw is Map) {
         userMap = Map<String, dynamic>.from(raw);
       }
+      await _cacheUser(userMap);
       state = state.copyWith(status: AuthStatus.authenticated, user: userMap);
       return null;
     } on DioException catch (e) {
@@ -310,6 +329,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       } else if (raw is Map) {
         userMap = Map<String, dynamic>.from(raw);
       }
+      await _cacheUser(userMap);
       state = state.copyWith(
         status: AuthStatus.authenticated,
         user: userMap,
@@ -471,6 +491,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
           return;
         }
 
+        await _cacheUser(resolved);
         state = state.copyWith(
           status: AuthStatus.authenticated,
           user: resolved,
@@ -507,12 +528,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
     unawaited(_forgetSession());
   }
 
-  /// Clears the stored token and removes this phone from push notifications.
+  /// Clears the stored token and profile and removes this phone from push
+  /// notifications.
   /// The token is read first so the removal call stays signed even though the
   /// stored copy is deleted alongside it.
   Future<void> _forgetSession() async {
     final jwt = await _storage.read(key: 'jwt_token');
-    final cleared = _storage.delete(key: 'jwt_token');
+    // Both at once, before the network call: the next person may sign in, or
+    // the app be closed, while that is still on its way.
+    final cleared = Future.wait([
+      _storage.delete(key: 'jwt_token'),
+      _storage.delete(key: 'cached_user'),
+    ]);
     if (jwt != null) {
       await PushNotifications.unregister(_apiClient, authToken: jwt);
     }

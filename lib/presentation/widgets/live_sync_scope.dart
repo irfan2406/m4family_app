@@ -29,6 +29,10 @@ import 'package:m4_mobile/presentation/providers/project_provider.dart';
 /// When a topic changed, the shared providers are refreshed and a
 /// [LiveSyncEvent] is published; open screens that call [listenForAdminChanges]
 /// reload in place. The first round only records the baseline.
+///
+/// A topic whose check failed (no internet, server down) is also refreshed once
+/// when the server answers again: whatever loaded in between may be empty or
+/// old, and an unchanged ETag would never say so.
 class LiveSyncScope extends ConsumerStatefulWidget {
   const LiveSyncScope({super.key, required this.child});
 
@@ -55,6 +59,9 @@ class _LiveSyncScopeState extends ConsumerState<LiveSyncScope>
 
   /// Last ETag (for communities, the fingerprint) seen per topic.
   final Map<SyncTopic, String> _marks = {};
+
+  /// Topics whose last check got no usable answer.
+  final Set<SyncTopic> _missed = {};
   Timer? _timer;
   bool _checking = false;
 
@@ -107,8 +114,9 @@ class _LiveSyncScopeState extends ConsumerState<LiveSyncScope>
     }
   }
 
-  /// Whether [topic] changed since the last check. Never throws: being offline
-  /// or a failed request just means "no news".
+  /// Whether [topic] needs a refresh: it changed since the last check, or the
+  /// server is answering again after a failed one. Never throws: being offline
+  /// or a failed request just means "no news" for now.
   Future<bool> _changed(SyncTopic topic) async {
     final previous = _marks[topic];
     final useEtag = topic != SyncTopic.communities;
@@ -127,14 +135,23 @@ class _LiveSyncScopeState extends ConsumerState<LiveSyncScope>
               validateStatus: (s) => s != null && s < 500,
             ),
           );
-      if (res.statusCode != 200) return false;
+      if (res.statusCode != 200 && res.statusCode != 304) {
+        _missed.add(topic);
+        return false;
+      }
+      // The catalog's own download can fail while this small check succeeds.
+      final recovered =
+          _missed.remove(topic) ||
+          (topic == SyncTopic.catalog && catalogFetchFailed);
+      if (res.statusCode == 304) return recovered;
       final mark = useEtag
           ? res.headers.value('etag')
           : _communitiesFingerprint(res.data);
-      if (mark == null) return false;
+      if (mark == null) return recovered;
       _marks[topic] = mark;
-      return previous != null && previous != mark;
+      return recovered || (previous != null && previous != mark);
     } catch (_) {
+      _missed.add(topic);
       return false;
     }
   }

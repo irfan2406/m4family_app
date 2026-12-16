@@ -4,6 +4,150 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
+/// The card row under a home's COMMUNITIES / PROPERTIES / MEDIA tabs, in every
+/// portal and on every screen size: one card at a time, filling the width. A
+/// swipe moves to the next card and always comes to rest on a whole one, so no
+/// part of another picture shows at the edge.
+class HomeCardRow extends StatelessWidget {
+  const HomeCardRow({
+    super.key,
+    required this.itemCount,
+    required this.itemBuilder,
+    this.padding = EdgeInsets.zero,
+  });
+
+  final int itemCount;
+
+  /// Builds a [HomeImageCard] (or a widget wrapping one).
+  final IndexedWidgetBuilder itemBuilder;
+
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      // Outside the scrolling area, so the next card cannot show in it.
+      padding: EdgeInsets.only(left: padding.left, right: padding.right),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          return SizedBox(
+            // The card, its 10 bottom margin (shadow room) and the padding.
+            height: HomeImageCard.heightFor(width) + 10 + padding.vertical,
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              physics: const _OneCardPhysics(parent: BouncingScrollPhysics()),
+              padding: EdgeInsets.only(
+                top: padding.top,
+                bottom: padding.bottom,
+              ),
+              // Nothing to scroll: let the card's shadow show at the sides.
+              clipBehavior: itemCount == 1 ? Clip.none : Clip.hardEdge,
+              itemCount: itemCount,
+              itemBuilder: (context, index) => _HomeCardSlot(
+                width: width,
+                gap: index == itemCount - 1 ? 0 : _OneCardPhysics.gap,
+                child: Builder(
+                  builder: (context) => itemBuilder(context, index),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// [PageScrollPhysics] for cards as wide as the row with a [gap] between them:
+/// a swipe settles on a whole card, and the same card stays in place when the
+/// row's width changes (rotation, split screen).
+class _OneCardPhysics extends ScrollPhysics {
+  const _OneCardPhysics({super.parent});
+
+  static const double gap = 16;
+
+  static double _step(ScrollMetrics position) =>
+      position.viewportDimension + gap;
+
+  @override
+  _OneCardPhysics applyTo(ScrollPhysics? ancestor) =>
+      _OneCardPhysics(parent: buildParent(ancestor));
+
+  @override
+  double adjustPositionForNewDimensions({
+    required ScrollMetrics oldPosition,
+    required ScrollMetrics newPosition,
+    required bool isScrolling,
+    required double velocity,
+  }) {
+    if (oldPosition.viewportDimension == newPosition.viewportDimension) {
+      return super.adjustPositionForNewDimensions(
+        oldPosition: oldPosition,
+        newPosition: newPosition,
+        isScrolling: isScrolling,
+        velocity: velocity,
+      );
+    }
+    return (oldPosition.pixels / _step(oldPosition) * _step(newPosition)).clamp(
+      newPosition.minScrollExtent,
+      newPosition.maxScrollExtent,
+    );
+  }
+
+  @override
+  Simulation? createBallisticSimulation(
+    ScrollMetrics position,
+    double velocity,
+  ) {
+    // Past either end: the parent springs back.
+    if ((velocity <= 0 && position.pixels <= position.minScrollExtent) ||
+        (velocity >= 0 && position.pixels >= position.maxScrollExtent)) {
+      return super.createBallisticSimulation(position, velocity);
+    }
+    final tolerance = toleranceFor(position);
+    var card = position.pixels / _step(position);
+    if (velocity < -tolerance.velocity) {
+      card -= 0.5;
+    } else if (velocity > tolerance.velocity) {
+      card += 0.5;
+    }
+    final target = (card.roundToDouble() * _step(position)).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if (target == position.pixels) return null;
+    return ScrollSpringSimulation(
+      spring,
+      position.pixels,
+      target,
+      velocity,
+      tolerance: tolerance,
+    );
+  }
+
+  @override
+  bool get allowImplicitScrolling => false;
+}
+
+/// Hands a [HomeCardRow]'s card width and gap to the [HomeImageCard] inside.
+class _HomeCardSlot extends InheritedWidget {
+  const _HomeCardSlot({
+    required this.width,
+    required this.gap,
+    required super.child,
+  });
+
+  final double width;
+
+  /// Space after the card; none after the last, so it ends at the edge.
+  final double gap;
+
+  @override
+  bool updateShouldNotify(_HomeCardSlot old) =>
+      old.width != width || old.gap != gap;
+}
+
 /// The app's image card, in every portal: the homes' Communities / Properties
 /// / Media tabs, the Properties list (Ongoing / Upcoming / Completed), the
 /// Communities list and a community's Projects. The picture is clean —
@@ -48,7 +192,8 @@ class HomeImageCard extends StatelessWidget {
   /// switches on and off; nothing else is drawn on the picture.
   final Widget? imageBadge;
 
-  /// The card's width; null fills the available width (list screens).
+  /// The card's width; null fills the available width (list screens). Inside a
+  /// [HomeCardRow] the row decides the width and the gap instead.
   final double? width;
 
   final EdgeInsets margin;
@@ -83,7 +228,8 @@ class HomeImageCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fixed = width;
+    final slot = context.dependOnInheritedWidgetOfExactType<_HomeCardSlot>();
+    final fixed = slot?.width ?? width;
     final card = fixed != null
         ? _card(fixed)
         : LayoutBuilder(
@@ -91,7 +237,9 @@ class HomeImageCard extends StatelessWidget {
           );
     return Container(
       width: fixed,
-      margin: margin,
+      margin: slot == null
+          ? margin
+          : EdgeInsets.only(right: slot.gap, bottom: 10),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
         boxShadow: [

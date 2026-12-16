@@ -1106,14 +1106,14 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
       key: const ValueKey('step_4'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildSectionHeader(LucideIcons.sparkles, 'INTERACTIVE LIVING'),
+        _buildSectionHeader(LucideIcons.sparkles, _customLabel('heading')),
         // 24, matching the OUR STORY step's header-to-card gap.
         const SizedBox(height: 24),
         _buildPhilosophyQuote(),
         const SizedBox(height: 32),
         // Lines run edge to edge; the last one stays centred.
         _evenText(
-          'EXPERIENCE THE FUTURE OF HOME PERSONALISATION. OUR PROPRIETARY CUSTOM VIEWS SUITE ALLOWS YOU TO VISUALISE AND CRAFT YOUR DREAM SPACE BEFORE IT\'S EVEN BUILT.',
+          _customLabel('intro'),
           align: TextAlign.center,
           // Was 11px at 60% — too faint to read on the cream page.
           GoogleFonts.inter(
@@ -1150,7 +1150,7 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'CUSTOMER VIEWS',
+            _customLabel('quoteTitle'),
             textAlign: TextAlign.center,
             style: GoogleFonts.gelasio(
               color: colorScheme.primary,
@@ -1333,7 +1333,7 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
   ];
 
   static const String _defaultCustomViewsText =
-      "At M4 Family, we believe that luxury is deeply personal. Our 'Customer Views' philosophy ensures that every resident's perspective is valued, allowing for a collaborative approach to creating living spaces that reflect individual lifestyles and aspirations. We invite you to explore our bespoke personalisation options, where your vision meets our architectural excellence.";
+      "At M4 Family, we believe that luxury is deeply personal. Our 'Custom Views' philosophy ensures that every resident's perspective is valued, allowing for a collaborative approach to creating living spaces that reflect individual lifestyles and aspirations. We invite you to explore our bespoke personalisation options, where your vision meets our architectural excellence.";
 
   /// OUR STORY: the Admin Panel's `storyParagraphs`, else the app's own
   /// three. Each in quotes, as on the web.
@@ -1345,7 +1345,29 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
     return (fromCms.isEmpty ? _defaultStory : fromCms).map(_quoted).toList();
   }
 
-  /// The Customer Views card text: `customViewsText`, else the app's own.
+  /// The Custom Views step's headings and buttons, until the admin sets them.
+  static const _defaultCustomLabels = {
+    'heading': 'INTERACTIVE LIVING',
+    'quoteTitle': 'CUSTOM VIEWS',
+    'intro':
+        "EXPERIENCE THE FUTURE OF HOME PERSONALISATION. OUR PROPRIETARY CUSTOM VIEWS SUITE ALLOWS YOU TO VISUALISE AND CRAFT YOUR DREAM SPACE BEFORE IT'S EVEN BUILT.",
+    'cardTitle': 'YOUR DESIGN JOURNEY',
+    'cardSubtitle': 'PERSONALISE EVERY DETAIL',
+    'cardText':
+        'CHOOSE YOUR MATERIALS, EXPLORE CONFIGURATIONS, AND SEE YOUR VISION COME TO LIFE WITH M4 CUSTOM VIEWS.',
+    'enquireButton': 'ENQUIRE FOR CUSTOM VIEWS',
+    'openButton': 'CUSTOM VIEWS',
+  };
+
+  /// `customViewsLabels[key]` from the Admin Panel, in capitals like the rest
+  /// of this step; empty or missing: the app's own.
+  String _customLabel(String key) {
+    final labels = _cmsData?['customViewsLabels'];
+    final s = labels is Map ? _plainText(labels[key]) : '';
+    return s.isNotEmpty ? s.toUpperCase() : _defaultCustomLabels[key]!;
+  }
+
+  /// The Custom Views card text: `customViewsText`, else the app's own.
   String _customViewsText() {
     final s = _plainText(_cmsData?['customViewsText']);
     return s.isNotEmpty ? s : _defaultCustomViewsText;
@@ -1801,7 +1823,8 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
               child: Column(
                 children: [
                   Text(
-                    'YOUR DESIGN JOURNEY',
+                    _customLabel('cardTitle'),
+                    textAlign: TextAlign.center,
                     style: GoogleFonts.gelasio(
                       color: Colors.white,
                       fontSize: 22,
@@ -1811,7 +1834,8 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'PERSONALISE EVERY DETAIL',
+                    _customLabel('cardSubtitle'),
+                    textAlign: TextAlign.center,
                     style: GoogleFonts.gelasio(
                       color: Colors.white.withOpacity(0.68),
                       fontSize: 10,
@@ -1821,7 +1845,7 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
                   ),
                   const SizedBox(height: 24),
                   Text(
-                    'CHOOSE YOUR MATERIALS, EXPLORE CONFIGURATIONS, AND SEE YOUR VISION COME TO LIFE WITH M4 CUSTOM VIEWS.',
+                    _customLabel('cardText'),
                     textAlign: TextAlign.center,
                     style: GoogleFonts.inter(
                       color: Colors.white.withOpacity(0.7),
@@ -1890,8 +1914,8 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
                               child: Text(
                                 ref.read(authProvider).status ==
                                         AuthStatus.authenticated
-                                    ? 'CUSTOM VIEWS'
-                                    : 'ENQUIRE FOR CUSTOM VIEWS',
+                                    ? _customLabel('openButton')
+                                    : _customLabel('enquireButton'),
                                 style: GoogleFonts.inter(
                                   fontWeight: FontWeight.w600,
                                   fontSize: 11,
@@ -2093,15 +2117,18 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
                                       apiClientProvider,
                                     );
                                     // Web parity: this is a lead enquiry, so it
-                                    // posts to /api/leads (submitLead) with a
-                                    // valid `source` enum — not /api/custom-views
-                                    // (which expects a full customization payload
-                                    // and 400s for a plain enquiry).
+                                    // posts to /api/leads (submitLead), not
+                                    // /api/custom-views (which expects a full
+                                    // customization payload and 400s for a plain
+                                    // enquiry). Backend: without `interest` it is
+                                    // filed as "General Enquiry"; `source` is the
+                                    // screen, shown to the admin as "Sent from".
                                     await apiClient.submitLead({
                                       'name': _nameController.text.trim(),
                                       'phone': _phoneController.text.trim(),
                                       'email': _emailController.text.trim(),
-                                      'source': 'online',
+                                      'interest': 'Custom Views',
+                                      'source': 'App - Custom Views',
                                     });
 
                                     if (context.mounted) {

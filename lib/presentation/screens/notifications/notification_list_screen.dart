@@ -350,6 +350,17 @@ class _NotificationItem extends ConsumerWidget {
             ref.read(notificationProvider.notifier).markAsRead(notification.id);
           }
           _openTicketChat(context, ref, notification.ticketId!);
+        } else if (isCp &&
+            NotificationModel.isCommissionType(notification.metaType)) {
+          // The admin answered a commission request → that booking.
+          if (!notification.read) {
+            ref.read(notificationProvider.notifier).markAsRead(notification.id);
+          }
+          context.push(
+            NotificationModel.commissionLocation(
+              notification.metadata['bookingId'],
+            ),
+          );
         } else {
           _showNotificationDetail(context, notification, timeStr, ic);
         }

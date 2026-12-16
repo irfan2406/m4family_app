@@ -365,6 +365,10 @@ class _InvestorLoginScreenState extends ConsumerState<InvestorLoginScreen> {
             style: FilledButton.styleFrom(
               backgroundColor: _amber,
               foregroundColor: _deepGreen,
+              // Off while waiting: the default off colours disappear on this
+              // page's green.
+              disabledBackgroundColor: _amber,
+              disabledForegroundColor: _deepGreen,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),

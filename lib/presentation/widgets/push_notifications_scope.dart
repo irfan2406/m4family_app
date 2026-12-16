@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:m4_mobile/core/services/push_notifications.dart';
+import 'package:m4_mobile/data/models/notification_model.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/providers/notification_provider.dart';
 
@@ -14,7 +15,9 @@ import 'package:m4_mobile/presentation/providers/notification_provider.dart';
 ///   deletion.
 /// * A pop-up arriving while the app is open refreshes the Notifications list.
 /// * A tapped pop-up opens that portal's Notifications page, or the ticket
-///   chat for a support reply (`type: TICKET_REPLY` + `ticketId`). When the
+///   chat for a support reply (`type: TICKET_REPLY` + `ticketId`), or a
+///   partner's Payment Tracker for a commission answer (`type:
+///   COMMISSION_APPROVED` / `COMMISSION_DECLINED` + `bookingId`). When the
 ///   tap launched the app, it waits for the splash to hand over to `/home`.
 class PushNotificationsScope extends ConsumerStatefulWidget {
   const PushNotificationsScope({
@@ -103,8 +106,7 @@ class _PushNotificationsScopeState extends ConsumerState<PushNotificationsScope>
     final data = _pendingTap;
     if (data == null || !mounted) return;
     final auth = ref.read(authProvider);
-    final location =
-        widget.router.routerDelegate.currentConfiguration.uri.path;
+    final location = widget.router.routerDelegate.currentConfiguration.uri.path;
     // Still on the splash: the session check and its jump to /home would
     // replace anything opened now.
     if (!auth.bootstrapped || location.isEmpty || location == '/onboarding') {
@@ -124,6 +126,9 @@ class _PushNotificationsScopeState extends ConsumerState<PushNotificationsScope>
     final ticketId = data['ticketId']?.toString() ?? '';
     final target = data['type'] == 'TICKET_REPLY' && ticketId.isNotEmpty
         ? '$portal/support/tickets/$ticketId'
+        : portal == '/cp' &&
+              NotificationModel.isCommissionType(data['type']?.toString())
+        ? NotificationModel.commissionLocation(data['bookingId'])
         : '$portal/notifications';
 
     ref.read(notificationProvider.notifier).fetchNotifications();

@@ -13,6 +13,7 @@ import 'package:m4_mobile/presentation/providers/project_provider.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:m4_mobile/presentation/screens/custom_views/allotted_flat_gate.dart';
+import 'package:m4_mobile/presentation/widgets/flat_locked_dialog.dart';
 import 'package:m4_mobile/presentation/widgets/side_menu_button.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:m4_mobile/presentation/widgets/conditional_drawer.dart';
@@ -200,18 +201,14 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
     final flats = ref.read(allottedUnitsProvider).valueOrNull;
     if (flats == null || flats.length != 1) return;
     // A locked flat stays on the card, where a tap says why.
-    if (allottedUnitLockReason(flats.single) != null) return;
+    if (allottedUnitLock(flats.single) != null) return;
     _openFlat(flats.single);
   }
 
   Future<void> _openFlat(Map<String, dynamic> flat) async {
-    final reason = allottedUnitLockReason(flat);
-    if (reason != null) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(content: Text(reason), backgroundColor: Colors.redAccent),
-        );
+    final lock = allottedUnitLock(flat);
+    if (lock != null) {
+      await showFlatLockedDialog(context, unit: flat, lock: lock);
       return;
     }
     openAllottedUnit(ref, flat);

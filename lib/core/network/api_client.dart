@@ -320,6 +320,15 @@ class ApiClient {
     return dio.get('/api/cp/bookings');
   }
 
+  /// One page of [getCpBookings], in larger pages than its default (the answer
+  /// carries `totalPages` for the size used).
+  Future<Response> getCpBookingsPage(int page, {int limit = 50}) async {
+    return dio.get(
+      '/api/cp/bookings',
+      queryParameters: {'page': page, 'limit': limit},
+    );
+  }
+
   /// Notify Admin about 100% payment settlement (`POST /api/cp/bookings/:id/notify-admin`).
   Future<Response> notifyAdminForSettlement(String bookingId) async {
     return dio.post('/api/cp/bookings/$bookingId/notify-admin', data: {});
