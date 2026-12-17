@@ -593,9 +593,14 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen>
         scheme.onSurface.withValues(alpha: 0.68);
     // Verification-lifecycle chips are PAYMENT steps: they light up when the
     // client pays, not when the deal closes.
-    final paySettled = _payDone(t['paymentFromClient']);
+    final paidPercent = _paidPercent(t);
+    final paySettled =
+        _payDone(t['paymentFromClient']) || (paidPercent ?? 0) >= 100;
     final payInitiated = _payDone(t['paymentInitiated']);
-    final payCleared = _payDone(t['paymentFromDeveloperToCP']);
+    // Client's request: a deal paid in full is done. It shows SETTLED and
+    // CLEARED, both lit, and no INITIATED step any more.
+    final fullyPaid = paySettled && status != 'CANCELLED';
+    final payCleared = fullyPaid || _payDone(t['paymentFromDeveloperToCP']);
 
     final isDark = scheme.brightness == Brightness.dark;
     return Container(
@@ -817,8 +822,10 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen>
                             const Color(0xFF163A2C),
                             [
                               ('VISITS', _val(t['visits'], '0')),
-                              // `status` is the payment stage (backend).
-                              ('PAYMENT', _val(t['status'], 'PENDING')),
+                              (
+                                'PAYMENT',
+                                _paymentLabel(t, paidPercent, paySettled),
+                              ),
                               if (isClosed)
                                 ('CLOSED ON', _fmtDate(t['closedAt'])),
                             ],
@@ -866,21 +873,23 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen>
                   ],
                 ),
                 const SizedBox(height: 14),
-                // Web parity: 3 chips (Settled / Initiated / Cleared).
+                // 3 chips (Settled / Initiated / Cleared), 2 once fully paid.
                 Row(
                   children: [
                     Expanded(
                       child: _verifyChip('SETTLED', paySettled, false, scheme),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _verifyChip(
-                        'INITIATED',
-                        payInitiated,
-                        false,
-                        scheme,
+                    if (!fullyPaid) ...[
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _verifyChip(
+                          'INITIATED',
+                          payInitiated,
+                          false,
+                          scheme,
+                        ),
                       ),
-                    ),
+                    ],
                     const SizedBox(width: 8),
                     Expanded(
                       child: _verifyChip('CLEARED', payCleared, true, scheme),
@@ -895,7 +904,23 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen>
     );
   }
 
-  // A payment step counts as done when the backend marks it Yes / Completed /
+  // How much of the price the client has paid, 0-100; null when the backend
+  // sends no figure.
+  int? _paidPercent(dynamic t) =>
+      num.tryParse('${t['paymentProgress']}')?.round().clamp(0, 100);
+
+  // What the client has paid. `status` is the stage of the whole deal: it stays
+  // "In Progress" until the partner's commission is paid out, also when the
+  // client has paid everything. So it is only shown without a paid figure.
+  String _paymentLabel(dynamic t, int? percent, bool settled) {
+    final status = _val(t['status'], 'PENDING');
+    if (status.toUpperCase() == 'CANCELLED') return status;
+    if (settled) return '100% PAID';
+    return percent == null ? status : '$percent% PAID';
+  }
+
+  // A payment step counts as done when the backend marks it Yes / Received
+  // (the client's payment) / Settled (the partner's commission) / Completed /
   // Cleared / Paid, or a numeric progress reaches 100. Anything else (Pending,
   // No, blank, 0) is still outstanding.
   bool _payDone(dynamic v) {
@@ -906,6 +931,7 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen>
         s == 'true' ||
         s == 'completed' ||
         s == 'complete' ||
+        s == 'received' ||
         s == 'settled' ||
         s == 'cleared' ||
         s == 'paid' ||
