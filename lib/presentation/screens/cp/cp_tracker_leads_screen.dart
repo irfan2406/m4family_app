@@ -457,9 +457,10 @@ class CpLeadDetailScreen extends StatelessWidget {
                   32 + MediaQuery.paddingOf(context).bottom,
                 ),
                 children: [
-                  _card(
-                    scheme,
-                    child: Row(
+                  // The lead's name and status, then everything about the lead,
+                  // all in one card with a line between the parts.
+                  _detailsCard(scheme, [
+                    Row(
                       children: [
                         Container(
                           width: 48,
@@ -505,39 +506,39 @@ class CpLeadDetailScreen extends StatelessWidget {
                         ),
                       ],
                     ),
-                  ),
-                  _section(scheme, 'CONTACT', [
-                    ('PHONE', info.phone),
-                    ('EMAIL', info.email),
-                  ]),
-                  _section(scheme, 'PROPERTY', [
-                    ('PROPERTY', info.property),
-                    ('CONFIGURATION', info.configuration),
-                  ]),
-                  _section(scheme, 'VISIT', [
-                    ('TYPE', info.visitType),
-                    ('DATE', info.visitDate),
-                    ('TIME', info.visitTime),
-                    ('HANDLED BY', info.handledBy),
-                  ]),
-                  _section(scheme, 'TIMELINE', [
-                    ('ADDED ON', info.addedOn),
-                    ('CLOSED ON', info.closedOn),
-                  ]),
-                  if (info.notes.isNotEmpty)
-                    _titled(
-                      scheme,
-                      'NOTES',
-                      Text(
-                        info.notes,
-                        style: GoogleFonts.inter(
-                          fontSize: 12.5,
-                          height: 1.5,
-                          fontWeight: FontWeight.w500,
-                          color: scheme.onSurface.withValues(alpha: 0.8),
+                    _section(scheme, 'CONTACT', [
+                      ('PHONE', info.phone),
+                      ('EMAIL', info.email),
+                    ]),
+                    _section(scheme, 'PROPERTY', [
+                      ('PROPERTY', info.property),
+                      ('CONFIGURATION', info.configuration),
+                    ]),
+                    _section(scheme, 'VISIT', [
+                      ('TYPE', info.visitType),
+                      ('DATE', info.visitDate),
+                      ('TIME', info.visitTime),
+                      ('HANDLED BY', info.handledBy),
+                    ]),
+                    _section(scheme, 'TIMELINE', [
+                      ('ADDED ON', info.addedOn),
+                      ('CLOSED ON', info.closedOn),
+                    ]),
+                    if (info.notes.isNotEmpty)
+                      _titled(
+                        scheme,
+                        'NOTES',
+                        Text(
+                          info.notes,
+                          style: GoogleFonts.inter(
+                            fontSize: 12.5,
+                            height: 1.5,
+                            fontWeight: FontWeight.w500,
+                            color: scheme.onSurface.withValues(alpha: 0.8),
+                          ),
                         ),
                       ),
-                    ),
+                  ]),
                 ],
               ),
             ),
@@ -562,38 +563,60 @@ class CpLeadDetailScreen extends StatelessWidget {
     );
   }
 
-  Widget _titled(ColorScheme scheme, String title, Widget child) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 14),
-      child: _card(
-        scheme,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              style: GoogleFonts.gelasio(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: scheme.onSurface,
-                letterSpacing: 1.5,
+  /// One card holding the name and every section that has something to show,
+  /// with a thin line between them.
+  Widget _detailsCard(ColorScheme scheme, List<Widget?> sections) {
+    final shown = sections.whereType<Widget>().toList();
+    if (shown.isEmpty) return const SizedBox.shrink();
+    return _card(
+      scheme,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final (i, section) in shown.indexed) ...[
+            if (i > 0)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: scheme.outlineVariant.withValues(alpha: 0.35),
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
-            child,
+            section,
           ],
-        ),
+        ],
       ),
     );
   }
 
-  Widget _section(
+  Widget _titled(ColorScheme scheme, String title, Widget child) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: GoogleFonts.gelasio(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+            color: scheme.onSurface,
+            letterSpacing: 1.5,
+          ),
+        ),
+        const SizedBox(height: 12),
+        child,
+      ],
+    );
+  }
+
+  /// A titled section of [rows] that have a value; null when none has.
+  Widget? _section(
     ColorScheme scheme,
     String title,
     List<(String, String)> rows,
   ) {
     final filled = rows.where((r) => r.$2.isNotEmpty).toList();
-    if (filled.isEmpty) return const SizedBox.shrink();
+    if (filled.isEmpty) return null;
     return _titled(
       scheme,
       title,

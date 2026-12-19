@@ -86,7 +86,7 @@ import 'package:m4_mobile/presentation/screens/custom_views/custom_views_screen.
 import 'package:m4_mobile/presentation/screens/custom_views/guest_custom_views_screen.dart';
 import 'package:m4_mobile/presentation/screens/support/contact_screen.dart';
 import 'package:m4_mobile/presentation/screens/content_hub/content_hub_screen.dart';
-import 'package:m4_mobile/presentation/screens/cp/cp_dashboard_screen.dart';
+import 'package:m4_mobile/core/utils/cp_home_redirect.dart';
 import 'package:m4_mobile/presentation/screens/cp/cp_booking_start_screen.dart';
 import 'package:m4_mobile/presentation/screens/cp/cp_payment_plan_screen.dart';
 import 'package:m4_mobile/presentation/screens/cp/cp_booking_confirmation_screen.dart';
@@ -289,7 +289,8 @@ final GoRouter _router = GoRouter(
     ),
     GoRoute(
       path: '/cp/dashboard',
-      builder: (context, state) => const CpDashboardScreen(),
+      // The old landing page: the partner Home tab instead.
+      redirect: cpHomeRedirect,
     ),
     GoRoute(
       path: '/cp/referral',
@@ -948,7 +949,7 @@ final GoRouter _router = GoRouter(
     ),
     GoRoute(
       path: '/investor/booking/my-bookings',
-      builder: (context, state) => const MyPropertyScreen(),
+      builder: (context, state) => const MyPropertyScreen(isInvestor: true),
     ),
     GoRoute(
       path: '/cp/tax-reports',
@@ -1175,34 +1176,68 @@ final GoRouter _router = GoRouter(
 class SplashScreen extends StatelessWidget {
   const SplashScreen({super.key});
 
+  /// The opening screen's green (OnboardingScreen).
+  static const background = Color(0xFF0C312B);
+
   @override
   Widget build(BuildContext context) {
-    // Matches the onboarding splash (black bg + white M4 logo) so the brief
-    // hand-off from onboarding to this screen (while the session resolves) is
-    // seamless with no color flash.
+    // Shown after the opening animation while the saved sign-in is still
+    // being checked (a slow network can take longer than the animation). It
+    // copies the opening screen exactly: same green, logo in the same place,
+    // same moving line, so the wait never shows as a different (it used to
+    // be black) screen.
     return Scaffold(
-      backgroundColor: Colors.black,
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Image.asset(
-              'assets/m4_family_logo.png',
-              width: 200,
-              fit: BoxFit.contain,
-              color: M4Theme.logoCream,
-            ).animate().fadeIn(duration: 400.ms, curve: Curves.easeOut),
-            const SizedBox(height: 32),
-            const SizedBox(
-              width: 22,
-              height: 22,
-              child: CircularProgressIndicator.adaptive(
-                valueColor: AlwaysStoppedAnimation<Color>(Colors.white24),
-                strokeWidth: 2,
+      backgroundColor: background,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Image.asset(
+                'assets/m4_family_logo.png',
+                width: 220,
+                fit: BoxFit.contain,
+                color: M4Theme.logoCream,
               ),
             ),
-          ],
-        ),
+          ),
+          Positioned(
+            bottom: 64,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: Container(
+                width: 160,
+                height: 1,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.05),
+                  borderRadius: BorderRadius.circular(1),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child:
+                    Container(
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.6),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.white.withValues(alpha: 0.4),
+                                blurRadius: 4,
+                              ),
+                            ],
+                          ),
+                        )
+                        .animate(onPlay: (c) => c.repeat())
+                        .moveX(
+                          begin: -160,
+                          end: 160,
+                          duration: 1800.ms,
+                          curve: Curves.linear,
+                        ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

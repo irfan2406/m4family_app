@@ -8,7 +8,21 @@ import 'package:go_router/go_router.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 
 class MyPropertyScreen extends ConsumerStatefulWidget {
-  const MyPropertyScreen({super.key});
+  const MyPropertyScreen({super.key, this.isInvestor = false});
+
+  /// The investor portal opens this page too; it keeps PAY STATUS on every
+  /// card. On the customer page an allotted unit has no PAY STATUS (web).
+  final bool isInvestor;
+
+  /// Web rule for an allotted unit: status "allotted", or an allocation that
+  /// is not cancelled. "confirmed" counts too, as this page labels it
+  /// ALLOTTED.
+  static bool isAllotted(dynamic booking) {
+    if (booking is! Map) return false;
+    final s = booking['status']?.toString().trim().toLowerCase() ?? '';
+    if (s == 'allotted' || s == 'confirmed') return true;
+    return booking['isAllocation'] == true && s != 'cancelled';
+  }
 
   @override
   ConsumerState<MyPropertyScreen> createState() => _MyPropertyScreenState();
@@ -204,6 +218,8 @@ class _MyPropertyScreenState extends ConsumerState<MyPropertyScreen> {
         ? 'NO DOCS'
         : '${docs.length} DOC${docs.length == 1 ? '' : 'S'}';
 
+    final showPayStatus =
+        widget.isInvestor || !MyPropertyScreen.isAllotted(booking);
     final paid = _paidPercent(booking);
     final payStatus = _pick(
       [booking['paymentStatus']],
@@ -347,17 +363,19 @@ class _MyPropertyScreenState extends ConsumerState<MyPropertyScreen> {
                       isDark: isDark,
                       valueColor: muted.withOpacity(isDark ? 1.0 : 0.65),
                     ),
-                    _InfoItem(
-                      label: 'PAY STATUS',
-                      value: payStatus,
-                      isDark: isDark,
-                      crossAlign: CrossAxisAlignment.center,
-                      // Web flags an unsettled balance in amber; amber/gold is
-                      // off-palette here, so the M4 coral accent carries it.
-                      valueColor: payStatus == 'PAID'
-                          ? null
-                          : const Color(0xFFC65B46),
-                    ),
+                    if (showPayStatus)
+                      _InfoItem(
+                        label: 'PAY STATUS',
+                        value: payStatus,
+                        isDark: isDark,
+                        crossAlign: CrossAxisAlignment.center,
+                        // Web flags an unsettled balance in amber; amber/gold
+                        // is off-palette here, so the M4 coral accent carries
+                        // it.
+                        valueColor: payStatus == 'PAID'
+                            ? null
+                            : const Color(0xFFC65B46),
+                      ),
                     Expanded(
                       child: Align(
                         alignment: Alignment.centerRight,
