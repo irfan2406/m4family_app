@@ -19,6 +19,7 @@ import 'package:m4_mobile/presentation/widgets/cp_bottom_nav.dart';
 import 'package:m4_mobile/presentation/screens/communities/community_detail_screen.dart';
 import 'package:m4_mobile/presentation/widgets/home_image_card.dart';
 import 'package:m4_mobile/presentation/widgets/status_bar_icons.dart';
+import 'package:m4_mobile/presentation/widgets/shell_back.dart';
 
 class CommunityListScreen extends ConsumerStatefulWidget {
   const CommunityListScreen({super.key});
@@ -81,61 +82,70 @@ class _CommunityListScreenState extends ConsumerState<CommunityListScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        GestureDetector(
-                          onTap: () {
-                            if (Navigator.canPop(context)) {
-                              Navigator.pop(context);
-                            } else {
-                              ref.read(navigationProvider.notifier).state = 0;
-                            }
-                          },
-                          child: Container(
-                            width: 45,
-                            height: 45,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color:
-                                  (isDark
-                                          ? Colors.white
-                                          : const Color(0xFF0C312B))
-                                      .withOpacity(0.05),
-                              border: Border.all(
+                    Flexible(
+                      child: Row(
+                        children: [
+                          GestureDetector(
+                            onTap: () {
+                              if (Navigator.canPop(context)) {
+                                Navigator.pop(context);
+                              } else if (!ShellBackScope.goBack(context)) {
+                                // A tab: back to where it was opened from.
+                                ref.read(navigationProvider.notifier).state = 0;
+                              }
+                            },
+                            child: Container(
+                              width: 45,
+                              height: 45,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
                                 color:
                                     (isDark
                                             ? Colors.white
                                             : const Color(0xFF0C312B))
-                                        .withOpacity(0.1),
+                                        .withOpacity(0.05),
+                                border: Border.all(
+                                  color:
+                                      (isDark
+                                              ? Colors.white
+                                              : const Color(0xFF0C312B))
+                                          .withOpacity(0.1),
+                                ),
+                              ),
+                              child: Icon(
+                                LucideIcons.chevronLeft,
+                                color: isDark
+                                    ? Colors.white
+                                    : const Color(0xFF0C312B),
+                                size: 20,
                               ),
                             ),
-                            child: Icon(
-                              LucideIcons.chevronLeft,
-                              color: isDark
-                                  ? Colors.white
-                                  : const Color(0xFF0C312B),
-                              size: 20,
+                          ),
+                          const SizedBox(width: 16),
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                // Web parity: the page header is a single
+                                // "COMMUNITIES" — it used to read
+                                // "M4 FAMILY / DEVELOPMENTS".
+                                'COMMUNITIES',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.inter(
+                                  color: isDark
+                                      ? Colors.white
+                                      : const Color(0xFF155A4F),
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: -0.3,
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 16),
-                        Text(
-                          // Web parity: the page header is a single
-                          // "COMMUNITIES" — it used to read
-                          // "M4 FAMILY / DEVELOPMENTS".
-                          'COMMUNITIES',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.inter(
-                            color: isDark
-                                ? Colors.white
-                                : const Color(0xFF155A4F),
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: -0.3,
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                     const SideMenuButton(),
                   ],

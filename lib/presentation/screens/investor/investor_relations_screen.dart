@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:ui';
+import 'package:dio/dio.dart' show Response;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,9 +10,21 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:m4_mobile/core/network/api_client.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
+import 'package:m4_mobile/core/utils/load_retry.dart';
 import 'package:m4_mobile/core/utils/support_handlers.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
+import 'package:m4_mobile/presentation/providers/live_sync_provider.dart';
 import 'package:m4_mobile/presentation/widgets/conditional_drawer.dart';
+import 'package:m4_mobile/presentation/widgets/live_sync_scope.dart';
+
+/// The CMS page this screen shows (Admin Panel > Pages > Investor Relations).
+const kInvestorRelationsSlug = 'investor-relations';
+
+/// Shown when the admin has not set `investor_relations_hero_image` (the
+/// website's own fallback).
+const kInvestorRelationsFallbackImage =
+    'https://images.unsplash.com/photo-1556761175-b413da4baf72?auto=format&fit=crop&q=80';
 
 class InvestorRelationsScreen extends ConsumerStatefulWidget {
   const InvestorRelationsScreen({super.key});
@@ -21,11 +35,22 @@ class InvestorRelationsScreen extends ConsumerStatefulWidget {
 }
 
 class _InvestorRelationsScreenState
-    extends ConsumerState<InvestorRelationsScreen> {
+    extends ConsumerState<InvestorRelationsScreen>
+    with WidgetsBindingObserver {
   bool _isLoading = true;
   bool _isSubmitting = false;
   Map<String, dynamic>? _pageData;
   Map<String, dynamic>? _configData;
+
+  /// Admin edits show while the page is open (as on the web after a reload):
+  /// the picture and contact details come from `/api/config`, which the app
+  /// already checks every 10s ([listenForAdminChanges]); the page text is
+  /// its own CMS page, so this screen checks that itself, the same way
+  /// (ETag, so an unchanged page costs a 304 with no body), only while open.
+  String? _cmsEtag;
+  Timer? _cmsTimer;
+  bool _checkingCms = false;
+  final LoadRetry _retry = LoadRetry();
   bool _agreedPrivacy = false;
   bool _agreedNews = false;
   bool _prefPhone = false;
@@ -40,11 +65,38 @@ class _InvestorRelationsScreenState
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _fetchData();
+    _startCmsChecks();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _checkCms();
+      _startCmsChecks();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      // No checks while the app is in the background.
+      _cmsTimer?.cancel();
+      _cmsTimer = null;
+    }
+  }
+
+  void _startCmsChecks() {
+    _cmsTimer?.cancel();
+    _cmsTimer = Timer.periodic(
+      LiveSyncScope.checkInterval,
+      (_) => _checkCms(),
+    );
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _cmsTimer?.cancel();
+    _retry.dispose();
     _firstNameController.dispose();
     _lastNameController.dispose();
     _emailController.dispose();
@@ -53,25 +105,79 @@ class _InvestorRelationsScreenState
     super.dispose();
   }
 
+  /// Loads the page text and the config, each on its own (one failing no
+  /// longer loses the other). Keeps what is on screen if a load fails, and
+  /// tries again shortly by itself.
   Future<void> _fetchData() async {
+    final results = await Future.wait([_fetchCms(), _fetchConfig()]);
+    if (!mounted) return;
+    setState(() => _isLoading = false);
+    if (results.contains(false)) {
+      _retry.failed(_fetchData);
+    } else {
+      _retry.succeeded();
+    }
+  }
+
+  Future<bool> _fetchCms() async {
     try {
-      final apiClient = ref.read(apiClientProvider);
-      final results = await Future.wait([
-        apiClient.getCmsPage('investor-relations'),
-        apiClient.getSystemConfig(),
-      ]);
+      final res = await ref
+          .read(apiClientProvider)
+          .getCmsPage(kInvestorRelationsSlug);
+      _applyCms(res);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 
-      final cmsResponse = results[0];
-      final configResponse = results[1];
+  Future<bool> _fetchConfig() async {
+    try {
+      final res = await ref.read(apiClientProvider).getSystemConfig();
+      final body = res.data;
+      if (body is Map && body['status'] == true && body['data'] is Map) {
+        if (mounted) {
+          setState(
+            () => _configData = Map<String, dynamic>.from(body['data']),
+          );
+        }
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 
-      if (cmsResponse.data['status'] == true) {
-        _pageData = cmsResponse.data['data'];
+  void _applyCms(Response res) {
+    final body = res.data;
+    if (body is Map && body['status'] == true && body['data'] is Map) {
+      _cmsEtag = res.headers.value('etag') ?? _cmsEtag;
+      if (mounted) {
+        setState(() => _pageData = Map<String, dynamic>.from(body['data']));
       }
-      if (configResponse.data['status'] == true) {
-        _configData = configResponse.data['data'];
-      }
-    } catch (_) {}
-    if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  /// One cheap check of the page text: 304 when unchanged, the new page when
+  /// the admin edited it. A failed check just waits for the next one.
+  Future<void> _checkCms() async {
+    if (_checkingCms || !mounted) return;
+    _checkingCms = true;
+    try {
+      final res = await ref
+          .read(apiClientProvider)
+          .getCmsPage(kInvestorRelationsSlug, ifNoneMatch: _cmsEtag);
+      if (res.statusCode == 200) _applyCms(res);
+    } catch (_) {
+      // Offline for now: the next check tries again.
+    } finally {
+      _checkingCms = false;
+    }
+  }
+
+  /// Pull to refresh: both, now.
+  Future<void> _refresh() async {
+    await Future.wait([_fetchCms(), _fetchConfig()]);
   }
 
   Future<void> _submitInquiry() async {
@@ -146,34 +252,21 @@ class _InvestorRelationsScreenState
 
   @override
   Widget build(BuildContext context) {
+    // Admin edits to the picture or contact details (site config).
+    listenForAdminChanges(ref, const {SyncTopic.config}, _fetchConfig);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       extendBodyBehindAppBar: true,
       appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'INVESTOR RELATIONS',
-              style: GoogleFonts.gelasio(
-                color: isDark ? Colors.white : const Color(0xFF0C312B),
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
-                letterSpacing: 1,
-              ),
-            ),
-            Text(
-              'M4 FAMILY DEVELOPMENTS',
-              style: GoogleFonts.gelasio(
-                color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                    .withOpacity(0.5),
-                fontWeight: FontWeight.w700,
-                fontSize: 11,
-                letterSpacing: 4,
-              ),
-            ),
-          ],
+        title: Text(
+          'INVESTOR RELATIONS',
+          style: GoogleFonts.gelasio(
+            color: isDark ? Colors.white : const Color(0xFF0C312B),
+            fontWeight: FontWeight.bold,
+            fontSize: 18,
+            letterSpacing: 1,
+          ),
         ),
         backgroundColor: isDark
             ? const Color(0xFF0B1026)
@@ -217,7 +310,10 @@ class _InvestorRelationsScreenState
                     ),
                   ),
                 )
-              : SingleChildScrollView(
+              : RefreshIndicator.adaptive(
+                  onRefresh: _refresh,
+                  child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 24,
                     vertical: 24,
@@ -236,6 +332,7 @@ class _InvestorRelationsScreenState
                     ],
                   ),
                 ),
+                ),
         ),
       ),
     );
@@ -244,8 +341,22 @@ class _InvestorRelationsScreenState
   // ─── CMS Overview ─────────────────────────────────────────
   Widget _buildOverview() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final title = _pageData?['title'] ?? 'INVESTOR\nRELATIONS';
-    final content = _pageData?['content'] ?? '';
+    // Web parity: the admin can break the title with <br />.
+    final rawTitle = (_pageData?['title'] ?? '').toString().trim();
+    final title = rawTitle.isEmpty
+        ? 'INVESTOR\nRELATIONS'
+        : rawTitle.replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n');
+    final rawContent = (_pageData?['content'] ?? '').toString().trim();
+    // No text from the admin: the website's own two paragraphs.
+    final content = rawContent.isNotEmpty
+        ? rawContent
+        : 'At M4 Family Developments, we pride ourselves on building projects '
+              'that yield long-term value for both our investors and residents. '
+              'The development of a vibrant community is at the heart of our '
+              'vision.\n\nTogether, we can shape the future and embark on a '
+              'journey towards building sustainable, thriving communities. M4 '
+              'Family Developments invites you to explore the endless '
+              'possibilities we present.';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -284,19 +395,34 @@ class _InvestorRelationsScreenState
     ).animate().fadeIn().slideY(begin: 0.1);
   }
 
-  // ─── Handshake Image ──────────────────────────────────────
+  /// The picture the admin set (Admin Panel > Settings >
+  /// `investor_relations_hero_image`), as the website shows it; the stock
+  /// photo only when none is set. The app used to show the stock photo
+  /// always, so the admin's picture never appeared.
+  String _heroImageUrl() {
+    final raw = (_configData?['investor_relations_hero_image'] ?? '')
+        .toString()
+        .trim();
+    if (raw.isEmpty) return kInvestorRelationsFallbackImage;
+    final url = ref.read(apiClientProvider).resolveUrl(raw);
+    return url.isEmpty
+        ? kInvestorRelationsFallbackImage
+        : sizedImageUrl(url, ImageSize.large);
+  }
+
+  // ─── Hero Image ───────────────────────────────────────────
   Widget _buildImage() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return ClipRRect(
       borderRadius: BorderRadius.circular(20),
       child: AspectRatio(
-        aspectRatio: 4 / 3,
+        // 16:9, as on the website (the admin's picture is 1672 x 941).
+        aspectRatio: 16 / 9,
         child: CachedNetworkImage(
           fadeInDuration: Duration.zero,
           fadeOutDuration: Duration.zero,
           memCacheWidth: 1080,
-          imageUrl:
-              'https://images.unsplash.com/photo-1556761175-b413da4baf72?auto=format&fit=crop&q=80',
+          imageUrl: _heroImageUrl(),
           fit: BoxFit.cover,
           color: isDark ? Colors.white : null,
           colorBlendMode: isDark ? BlendMode.saturation : null,
@@ -458,8 +584,15 @@ class _InvestorRelationsScreenState
   // ─── Investor Contact Section ─────────────────────────────
   Widget _buildInvestorContact() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final contactEmail = _configData?['contact_email'] ?? 'sales@m4group.in';
-    final contactPhone = _configData?['contact_phone'] ?? '+91 99308 50993';
+    // From Admin Panel settings; the website's fallbacks when missing or
+    // left empty.
+    String setting(String key, String fallback) {
+      final v = (_configData?[key] ?? '').toString().trim();
+      return v.isEmpty ? fallback : v;
+    }
+
+    final contactEmail = setting('contact_email', 'sales@m4group.in');
+    final contactPhone = setting('contact_phone', '+91 22 4601 8844');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

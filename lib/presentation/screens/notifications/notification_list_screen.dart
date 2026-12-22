@@ -13,6 +13,8 @@ import 'package:m4_mobile/presentation/providers/cp_shell_provider.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/widgets/cp_bottom_nav.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_dialogs.dart';
+import 'package:m4_mobile/presentation/widgets/min_tap_area.dart';
+import 'package:m4_mobile/presentation/widgets/shell_back.dart';
 
 /// Shared notifications screen — web parity with `(cp)/cp/notifications`,
 /// `(user)/notifications`, `investor/notifications`. Card design is identical
@@ -102,15 +104,19 @@ class _NotificationListScreenState extends ConsumerState<NotificationListScreen>
           children: [
             // Header
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+              // 12/12/8 + the back button's 48dp tap area (40 drawn): the
+              // button and title stay where they were.
+              padding: const EdgeInsets.fromLTRB(12, 12, 16, 8),
               child: Row(
                 children: [
                   // Back button in a rounded card (web: rounded-xl glass).
-                  GestureDetector(
+                  MinTapArea(
+                    label: 'Back',
                     onTap: () {
                       if (Navigator.canPop(context)) {
                         Navigator.pop(context);
-                      } else {
+                      } else if (!ShellBackScope.goBack(context)) {
+                        // A tab: back to the page it was opened from.
                         final previousIndex = ref.read(
                           previousNavigationProvider,
                         );
@@ -140,7 +146,7 @@ class _NotificationListScreenState extends ConsumerState<NotificationListScreen>
                       ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -312,6 +318,10 @@ class _NotificationItem extends ConsumerWidget {
 
   const _NotificationItem({required this.notification, required this.isCp});
 
+  String _role(WidgetRef ref) =>
+      (ref.read(authProvider).user?['role'] ?? ref.read(authProvider).role ?? '')
+          .toString();
+
   /// Open the ticket chat a TICKET_REPLY points at, routed per portal.
   void _openTicketChat(BuildContext context, WidgetRef ref, String ticketId) {
     final role = (ref.read(authProvider).user?['role'] ??
@@ -350,6 +360,13 @@ class _NotificationItem extends ConsumerWidget {
             ref.read(notificationProvider.notifier).markAsRead(notification.id);
           }
           _openTicketChat(context, ref, notification.ticketId!);
+        } else if (notification.isReferralClosedItem &&
+            NotificationModel.referralClosedLocation(_role(ref)) != null) {
+          // "Your referral has booked" → the closed referrals.
+          if (!notification.read) {
+            ref.read(notificationProvider.notifier).markAsRead(notification.id);
+          }
+          context.push(NotificationModel.referralClosedLocation(_role(ref))!);
         } else if (isCp &&
             NotificationModel.isCommissionType(notification.metaType)) {
           // The admin answered a commission request → that booking.

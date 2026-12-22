@@ -34,6 +34,7 @@ import 'package:m4_mobile/presentation/widgets/wheel_date_time_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:m4_mobile/presentation/widgets/guest_sidebar_menu.dart';
+import 'package:m4_mobile/presentation/widgets/status_bar_icons.dart';
 import 'package:m4_mobile/presentation/widgets/luxury_amenity_icon.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_dialogs.dart';
 import 'package:go_router/go_router.dart';
@@ -1256,7 +1257,12 @@ class _GuestProjectDetailScreenState
     // that colour while scrolling — only the local lobby asset was visible.
     final cream = isDark ? M4Theme.background : const Color(0xFFF4EFE3);
 
-    return Scaffold(
+    // The phone's time and battery icons: white over the photo; once the
+    // "‹ TITLE" bar covers the top, readable on that bar's colour (they
+    // stayed white on the cream bar and could hardly be seen).
+    return StatusBarIcons(
+      background: _showStickyHeader ? _stickyHeaderColor(isDark) : Colors.black,
+      child: Scaffold(
       key: _scaffoldKey,
       backgroundColor: cream,
       drawer: const GuestSidebarMenu(),
@@ -1525,8 +1531,12 @@ class _GuestProjectDetailScreenState
           if (_showStickyHeader) _buildStickyHeader(project, isDark),
         ],
       ),
+      ),
     );
   }
+
+  Color _stickyHeaderColor(bool isDark) =>
+      isDark ? M4Theme.background : M4Theme.lightCard;
 
   /// Pinned bar after the hero scrolls away — keeps back + title visible.
   Widget _buildStickyHeader(dynamic project, bool isDark) {
@@ -1537,7 +1547,7 @@ class _GuestProjectDetailScreenState
       left: 0,
       right: 0,
       child: Material(
-        color: isDark ? M4Theme.background : M4Theme.lightCard,
+        color: _stickyHeaderColor(isDark),
         elevation: 2,
         child: Padding(
           padding: EdgeInsets.fromLTRB(8, top + 4, 16, 12),

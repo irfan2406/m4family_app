@@ -385,12 +385,18 @@ class _CpSignupScreenState extends ConsumerState<CpSignupScreen> {
                           : Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Text(
-                                  'COMPLETE REGISTRATION',
-                                  style: GoogleFonts.gelasio(
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 13,
-                                    letterSpacing: 1.5,
+                                Flexible(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(
+                                      'COMPLETE REGISTRATION',
+                                      style: GoogleFonts.gelasio(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13,
+                                        letterSpacing: 1.5,
+                                      ),
+                                    ),
                                   ),
                                 ),
                                 Container(

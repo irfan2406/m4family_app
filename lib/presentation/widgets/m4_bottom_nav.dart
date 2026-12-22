@@ -1,8 +1,10 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:lucide_icons/lucide_icons.dart';
 import 'package:m4_mobile/core/platform/m4_platform.dart';
 import 'package:m4_mobile/presentation/widgets/ios/liquid_tab_bar.dart';
+import 'package:m4_mobile/presentation/widgets/nav_auto_hide.dart';
 import 'package:m4_mobile/presentation/widgets/nav_style.dart';
 
 /// THE M4 bottom navigation bar.
@@ -31,7 +33,24 @@ class M4BottomNav extends StatelessWidget {
   final ValueChanged<int> onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => _autoHide(context, _bar(context));
+
+  /// Slides the bar away while its page scrolls down (nav_auto_hide.dart).
+  /// The shells and the Support pages wrap the bar themselves; any other
+  /// page's bar follows that page through [NavAutoHideRoot].
+  Widget _autoHide(BuildContext context, Widget bar) {
+    if (context.findAncestorWidgetOfExactType<NavAutoHideBar>() != null) {
+      return bar;
+    }
+    final route = ModalRoute.of(context);
+    if (route == null) return bar;
+    return NavAutoHideBar(
+      controller: NavAutoHideRoot.controllerFor(route),
+      child: bar,
+    );
+  }
+
+  Widget _bar(BuildContext context) {
     // iOS draws the Liquid Glass tab bar. Everything below is the Android bar,
     // unchanged.
     if (M4Platform.isIOS) {
@@ -122,6 +141,21 @@ class M4BottomNav extends StatelessWidget {
   }
 }
 
+/// What a screen reader says for a tab, from its glyph (every portal's bar
+/// uses the same set). Unknown glyphs get no name rather than a wrong one.
+@visibleForTesting
+String? m4NavLabelFor(IconData icon) {
+  if (icon == LucideIcons.home) return 'Home';
+  if (icon == LucideIcons.compass) return 'Properties';
+  if (icon == LucideIcons.info) return 'Who we are';
+  if (icon == LucideIcons.messageSquare) return 'Support';
+  if (icon == LucideIcons.user) return 'Profile';
+  if (icon == LucideIcons.barChart3) return 'Tracker';
+  if (icon == LucideIcons.briefcase) return 'Careers';
+  if (icon == LucideIcons.headphones) return 'Contact us';
+  return null;
+}
+
 /// One tab: the glyph, and a soft translucent disc behind it when selected.
 class _M4NavTab extends StatefulWidget {
   const _M4NavTab({
@@ -173,22 +207,27 @@ class _M4NavTabState extends State<_M4NavTab>
               ? M4Nav.glyphOnCream.withValues(alpha: M4Nav.inactiveOpacity)
               : M4Nav.glyphOnGreen.withValues(alpha: M4Nav.inactiveOpacity));
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => _controller.forward(),
-      onTapUp: (_) => _controller.reverse(),
-      onTapCancel: () => _controller.reverse(),
-      onTap: widget.onTap,
-      child: ScaleTransition(
-        scale: _scale,
-        child: AnimatedContainer(
-          duration: M4Nav.animation,
-          curve: M4Nav.curve,
-          width: M4Nav.activeDisc,
-          height: M4Nav.activeDisc,
-          decoration: BoxDecoration(color: discColor, shape: BoxShape.circle),
-          child: Center(
-            child: Icon(widget.icon, size: M4Nav.iconSize, color: glyphColor),
+    return Semantics(
+      button: true,
+      selected: widget.isActive,
+      label: m4NavLabelFor(widget.icon),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => _controller.forward(),
+        onTapUp: (_) => _controller.reverse(),
+        onTapCancel: () => _controller.reverse(),
+        onTap: widget.onTap,
+        child: ScaleTransition(
+          scale: _scale,
+          child: AnimatedContainer(
+            duration: M4Nav.animation,
+            curve: M4Nav.curve,
+            width: M4Nav.activeDisc,
+            height: M4Nav.activeDisc,
+            decoration: BoxDecoration(color: discColor, shape: BoxShape.circle),
+            child: Center(
+              child: Icon(widget.icon, size: M4Nav.iconSize, color: glyphColor),
+            ),
           ),
         ),
       ),

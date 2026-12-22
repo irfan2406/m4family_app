@@ -574,13 +574,19 @@ class _CpReferralRedeemScreenState
                   children: [
                     Icon(LucideIcons.gift, color: scheme.surface, size: 16),
                     const SizedBox(width: 12),
-                    Text(
-                      'CONFIRM REDEMPTION',
-                      style: GoogleFonts.gelasio(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 2,
-                        color: scheme.surface,
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.center,
+                        child: Text(
+                          'CONFIRM REDEMPTION',
+                          style: GoogleFonts.gelasio(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 2,
+                            color: scheme.surface,
+                          ),
+                        ),
                       ),
                     ),
                   ],

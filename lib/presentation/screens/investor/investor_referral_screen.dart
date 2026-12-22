@@ -10,6 +10,7 @@ import 'package:m4_mobile/presentation/widgets/top_toast.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/providers/project_provider.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_sheets.dart';
+import 'package:m4_mobile/presentation/widgets/min_tap_area.dart';
 
 /// Investor `/investor/referral` parity (web `app/investor/referral/page.tsx`):
 /// referral code card, stats (points / active / closed), quick redeem, refer &
@@ -261,10 +262,12 @@ class _InvestorReferralScreenState
   // ─── Header ────────────────────────────────────────────────────
   Widget _buildHeader(bool isDark, Color textPrimary) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
+      // 15 + the back button's 48dp tap area = the old 20 + 38 + 20 - 10.
+      padding: const EdgeInsets.fromLTRB(19, 15, 24, 15),
       child: Row(
         children: [
-          GestureDetector(
+          MinTapArea(
+            label: 'Back',
             onTap: () =>
                 context.canPop() ? context.pop() : context.go('/investor/home'),
             child: Container(
@@ -289,7 +292,8 @@ class _InvestorReferralScreenState
               ),
             ),
           ),
-          const SizedBox(width: 36),
+          // Balances the back button so the title stays centred.
+          const SizedBox(width: 43),
         ],
       ),
     );
@@ -333,7 +337,9 @@ class _InvestorReferralScreenState
           ),
           const SizedBox(height: 16),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            // The copy button's 48dp tap area fills the height (the old 12
+            // above and below) and the right edge (the old 12 gap + 20 - 4).
+            padding: const EdgeInsets.only(left: 20, right: 4),
             decoration: BoxDecoration(
               color: textPrimary.withValues(alpha: 0.04),
               borderRadius: BorderRadius.circular(16),
@@ -353,8 +359,8 @@ class _InvestorReferralScreenState
                     color: isDark ? Colors.white : const Color(0xFF0C312B),
                   ),
                 ),
-                const SizedBox(width: 12),
-                GestureDetector(
+                MinTapArea(
+                  label: 'Copy referral code',
                   onTap: () {
                     if (code == 'N/A') return;
                     Clipboard.setData(ClipboardData(text: code));
@@ -434,13 +440,18 @@ class _InvestorReferralScreenState
       ),
       child: Column(
         children: [
-          Text(
-            label,
-            style: GoogleFonts.gelasio(
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.5,
-              color: textPrimary.withValues(alpha: 0.75),
+          // Shrinks rather than cutting "REFERRALS" on a small phone.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: GoogleFonts.gelasio(
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1.5,
+                color: textPrimary.withValues(alpha: 0.75),
+              ),
             ),
           ),
           const SizedBox(height: 10),
@@ -1064,7 +1075,12 @@ class _InvestorReferralScreenState
                 left: 28,
                 right: 28,
                 top: 32,
-                bottom: MediaQuery.of(ctx).viewInsets.bottom + 32,
+                // + the phone's Back / Home / Recent bar, so SUBMIT REFERRAL
+                // is never under it.
+                bottom:
+                    MediaQuery.of(ctx).viewInsets.bottom +
+                    32 +
+                    MediaQuery.paddingOf(ctx).bottom,
               ),
               decoration: BoxDecoration(
                 color: isDark

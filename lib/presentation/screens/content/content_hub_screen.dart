@@ -11,6 +11,7 @@ import 'package:intl/intl.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/widgets/main_shell.dart';
 import 'package:m4_mobile/presentation/screens/content/content_detail_screen.dart';
+import 'package:m4_mobile/presentation/widgets/shell_back.dart';
 
 class ContentHubScreen extends ConsumerStatefulWidget {
   final String type; // 'media', 'highlights', 'events', 'blog'
@@ -181,7 +182,10 @@ class _ContentHubScreenState extends ConsumerState<ContentHubScreen> {
                     _buildCircleButton(
                       icon: LucideIcons.arrowLeft,
                       onTap: () {
-                        ref.read(navigationProvider.notifier).state = 0;
+                        // A tab: back to the page it was opened from.
+                        if (!ShellBackScope.goBack(context)) {
+                          ref.read(navigationProvider.notifier).state = 0;
+                        }
                       },
                     ),
                     Column(

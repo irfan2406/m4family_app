@@ -40,6 +40,31 @@ class NotificationModel {
       type?.startsWith('COMMISSION_') ?? false;
 
   /// The partner's Payment Tracker, at the booking the answer is about.
+  /// Server type of "Your referral has booked": a lead this user referred
+  /// was closed (sent once per lead, to customers and investors).
+  static const referralClosedType = 'REFERRAL_CLOSED';
+
+  /// True for a [referralClosedType] push or list item. The website link
+  /// ("/referral/closed" or "/investor/referral/closed") also counts.
+  static bool isReferralClosed({String? type, String? link}) {
+    if (type == referralClosedType) return true;
+    final path = (link ?? '').split('?').first;
+    return path == '/referral/closed' || path == '/investor/referral/closed';
+  }
+
+  bool get isReferralClosedItem =>
+      isReferralClosed(type: metaType, link: link) ||
+      isReferralClosed(type: type);
+
+  /// Where tapping a referral-closed message goes: the closed referrals of
+  /// the signed-in portal. Null for a partner (CP has no such page).
+  static String? referralClosedLocation(String role) {
+    final r = role.toLowerCase();
+    if (r == 'investor') return '/investor/referral/closed';
+    if (r == 'cp') return null;
+    return '/profile/referral?filter=closed';
+  }
+
   static String commissionLocation(Object? bookingId) {
     final id = bookingId?.toString() ?? '';
     return Uri(

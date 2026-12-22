@@ -13,9 +13,11 @@ import 'package:m4_mobile/presentation/screens/selection_logs/selection_logs_scr
 import 'package:m4_mobile/presentation/widgets/navigation_pill.dart';
 import 'package:m4_mobile/presentation/widgets/sidebar_menu.dart';
 import 'package:m4_mobile/presentation/widgets/conditional_drawer.dart';
+import 'package:m4_mobile/presentation/widgets/nav_auto_hide.dart';
 import 'package:m4_mobile/presentation/screens/content/content_hub_screen.dart';
 import 'package:m4_mobile/presentation/screens/about/about_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:m4_mobile/presentation/widgets/shell_back.dart';
 
 final navigationProvider = StateProvider<int>((ref) => 0);
 final previousNavigationProvider = StateProvider<int>((ref) => 0);
@@ -57,6 +59,15 @@ class MainShell extends ConsumerStatefulWidget {
 class _MainShellState extends ConsumerState<MainShell> {
   bool _isDrawerOpen = false;
 
+  /// The bar slides away while a page scrolls down (see nav_auto_hide.dart).
+  final _navHide = NavAutoHideController();
+
+  @override
+  void dispose() {
+    _navHide.dispose();
+    super.dispose();
+  }
+
   late final List<Widget> _screens = [
     const DashboardScreen(), // 0: Home
     const ProjectListScreen(), // 1: Compass (Projects)
@@ -82,6 +93,8 @@ class _MainShellState extends ConsumerState<MainShell> {
   @override
   Widget build(BuildContext context) {
     final currentIndex = ref.watch(navigationProvider);
+    // A new tab always starts with the bar on screen.
+    ref.listen(navigationProvider, (_, _) => _navHide.show());
     // Home (0) & Projects (1) are the deep-green "showcase" screens (white
     // typography); other tabs stay cream with green typography.
     Widget showcase(int i, Widget child) =>
@@ -90,17 +103,16 @@ class _MainShellState extends ConsumerState<MainShell> {
     ThemeData themeOf(int i) => i <= 1 ? M4Theme.darkTheme : M4Theme.lightTheme;
     final navTheme = themeOf(currentIndex);
 
-    return PopScope(
-      canPop: currentIndex == 0,
-      onPopInvoked: (didPop) {
-        if (didPop) return;
-        if (currentIndex == 0) return;
-        ref.read(navigationProvider.notifier).state = backTargetIndex(
-          current: currentIndex,
-          previous: ref.read(previousNavigationProvider),
-          tabCount: _screens.length,
-        );
-      },
+    // Back: the page the user was on before (see ShellBackScope). When none
+    // is remembered, a sidebar page still returns to what opened it.
+    return ShellBackScope(
+      tabProvider: navigationProvider,
+      drawerOpen: _isDrawerOpen,
+      fallback: (current) => backTargetIndex(
+        current: current,
+        previous: ref.read(previousNavigationProvider),
+        tabCount: _screens.length,
+      ),
       child: Scaffold(
         extendBody: true,
         backgroundColor: navTheme.scaffoldBackgroundColor,
@@ -109,6 +121,7 @@ class _MainShellState extends ConsumerState<MainShell> {
           setState(() {
             _isDrawerOpen = isOpen;
           });
+          if (!isOpen) _navHide.show();
         },
         body: Stack(
           children: [
@@ -120,31 +133,37 @@ class _MainShellState extends ConsumerState<MainShell> {
                   bottom: MediaQuery.of(context).padding.bottom + 80,
                 ),
               ),
-              child: NavSwipe(
-                index: currentIndex,
-                order: NavigationPill.tabOrder,
-                onIndexChanged: (i) =>
-                    ref.read(navigationProvider.notifier).state = i,
-                // Tabs build on first open; Notifications (5) from the start —
-                // it keeps the sidebar unread badge fresh.
-                alwaysBuilt: const {5},
-                backgroundOf: (i) => themeOf(i).scaffoldBackgroundColor,
-                children: [
-                  for (int i = 0; i < _screens.length; i++)
-                    showcase(i, _screens[i]),
-                ],
+              child: NavAutoHideListener(
+                controller: _navHide,
+                child: NavSwipe(
+                  index: currentIndex,
+                  order: NavigationPill.tabOrder,
+                  onIndexChanged: (i) =>
+                      ref.read(navigationProvider.notifier).state = i,
+                  // Tabs build on first open; Notifications (5) from the start —
+                  // it keeps the sidebar unread badge fresh.
+                  alwaysBuilt: const {5},
+                  backgroundOf: (i) => themeOf(i).scaffoldBackgroundColor,
+                  children: [
+                    for (int i = 0; i < _screens.length; i++)
+                      showcase(i, _screens[i]),
+                  ],
+                ),
               ),
             ),
             if (!_isDrawerOpen)
               Align(
                 alignment: Alignment.bottomCenter,
-                child: Theme(
-                  data: navTheme,
-                  child: NavigationPill(
-                    currentIndex: currentIndex,
-                    onTap: (index) {
-                      ref.read(navigationProvider.notifier).state = index;
-                    },
+                child: NavAutoHideBar(
+                  controller: _navHide,
+                  child: Theme(
+                    data: navTheme,
+                    child: NavigationPill(
+                      currentIndex: currentIndex,
+                      onTap: (index) {
+                        ref.read(navigationProvider.notifier).state = index;
+                      },
+                    ),
                   ),
                 ),
               ),

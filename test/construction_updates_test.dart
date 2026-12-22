@@ -333,7 +333,7 @@ void main() {
     }
   });
 
-  testWidgets('one row of cards; the year rail and arrows move through it', (
+  testWidgets('the year rail shows only the chosen year', (
     tester,
   ) async {
     GoogleFonts.config.allowRuntimeFetching = false;
@@ -374,15 +374,112 @@ void main() {
     // No gallery icon on the photo.
     expect(find.byIcon(LucideIcons.image), findsNothing);
 
-    // The year rail jumps to that year's first card.
+    // Only 2026 is shown: one card, so no arrows to slide into 2025.
+    expect(find.text('NOVEMBER 2025'), findsNothing);
+    expect(find.byIcon(LucideIcons.chevronLeft), findsNothing);
+
+    // 2025 shows only 2025.
     await tester.tap(find.text('2025'));
     await tester.pumpAndSettle();
     expect(find.text('NOVEMBER 2025'), findsOneWidget);
+    expect(find.text('JANUARY 2026'), findsNothing);
 
-    // And the ‹ arrow slides back to the newer card.
-    await tester.tap(find.byIcon(LucideIcons.chevronLeft));
+    // And 2026 only 2026 again.
+    await tester.tap(find.text('2026'));
     await tester.pumpAndSettle();
     expect(find.text('JANUARY 2026'), findsOneWidget);
+    expect(find.text('NOVEMBER 2025'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('swipes, arrows and dots stay inside the chosen year', (
+    tester,
+  ) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.physicalSize = const Size(400, 900);
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ConstructionUpdates(
+              projectTitle: 'Clédor',
+              phases: [
+                {
+                  'phaseName': 'STRUCTURAL',
+                  'status': 'In Progress',
+                  'progressPercent': 40,
+                  'images': [
+                    {'url': upload(DateTime(2025, 10, 5))},
+                    {'url': upload(DateTime(2025, 12, 5))},
+                    {'url': upload(DateTime(2026, 9, 9))},
+                    {'url': upload(DateTime(2026, 11, 9))},
+                    {'url': upload(DateTime(2026, 12, 9))},
+                  ],
+                },
+              ],
+              resolveUrl: (raw) => 'http://localhost$raw',
+              onOpenGallery: (_, __) {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Which month headings are in the row at all (built pages).
+    Set<String> headings() => {
+      for (final m in [
+        'OCTOBER 2025',
+        'DECEMBER 2025',
+        'SEPTEMBER 2026',
+        'NOVEMBER 2026',
+        'DECEMBER 2026',
+      ])
+        if (find.text(m, skipOffstage: false).evaluate().isNotEmpty) m,
+    };
+    // One dot per card of the chosen year.
+    int dots() => tester
+        .widgetList<AnimatedContainer>(find.byType(AnimatedContainer))
+        .length;
+
+    // Opens on 2026, newest first, three cards.
+    expect(find.text('DECEMBER 2026'), findsOneWidget);
+    expect(dots(), 3);
+
+    // The arrows walk 2026 only and stop at its oldest month.
+    await tester.tap(find.byIcon(LucideIcons.chevronRight));
+    await tester.pumpAndSettle();
+    expect(find.text('NOVEMBER 2026'), findsOneWidget);
+    await tester.tap(find.byIcon(LucideIcons.chevronRight));
+    await tester.pumpAndSettle();
+    expect(find.text('SEPTEMBER 2026'), findsOneWidget);
+    await tester.tap(find.byIcon(LucideIcons.chevronRight));
+    await tester.pumpAndSettle();
+    expect(find.text('SEPTEMBER 2026'), findsOneWidget);
+    // A swipe past the end does not reach 2025 either.
+    await tester.drag(find.byType(PageView), const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('SEPTEMBER 2026'), findsOneWidget);
+    expect(headings().where((h) => h.endsWith('2025')), isEmpty);
+
+    // 2025: its two cards only, starting at its newest.
+    await tester.tap(find.text('2025'));
+    await tester.pumpAndSettle();
+    expect(find.text('DECEMBER 2025'), findsOneWidget);
+    expect(dots(), 2);
+    expect(headings().where((h) => h.endsWith('2026')), isEmpty);
+    await tester.tap(find.byIcon(LucideIcons.chevronRight));
+    await tester.pumpAndSettle();
+    expect(find.text('OCTOBER 2025'), findsOneWidget);
+
+    // Back to 2026: starts again at its newest month.
+    await tester.tap(find.text('2026'));
+    await tester.pumpAndSettle();
+    expect(find.text('DECEMBER 2026'), findsOneWidget);
+    expect(dots(), 3);
+    expect(headings().where((h) => h.endsWith('2025')), isEmpty);
     expect(tester.takeException(), isNull);
   });
 }

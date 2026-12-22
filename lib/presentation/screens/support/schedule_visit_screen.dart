@@ -13,7 +13,9 @@ import 'package:m4_mobile/presentation/providers/project_provider.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/widgets/wheel_date_time_picker.dart';
 import 'package:m4_mobile/presentation/widgets/portal_bottom_nav.dart';
+import 'package:m4_mobile/presentation/widgets/nav_auto_hide.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_sheets.dart';
+import 'package:m4_mobile/presentation/widgets/min_tap_area.dart';
 
 class ScheduleVisitScreen extends ConsumerStatefulWidget {
   const ScheduleVisitScreen({super.key});
@@ -125,7 +127,7 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
           color: isDark ? const Color(0xFF141B3A) : const Color(0xFFF4EFE3),
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         ),
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+        padding: dateSheetPadding(sheetCtx),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -338,225 +340,231 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
     _prefillFromAccount();
     final projectsAsync = ref.watch(projectsProvider);
 
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      extendBody: true,
-      // The portal's own nav: this used to be the customer pill whatever
-      // portal opened the screen.
-      bottomNavigationBar: const PortalBottomNav(),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        centerTitle: true,
-        leading: Padding(
-          padding: const EdgeInsets.only(left: 16),
-          child: Center(
-            child: GestureDetector(
-              onTap: () => Navigator.pop(context),
-              child: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.onSurface.withOpacity(0.05),
-                  shape: BoxShape.circle,
-                  border: Border.all(
+    return NavAutoHideScope(
+      child: Scaffold(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        extendBody: true,
+        // The portal's own nav: this used to be the customer pill whatever
+        // portal opened the screen.
+        bottomNavigationBar: const PortalBottomNav(),
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          centerTitle: true,
+          // A 48dp tap area round the same 34dp circle, centred where the
+          // circle always sat (8 + 56 / 2 = the old 16 + 40 / 2).
+          leadingWidth: 64,
+          leading: Padding(
+            padding: const EdgeInsets.only(left: 8),
+            child: Center(
+              child: MinTapArea(
+                label: 'Back',
+                onTap: () => Navigator.pop(context),
+                child: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
                     color: Theme.of(
                       context,
-                    ).colorScheme.onSurface.withOpacity(0.1),
+                    ).colorScheme.onSurface.withOpacity(0.05),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.onSurface.withOpacity(0.1),
+                    ),
                   ),
-                ),
-                child: Icon(
-                  LucideIcons.chevronLeft,
-                  color: Theme.of(context).colorScheme.onSurface,
-                  size: 16,
+                  child: Icon(
+                    LucideIcons.chevronLeft,
+                    color: Theme.of(context).colorScheme.onSurface,
+                    size: 16,
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-        title: Column(
-          children: [
-            Text(
-              // The CP web page titles this SITE VISIT / PROTOCOL VERIFICATION.
-              _isCp ? 'SITE VISIT' : 'SCHEDULE VISIT',
-              style: GoogleFonts.inter(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: Theme.of(context).colorScheme.onSurface,
-                letterSpacing: 0,
+          title: Column(
+            children: [
+              Text(
+                // The CP web page titles this SITE VISIT / PROTOCOL VERIFICATION.
+                _isCp ? 'SITE VISIT' : 'SCHEDULE VISIT',
+                style: GoogleFonts.inter(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: Theme.of(context).colorScheme.onSurface,
+                  letterSpacing: 0,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 120),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Top Note — web parity: light tinted card (bg-primary/5) with a
-            // soft shadow, a dark rounded icon box, and dark body text.
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurface.withOpacity(0.04),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 120),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Top Note — web parity: light tinted card (bg-primary/5) with a
+              // soft shadow, a dark rounded icon box, and dark body text.
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
                   color: Theme.of(
                     context,
-                  ).colorScheme.onSurface.withOpacity(0.08),
-                ),
-                boxShadow: Theme.of(context).brightness == Brightness.dark
-                    ? null
-                    : [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.05),
-                          blurRadius: 16,
-                          offset: const Offset(0, 6),
-                        ),
-                      ],
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.onSurface,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(
-                      LucideIcons.info,
-                      color: Theme.of(context).colorScheme.surface,
-                      size: 18,
-                    ),
+                  ).colorScheme.onSurface.withOpacity(0.04),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.onSurface.withOpacity(0.08),
                   ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Text(
-                      _isCp
-                          ? 'NOTE: OUR MANAGER WILL CONTACT YOU WITHIN 2 HOURS TO CONFIRM YOUR SCHEDULE.'
-                          : 'NOTE: OUR RELATIONSHIP MANAGER WILL CONTACT YOU WITHIN 2 HOURS TO CONFIRM YOUR SCHEDULE.',
-                      style: GoogleFonts.inter(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w500,
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.onSurface.withOpacity(0.7),
-                        letterSpacing: 0.2,
-                        height: 1.5,
+                  boxShadow: Theme.of(context).brightness == Brightness.dark
+                      ? null
+                      : [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.05),
+                            blurRadius: 16,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.onSurface,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        LucideIcons.info,
+                        color: Theme.of(context).colorScheme.surface,
+                        size: 18,
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ).animate().fadeIn().slideY(begin: -0.1),
-            const SizedBox(height: 32),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Text(
+                        _isCp
+                            ? 'NOTE: OUR MANAGER WILL CONTACT YOU WITHIN 2 HOURS TO CONFIRM YOUR SCHEDULE.'
+                            : 'NOTE: OUR RELATIONSHIP MANAGER WILL CONTACT YOU WITHIN 2 HOURS TO CONFIRM YOUR SCHEDULE.',
+                        style: GoogleFonts.inter(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w500,
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.onSurface.withOpacity(0.7),
+                          letterSpacing: 0.2,
+                          height: 1.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ).animate().fadeIn().slideY(begin: -0.1),
+              const SizedBox(height: 32),
 
-            // Customer / investor start at Select Property, matching their
-            // own web page. CP gets the longer web form.
-            if (_isCp) ...[
-              _buildLabel('FULL NAME'),
+              // Customer / investor start at Select Property, matching their
+              // own web page. CP gets the longer web form.
+              if (_isCp) ...[
+                _buildLabel('FULL NAME'),
+                const SizedBox(height: 12),
+                _buildTextField(
+                  controller: _nameController,
+                  hint: 'Enter Name',
+                  icon: LucideIcons.user,
+                  inputFormatters: Validators.nameFormatters,
+                  errorText: _nameError,
+                ),
+                const SizedBox(height: 24),
+                _buildLabel('PHONE NUMBER'),
+                const SizedBox(height: 12),
+                _buildTextField(
+                  controller: _phoneController,
+                  hint: '+91 XXXXX XXXXX',
+                  icon: LucideIcons.phone,
+                  keyboardType: TextInputType.phone,
+                  inputFormatters: Validators.phoneFormatters,
+                  errorText: _phoneError,
+                ),
+                const SizedBox(height: 24),
+              ],
+              // Customer / investor whose account has no phone saved: the API
+              // needs one, so ask for it here (the visit used to fail with an
+              // error instead).
+              if (_needsPhone) ...[
+                _buildLabel('PHONE NUMBER'),
+                const SizedBox(height: 12),
+                _buildTextField(
+                  controller: _phoneController,
+                  hint: '+91 XXXXX XXXXX',
+                  icon: LucideIcons.phone,
+                  keyboardType: TextInputType.phone,
+                  inputFormatters: Validators.phoneFormatters,
+                  errorText: _phoneError,
+                ),
+                const SizedBox(height: 24),
+              ],
+              _buildLabel('SELECT PROPERTY'),
               const SizedBox(height: 12),
-              _buildTextField(
-                controller: _nameController,
-                hint: 'Enter Name',
-                icon: LucideIcons.user,
-                inputFormatters: Validators.nameFormatters,
-                errorText: _nameError,
-              ),
-              const SizedBox(height: 24),
-              _buildLabel('PHONE NUMBER'),
-              const SizedBox(height: 12),
-              _buildTextField(
-                controller: _phoneController,
-                hint: '+91 XXXXX XXXXX',
-                icon: LucideIcons.phone,
-                keyboardType: TextInputType.phone,
-                inputFormatters: Validators.phoneFormatters,
-                errorText: _phoneError,
-              ),
-              const SizedBox(height: 24),
-            ],
-            // Customer / investor whose account has no phone saved: the API
-            // needs one, so ask for it here (the visit used to fail with an
-            // error instead).
-            if (_needsPhone) ...[
-              _buildLabel('PHONE NUMBER'),
-              const SizedBox(height: 12),
-              _buildTextField(
-                controller: _phoneController,
-                hint: '+91 XXXXX XXXXX',
-                icon: LucideIcons.phone,
-                keyboardType: TextInputType.phone,
-                inputFormatters: Validators.phoneFormatters,
-                errorText: _phoneError,
-              ),
-              const SizedBox(height: 24),
-            ],
-            _buildLabel('SELECT PROPERTY'),
-            const SizedBox(height: 12),
-            projectsAsync.when(
-              data: (projects) => _buildDropdown(projects),
-              loading: () => const Center(
-                child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-              ),
-              error: (e, s) => Text(
-                'Error loading properties',
-                style: TextStyle(color: Colors.red[400]),
-              ),
-            ),
-            const SizedBox(height: 24),
-
-            if (_isCp) ...[
-              _buildLabel('HANDLED BY (EMPLOYEE)'),
-              const SizedBox(height: 12),
-              _buildEmployeeDropdown(),
-              const SizedBox(height: 24),
-            ],
-
-            _buildLabel('SCHEDULE'),
-            const SizedBox(height: 12),
-            _buildPickerButton(
-              text: _scheduledAt == null
-                  ? 'SELECT DATE & TIME'
-                  : '${DateFormat('dd MMM yyyy').format(_scheduledAt!)}, ${DateFormat('hh:mm a').format(_scheduledAt!)}',
-              icon: LucideIcons.calendar,
-              onTap: _pickScheduleDateTime,
-            ),
-            const SizedBox(height: 24),
-
-            _buildLabel('ADDITIONAL NOTES'),
-            const SizedBox(height: 12),
-            _buildTextField(
-              controller: _notesController,
-              hint: 'Enter Specific Requirements',
-              maxLines: 4,
-            ),
-            const SizedBox(height: 48),
-
-            _buildSubmitButton(),
-            const SizedBox(height: 24),
-            // Web parity: fine-print line below the SECURE BOOKING button.
-            Center(
-              child: Text(
-                '* PICK-UP AND DROP FACILITY INCLUDED FOR PREMIUM TIER MEMBERS.',
-                textAlign: TextAlign.center,
-                style: GoogleFonts.gelasio(
-                  fontSize: 8,
-                  fontWeight: FontWeight.w700,
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.onSurface.withOpacity(0.68),
-                  letterSpacing: 2,
-                  height: 1.6,
+              projectsAsync.when(
+                data: (projects) => _buildDropdown(projects),
+                loading: () => const Center(
+                  child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+                ),
+                error: (e, s) => Text(
+                  'Error loading properties',
+                  style: TextStyle(color: Colors.red[400]),
                 ),
               ),
-            ),
-          ],
+              const SizedBox(height: 24),
+
+              if (_isCp) ...[
+                _buildLabel('HANDLED BY (EMPLOYEE)'),
+                const SizedBox(height: 12),
+                _buildEmployeeDropdown(),
+                const SizedBox(height: 24),
+              ],
+
+              _buildLabel('SCHEDULE'),
+              const SizedBox(height: 12),
+              _buildPickerButton(
+                text: _scheduledAt == null
+                    ? 'SELECT DATE & TIME'
+                    : '${DateFormat('dd MMM yyyy').format(_scheduledAt!)}, ${DateFormat('hh:mm a').format(_scheduledAt!)}',
+                icon: LucideIcons.calendar,
+                onTap: _pickScheduleDateTime,
+              ),
+              const SizedBox(height: 24),
+
+              _buildLabel('ADDITIONAL NOTES'),
+              const SizedBox(height: 12),
+              _buildTextField(
+                controller: _notesController,
+                hint: 'Enter Specific Requirements',
+                maxLines: 4,
+              ),
+              const SizedBox(height: 48),
+
+              _buildSubmitButton(),
+              const SizedBox(height: 24),
+              // Web parity: fine-print line below the SECURE BOOKING button.
+              Center(
+                child: Text(
+                  '* PICK-UP AND DROP FACILITY INCLUDED FOR PREMIUM TIER MEMBERS.',
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.gelasio(
+                    fontSize: 8,
+                    fontWeight: FontWeight.w700,
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.onSurface.withOpacity(0.68),
+                    letterSpacing: 2,
+                    height: 1.6,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -469,14 +469,22 @@ class _CpForgotPasswordScreenState
                                             mainAxisAlignment:
                                                 MainAxisAlignment.spaceBetween,
                                             children: [
-                                              Text(
-                                                'SEND RESET CODE',
-                                                style: GoogleFonts.inter(
-                                                  fontSize: 13,
-                                                  fontWeight: FontWeight.w700,
-                                                  letterSpacing: 1.5,
-                                                  color: const Color(
-                                                    0xFF0C312B,
+                                              Flexible(
+                                                child: FittedBox(
+                                                  fit: BoxFit.scaleDown,
+                                                  alignment:
+                                                      Alignment.centerLeft,
+                                                  child: Text(
+                                                    'SEND RESET CODE',
+                                                    style: GoogleFonts.inter(
+                                                      fontSize: 13,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      letterSpacing: 1.5,
+                                                      color: const Color(
+                                                        0xFF0C312B,
+                                                      ),
+                                                    ),
                                                   ),
                                                 ),
                                               ),

@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:m4_mobile/core/utils/load_retry.dart';
 import 'package:m4_mobile/presentation/widgets/image_loading_shimmer.dart';
 import 'package:m4_mobile/core/utils/media_url.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -27,6 +28,7 @@ import 'package:m4_mobile/presentation/providers/cp_shell_provider.dart';
 import 'package:m4_mobile/presentation/screens/projects/project_list_screen.dart';
 import 'package:m4_mobile/presentation/widgets/image_overlay_label.dart';
 import 'package:m4_mobile/presentation/widgets/home_image_card.dart';
+import 'package:m4_mobile/presentation/widgets/connect_grid.dart';
 
 /// Mirrors web `app/(cp)/cp/home/page.tsx`, which renders the same
 /// `SharedHomePage` component as the guest/user home. This is a TAB inside
@@ -69,6 +71,10 @@ class _CpHomeScreenState extends ConsumerState<CpHomeScreen> {
   List<dynamic> _projects = [];
   List<dynamic> _communities = [];
   List<dynamic> _media = [];
+
+  /// Tries the load again by itself when communities or media failed (they
+  /// stayed empty until the app was restarted).
+  final LoadRetry _listsRetry = LoadRetry();
   bool _loading = true;
   String _activeTab = 'Communities';
   int _featuredIndex = 0;
@@ -113,6 +119,7 @@ class _CpHomeScreenState extends ConsumerState<CpHomeScreen> {
     _phoneController.dispose();
     _messageController.dispose();
     _heroTimer?.cancel();
+    _listsRetry.dispose();
     super.dispose();
   }
 
@@ -145,10 +152,13 @@ class _CpHomeScreenState extends ConsumerState<CpHomeScreen> {
       }
       // A failed reload keeps what is already on screen.
       List<dynamic> communities = _communities;
+      var listsFailed = false;
       try {
         final communitiesRes = await communitiesFuture;
         communities = communitiesRes.data['data'] ?? const [];
-      } catch (_) {}
+      } catch (_) {
+        listsFailed = true;
+      }
       // The Media tab is the admin's media library, the same feed the guest
       // and investor homes read. It used to be faked by flattening every
       // project's hero photos into "media" items, so the tab showed building
@@ -157,7 +167,18 @@ class _CpHomeScreenState extends ConsumerState<CpHomeScreen> {
       try {
         final mediaRes = await mediaFuture;
         media = mediaRes.data['data'] ?? const [];
-      } catch (_) {}
+      } catch (_) {
+        listsFailed = true;
+      }
+      // A failed one is tried again shortly (projects come from the shared
+      // provider's cache, so nothing large is downloaded again).
+      if (mounted) {
+        if (listsFailed) {
+          _listsRetry.failed(_fetchData);
+        } else {
+          _listsRetry.succeeded();
+        }
+      }
 
       if (mounted) {
         setState(() {
@@ -339,9 +360,9 @@ class _CpHomeScreenState extends ConsumerState<CpHomeScreen> {
           SliverAppBar(
             pinned: true,
             toolbarHeight: 120,
-            backgroundColor: Theme.of(
-              context,
-            ).scaffoldBackgroundColor.withValues(alpha: 0.9),
+            // Solid: at 90% the page scrolling under it showed through, so
+            // section titles appeared behind the logo.
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
             automaticallyImplyLeading: false,
             elevation: 0,
             titleSpacing: 0,
@@ -1339,173 +1360,22 @@ class _CpHomeScreenState extends ConsumerState<CpHomeScreen> {
     );
   }
 
+  /// EXPLORE, CONNECT AND ENGAGE WITH US: the shared [ConnectGrid], the same
+  /// look in all four portals.
   Widget _buildConnectGrid() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Header (Matched with Register Interest)
-        Text(
-          'EXPLORE, CONNECT\nAND ENGAGE WITH US',
-          style: GoogleFonts.gelasio(
-            fontSize: 32,
-            fontWeight: FontWeight.w400,
-            color: Theme.of(context).colorScheme.onSurface,
-            letterSpacing: -1,
-            height: 1.1,
+    return ConnectGrid(
+      onExploreProperties: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => Theme(
+            data: M4Theme.darkTheme,
+            child: const ProjectListScreen(cpCatalogMode: true),
           ),
-        ),
-        const SizedBox(height: 40),
-
-        // Unified Grid Card
-        Container(
-          decoration: BoxDecoration(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.03)
-                : Colors.black.withValues(alpha: 0.02),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                  .withValues(alpha: 0.08),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.03),
-                blurRadius: 20,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                // A cell has to hold the 48px icon, a two-line title and a
-                // two-line description: about 178px once the 20px padding on
-                // each side is counted. Below that the ratio would make it
-                // shorter than its own content.
-                final cellWidth = (constraints.maxWidth - 1) / 2;
-                final designHeight = cellWidth / 0.95;
-                final cellHeight = designHeight < 178 ? 178.0 : designHeight;
-                return GridView.count(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 1,
-                  crossAxisSpacing: 1,
-                  childAspectRatio: cellWidth / cellHeight,
-                  children: [
-                    _buildConnectItem(
-                      LucideIcons.building2,
-                      'EXPLORE PROPERTIES',
-                      'Browse our portfolio of properties',
-                      () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          // Green showcase, same as the Properties tab in the shell.
-                          builder: (context) => Theme(
-                            data: M4Theme.darkTheme,
-                            child: const ProjectListScreen(cpCatalogMode: true),
-                          ),
-                        ),
-                      ),
-                    ),
-                    _buildConnectItem(
-                      LucideIcons.calendarDays,
-                      'BOOK A VIEWING',
-                      'Schedule a visit to our show apartment',
-                      _scrollToInterestForm,
-                    ),
-                    _buildConnectItem(
-                      LucideIcons.image,
-                      'MEDIA GALLERY',
-                      'Watch films and view property renders',
-                      () => context.push('/cp/media'),
-                    ),
-                    _buildConnectItem(
-                      LucideIcons.user,
-                      'REGISTER INTEREST',
-                      'Register your interest in our properties',
-                      _scrollToInterestForm,
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildConnectItem(
-    IconData icon,
-    String title,
-    String desc,
-    VoidCallback onTap,
-  ) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                    .withValues(alpha: 0.05),
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                      .withValues(alpha: 0.1),
-                ),
-              ),
-              child: Icon(
-                icon,
-                color: isDark ? Colors.white : const Color(0xFF0C312B),
-                size: 20,
-              ),
-            ),
-            // Every cell in the grid gets the same height, so the text has to
-            // give way on a narrow screen rather than run past the bottom.
-            const SizedBox(height: 16),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.inter(
-                color: isDark ? Colors.white : const Color(0xFF155A4F),
-                fontWeight: FontWeight.w600,
-                fontSize: 13,
-                letterSpacing: 1,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Flexible(
-              child: Text(
-                desc,
-                textAlign: TextAlign.center,
-                // Two lines, as designed. Without an explicit maxLines the
-                // ellipsis collapses it to one even when there is room.
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.inter(
-                  color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                      .withValues(alpha: 0.68),
-                  fontSize: 11,
-                  fontWeight: FontWeight.w500,
-                  height: 1.4,
-                ),
-              ),
-            ),
-          ],
         ),
       ),
+      onBookViewing: _scrollToInterestForm,
+      onMediaGallery: () => context.push('/cp/media'),
+      onRegisterInterest: _scrollToInterestForm,
     );
   }
 

@@ -337,7 +337,7 @@ class _CpProfileSettingsScreenState
           color: isDark ? const Color(0xFF141B3A) : const Color(0xFFF4EFE3),
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         ),
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+        padding: dateSheetPadding(sheetCtx),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1486,13 +1486,19 @@ class _CpProfileSettingsScreenState
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'CHANGE ACCESS PASSCODE',
-                style: GoogleFonts.gelasio(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.5,
-                  color: scheme.onSurface.withValues(alpha: 0.82),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'CHANGE ACCESS PASSCODE',
+                    style: GoogleFonts.gelasio(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.5,
+                      color: scheme.onSurface.withValues(alpha: 0.82),
+                    ),
+                  ),
                 ),
               ),
               Icon(

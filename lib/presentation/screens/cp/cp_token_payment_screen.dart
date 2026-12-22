@@ -305,10 +305,11 @@ class _CpTokenPaymentScreenState extends ConsumerState<CpTokenPaymentScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Token Amount Card
+            // Token Amount Card — at least 200 tall, taller when a small
+            // phone or large text needs it.
             Container(
               width: double.infinity,
-              height: 200,
+              constraints: const BoxConstraints(minHeight: 200),
               decoration: BoxDecoration(
                 color: Colors.black,
                 borderRadius: BorderRadius.circular(40),
@@ -322,6 +323,7 @@ class _CpTokenPaymentScreenState extends ConsumerState<CpTokenPaymentScreen> {
               ),
               clipBehavior: Clip.antiAlias,
               child: Stack(
+                alignment: AlignmentDirectional.centerStart,
                 children: [
                   Positioned(
                     right: -20,
@@ -379,13 +381,19 @@ class _CpTokenPaymentScreenState extends ConsumerState<CpTokenPaymentScreen> {
                                 size: 14,
                               ),
                               const SizedBox(width: 8),
-                              Text(
-                                '100% REFUNDABLE',
-                                style: GoogleFonts.inter(
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w600,
-                                  color: const Color(0xFF0C312B),
-                                  letterSpacing: 1,
+                              Flexible(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(
+                                    '100% REFUNDABLE',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w600,
+                                      color: const Color(0xFF0C312B),
+                                      letterSpacing: 1,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ],
@@ -541,13 +549,19 @@ class _CpTokenPaymentScreenState extends ConsumerState<CpTokenPaymentScreen> {
                 children: [
                   Icon(LucideIcons.shieldCheck, color: muted, size: 14),
                   const SizedBox(width: 10),
-                  Text(
-                    'PCI-DSS COMPLIANT • 256-BIT SSL ENCRYPTION',
-                    style: GoogleFonts.inter(
-                      fontSize: 8,
-                      fontWeight: FontWeight.w600,
-                      color: muted,
-                      letterSpacing: 1,
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.center,
+                      child: Text(
+                        'PCI-DSS COMPLIANT • 256-BIT SSL ENCRYPTION',
+                        style: GoogleFonts.inter(
+                          fontSize: 8,
+                          fontWeight: FontWeight.w600,
+                          color: muted,
+                          letterSpacing: 1,
+                        ),
+                      ),
                     ),
                   ),
                 ],

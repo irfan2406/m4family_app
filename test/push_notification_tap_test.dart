@@ -69,8 +69,17 @@ void main() {
           '/cp/notifications',
           '/cp/support/tickets/:id',
           '/cp/visits',
+          '/investor/referral/closed',
         ])
           GoRoute(path: p, builder: (_, s) => page(s)),
+        GoRoute(
+          path: '/profile/referral',
+          builder: (_, s) => Scaffold(
+            body: Text(
+              'page ${s.uri.path} filter=${s.uri.queryParameters['filter']}',
+            ),
+          ),
+        ),
       ],
     );
     addTearDown(router.dispose);
@@ -132,6 +141,42 @@ void main() {
       );
       await tester.pumpWidget(const SizedBox());
     }
+  });
+
+  group('"Your referral has booked" (REFERRAL_CLOSED)', () {
+    const closed = {
+      'type': 'REFERRAL_CLOSED',
+      'referralId': 'r1',
+      'leadId': 'l1',
+      'notificationId': 'n1',
+      'audience': 'Direct',
+    };
+
+    testWidgets('customer: the Referral page on CLOSED', (tester) async {
+      await pump(tester, user: {'_id': 'u1', 'role': 'user'});
+      await tap(tester, {...closed, 'link': '/referral/closed'});
+      expect(find.text('page /profile/referral filter=closed'), findsOneWidget);
+    });
+
+    testWidgets('investor: the Closed Referrals page', (tester) async {
+      await pump(tester, user: {'_id': 'u1', 'role': 'investor'});
+      await tap(tester, {...closed, 'link': '/investor/referral/closed'});
+      expect(find.text('page /investor/referral/closed'), findsOneWidget);
+    });
+
+    testWidgets('the website link alone is enough', (tester) async {
+      await pump(tester, user: {'_id': 'u1', 'role': 'investor'});
+      await tap(tester, {'link': '/investor/referral/closed'});
+      expect(find.text('page /investor/referral/closed'), findsOneWidget);
+    });
+
+    testWidgets('partner (no such page): Notifications as before', (
+      tester,
+    ) async {
+      await pump(tester, user: {'_id': 'u1', 'role': 'cp'});
+      await tap(tester, closed);
+      expect(find.text('page /cp/notifications'), findsOneWidget);
+    });
   });
 
   testWidgets('a reply without a ticket id falls back to Notifications', (

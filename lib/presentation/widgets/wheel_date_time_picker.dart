@@ -3,6 +3,17 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_sheets.dart';
 
+/// Padding inside a date/time sheet. The sheet's colour runs to the bottom
+/// edge, but its CANCEL / CONFIRM row stays above the phone's own Back / Home
+/// / Recent buttons (or gesture bar). Android 15 draws apps behind those
+/// buttons, and a fixed 20 left CANCEL / CONFIRM under a 3-button bar.
+EdgeInsets dateSheetPadding(BuildContext sheetContext) => EdgeInsets.fromLTRB(
+  20,
+  14,
+  20,
+  20 + MediaQuery.paddingOf(sheetContext).bottom,
+);
+
 /// The one M4 date/time chooser: a bottom sheet with a drag handle, a
 /// left-aligned title, [WheelDateTimePicker] and CANCEL / CONFIRM — the exact
 /// sheet every booking flow shows. Returns the chosen moment, or null when
@@ -33,7 +44,7 @@ Future<DateTime?> showM4DateTimeSheet(
         color: isDark ? const Color(0xFF141B3A) : const Color(0xFFF4EFE3),
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       ),
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+      padding: dateSheetPadding(sheetCtx),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

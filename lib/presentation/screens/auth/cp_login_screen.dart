@@ -172,45 +172,57 @@ class _CpLoginScreenState extends ConsumerState<CpLoginScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      TextButton(
-                        // Flat link: no ripple, highlight or shadow on press.
-                        style: TextButton.styleFrom(
-                          overlayColor: Colors.transparent,
-                          shadowColor: Colors.transparent,
-                          elevation: 0,
-                          splashFactory: NoSplash.splashFactory,
-                        ),
-                        onPressed: () => context.push(
-                          '/auth/cp/forgot-password${fromGuest ? '?from=guest' : ''}',
-                        ),
-                        child: Text(
-                          'FORGOT PASSWORD?',
-                          style: GoogleFonts.inter(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w500,
-                            color: Colors.white70,
-                            letterSpacing: 1.5,
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: TextButton(
+                            // Flat link: no ripple, highlight or shadow on press.
+                            style: TextButton.styleFrom(
+                              overlayColor: Colors.transparent,
+                              shadowColor: Colors.transparent,
+                              elevation: 0,
+                              splashFactory: NoSplash.splashFactory,
+                            ),
+                            onPressed: () => context.push(
+                              '/auth/cp/forgot-password${fromGuest ? '?from=guest' : ''}',
+                            ),
+                            child: Text(
+                              'FORGOT PASSWORD?',
+                              style: GoogleFonts.inter(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w500,
+                                color: Colors.white70,
+                                letterSpacing: 1.5,
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                      TextButton(
-                        // Flat link: no ripple, highlight or shadow on press.
-                        style: TextButton.styleFrom(
-                          overlayColor: Colors.transparent,
-                          shadowColor: Colors.transparent,
-                          elevation: 0,
-                          splashFactory: NoSplash.splashFactory,
-                        ),
-                        onPressed: () => context.push(
-                          '/auth/cp/signup${fromGuest ? '?from=guest' : ''}',
-                        ),
-                        child: Text(
-                          'REGISTER NOW',
-                          style: GoogleFonts.inter(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                            color: const Color(0xFFF4EFE3),
-                            letterSpacing: 1.5,
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            // Flat link: no ripple, highlight or shadow on press.
+                            style: TextButton.styleFrom(
+                              overlayColor: Colors.transparent,
+                              shadowColor: Colors.transparent,
+                              elevation: 0,
+                              splashFactory: NoSplash.splashFactory,
+                            ),
+                            onPressed: () => context.push(
+                              '/auth/cp/signup${fromGuest ? '?from=guest' : ''}',
+                            ),
+                            child: Text(
+                              'REGISTER NOW',
+                              style: GoogleFonts.inter(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                                color: const Color(0xFFF4EFE3),
+                                letterSpacing: 1.5,
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -320,13 +332,21 @@ class _CpLoginScreenState extends ConsumerState<CpLoginScreen> {
                                           mainAxisAlignment:
                                               MainAxisAlignment.spaceBetween,
                                           children: [
-                                            Text(
-                                              'AUTHORIZE ACCESS',
-                                              style: GoogleFonts.inter(
-                                                color: const Color(0xFF0C312B),
-                                                fontWeight: FontWeight.w500,
-                                                fontSize: 13,
-                                                letterSpacing: 1.5,
+                                            Flexible(
+                                              child: FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                alignment: Alignment.centerLeft,
+                                                child: Text(
+                                                  'AUTHORIZE ACCESS',
+                                                  style: GoogleFonts.inter(
+                                                    color: const Color(
+                                                      0xFF0C312B,
+                                                    ),
+                                                    fontWeight: FontWeight.w500,
+                                                    fontSize: 13,
+                                                    letterSpacing: 1.5,
+                                                  ),
+                                                ),
                                               ),
                                             ),
                                             // The arrow sits at 20% opacity,

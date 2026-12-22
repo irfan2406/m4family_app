@@ -726,16 +726,22 @@ class _ReferralRedeemScreenState extends ConsumerState<ReferralRedeemScreen> {
                       size: 16,
                     ),
                     const SizedBox(width: 10),
-                    Text(
-                      'CONFIRM REDEMPTION',
-                      style: GoogleFonts.gelasio(
-                        textStyle: const TextStyle(inherit: true),
-                        color: isDark
-                            ? const Color(0xFF0C312B)
-                            : const Color(0xFFF4EFE3),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 2,
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.center,
+                        child: Text(
+                          'CONFIRM REDEMPTION',
+                          style: GoogleFonts.gelasio(
+                            textStyle: const TextStyle(inherit: true),
+                            color: isDark
+                                ? const Color(0xFF0C312B)
+                                : const Color(0xFFF4EFE3),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 2,
+                          ),
+                        ),
                       ),
                     ),
                   ],

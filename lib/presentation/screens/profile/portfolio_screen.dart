@@ -749,7 +749,12 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(height: 16),
+                        // + the phone's Back / Home / Recent bar, so the
+                        // VERIFIED PROPERTY button is never under it.
+                        SizedBox(
+                          height:
+                              16 + MediaQuery.paddingOf(sheetContext).bottom,
+                        ),
                       ],
                     ),
                   ),

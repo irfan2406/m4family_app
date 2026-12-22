@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:m4_mobile/core/network/api_client.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
+import 'package:m4_mobile/presentation/screens/investor/investor_project_detail_screen.dart';
 import 'package:m4_mobile/presentation/screens/projects/guest_project_detail_screen.dart';
 import 'package:m4_mobile/presentation/screens/projects/project_detail_screen.dart';
 import 'package:m4_mobile/presentation/widgets/m4_map_view.dart';
@@ -143,5 +144,53 @@ void main() {
     // Both sit in the page's own horizontal 24 and nothing else. The signed-in
     // page used to come out 48 a side, i.e. 48px narrower than this.
     expect(guest, dp - 48);
+  });
+
+  // The investor page showed only a drawn map icon with a VIEW ON MAPS pill:
+  // no map ever loaded there. It now has the same live map.
+  testWidgets('the investor page has the live map, as wide as the others', (
+    tester,
+  ) async {
+    // The test font's glyphs are far wider than the real ones, so the page's
+    // wide-spaced section titles overflow under the harness only (as noted in
+    // phase_progress_rings_test). Collect errors and fail only on the map's.
+    final errors = <FlutterErrorDetails>[];
+    final previous = FlutterError.onError;
+    FlutterError.onError = errors.add;
+    addTearDown(() => FlutterError.onError = previous);
+
+    final width = await mapWidth(
+      tester,
+      const InvestorProjectDetailScreen(
+        projectId: '000000000000000000000001',
+        projectData: project,
+      ),
+    );
+    expect(width, dp - 48);
+    final map = tester.widget<M4MapView>(find.byType(M4MapView));
+    expect(map.query, 'Mazgaon, Mumbai');
+    expect(find.text('VIEW ON MAPS'), findsNothing);
+
+    // The CONTACT card above the map was removed at the user's request.
+    for (final gone in [
+      'CONTACT',
+      'READY TO INVEST?',
+      'CONNECT WITH OUR WEALTH ADVISORS',
+      'INVEST IN THIS PROPERTY NOW',
+    ]) {
+      expect(find.text(gone, skipOffstage: false), findsNothing, reason: gone);
+    }
+    // LOCATION is still there.
+    expect(find.text('LOCATION', skipOffstage: false), findsOneWidget);
+
+    final fromMap = [
+      for (final e in errors)
+        if (e.toString().contains('m4_map_view.dart')) e.toString(),
+    ];
+    expect(fromMap, isEmpty, reason: fromMap.join('\n'));
+    // Anything else must be the harness-only title overflow.
+    for (final e in errors) {
+      expect(e.exceptionAsString(), contains('overflowed'));
+    }
   });
 }

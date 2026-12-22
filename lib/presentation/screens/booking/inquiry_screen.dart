@@ -409,15 +409,21 @@ class _InquiryScreenState extends ConsumerState<InquiryScreen> {
                           : Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Text(
-                                  'AUTHORIZE INQUIRY',
-                                  style: GoogleFonts.gelasio(
-                                    color: isDark
-                                        ? const Color(0xFF0C312B)
-                                        : const Color(0xFFF4EFE3),
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 11,
-                                    letterSpacing: 3,
+                                Flexible(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.center,
+                                    child: Text(
+                                      'AUTHORIZE INQUIRY',
+                                      style: GoogleFonts.gelasio(
+                                        color: isDark
+                                            ? const Color(0xFF0C312B)
+                                            : const Color(0xFFF4EFE3),
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 11,
+                                        letterSpacing: 3,
+                                      ),
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(width: 16),

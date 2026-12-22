@@ -16,6 +16,7 @@ import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:intl/intl.dart';
 import 'dart:ui';
+import 'package:m4_mobile/presentation/widgets/shell_back.dart';
 
 class SupportScreen extends ConsumerStatefulWidget {
   const SupportScreen({super.key, this.showBack = false});
@@ -76,7 +77,8 @@ class _SupportScreenState extends ConsumerState<SupportScreen> {
                       const SizedBox(height: 20),
                       _buildSupportMatrix(),
                       if (showOperationalLogs) ...[
-                        const SizedBox(height: 40),
+                        // 10 + the taller VIEW ALL LOGS tap area = the old 40.
+                        const SizedBox(height: 10),
                         _buildOperationalLogsHeader(),
                         const SizedBox(height: 20),
                         if (state.isLoading && state.tickets.isEmpty)
@@ -130,7 +132,8 @@ class _SupportScreenState extends ConsumerState<SupportScreen> {
   void _goBack() {
     if (Navigator.canPop(context)) {
       Navigator.pop(context);
-    } else {
+    } else if (!ShellBackScope.goBack(context)) {
+      // A tab: back to the page it was opened from (ShellBackScope).
       context.go('/home');
     }
   }
@@ -221,7 +224,11 @@ class _SupportScreenState extends ConsumerState<SupportScreen> {
                 (constraints.maxWidth - spacing * (columns - 1)) / columns;
             // The design shape, but never taller than a card needs to be —
             // that cap is what stops a wide cell becoming a full-height panel.
-            final cellHeight = (cellWidth / 1.05).clamp(140.0, 200.0);
+            // Larger phone text needs a taller card for the same two lines.
+            final textGrowth = MediaQuery.textScalerOf(context).scale(10) / 10;
+            final cellHeight =
+                (cellWidth / 1.05).clamp(140.0, 200.0) +
+                (textGrowth - 1).clamp(0.0, 1.0) * 48;
 
             return GridView.count(
               shrinkWrap: true,
@@ -327,7 +334,10 @@ class _SupportScreenState extends ConsumerState<SupportScreen> {
           ),
         ),
         const SizedBox(width: 12),
+        // The tap area reaches 34 above the label (48 tall in all) and a
+        // little to its left; the label stays on the heading's baseline.
         GestureDetector(
+          behavior: HitTestBehavior.opaque,
           onTap: () {
             Navigator.push(
               context,
@@ -336,16 +346,19 @@ class _SupportScreenState extends ConsumerState<SupportScreen> {
               ),
             );
           },
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              'VIEW ALL LOGS',
-              maxLines: 1,
-              style: GoogleFonts.inter(
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-                color: scheme.onSurface.withValues(alpha: 0.6),
-                letterSpacing: 1.2,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 12, top: 34),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                'VIEW ALL LOGS',
+                maxLines: 1,
+                style: GoogleFonts.inter(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSurface.withValues(alpha: 0.6),
+                  letterSpacing: 1.2,
+                ),
               ),
             ),
           ),
@@ -397,74 +410,83 @@ class _MatrixItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          // Web parity: white card with a soft shadow.
-          color: scheme.surface,
-          borderRadius: BorderRadius.circular(28),
-          border: Border.all(
-            color: scheme.outlineVariant.withValues(alpha: 0.3),
+    // A narrow card (a 320dp phone) gets less padding, so its text keeps
+    // the room it needs.
+    return LayoutBuilder(
+      builder: (context, box) => GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          padding: EdgeInsets.all(box.maxWidth < 150 ? 14 : 20),
+          decoration: BoxDecoration(
+            // Web parity: white card with a soft shadow.
+            color: scheme.surface,
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(alpha: 0.3),
+            ),
+            boxShadow: Theme.of(context).brightness == Brightness.dark
+                ? null
+                : [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.04),
+                      blurRadius: 20,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
           ),
-          boxShadow: Theme.of(context).brightness == Brightness.dark
-              ? null
-              : [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.04),
-                    blurRadius: 20,
-                    offset: const Offset(0, 8),
+          // Web parity: left-aligned — icon top-left, title-case title below.
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: scheme.outlineVariant.withValues(alpha: 0.4),
                   ),
-                ],
-        ),
-        // Web parity: left-aligned — icon top-left, title-case title below.
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: scheme.outlineVariant.withValues(alpha: 0.4),
+                  color: scheme.surface,
                 ),
-                color: scheme.surface,
+                child: Icon(icon, color: color, size: 20),
               ),
-              child: Icon(icon, color: color, size: 20),
-            ),
-            const Spacer(),
-            // The grid gives every card the same fixed height, so the text
-            // has to stay within it: at a larger system font 'WhatsApp
-            // Support' wrapped onto a second line and ran past the bottom.
-            // Both lines fit as they are at the design size.
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.inter(
-                color: scheme.onSurface,
-                fontWeight: FontWeight.w500,
-                fontSize: 14,
-                letterSpacing: -0.2,
+              const Spacer(),
+              // The grid gives every card the same fixed height, so the text
+              // has to stay within it: at a larger system font 'WhatsApp
+              // Support' wrapped onto a second line and ran past the bottom.
+              // Both lines fit as they are at the design size.
+              // Shrinks a little rather than cutting the name ('Raise a Tic…'
+              // on a 320dp phone); full size wherever it fits.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  style: GoogleFonts.inter(
+                    color: scheme.onSurface,
+                    fontWeight: FontWeight.w500,
+                    fontSize: 14,
+                    letterSpacing: -0.2,
+                  ),
+                ),
               ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              subtitle.toUpperCase(),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.inter(
-                color: scheme.onSurface.withValues(alpha: 0.68),
-                fontSize: 10,
-                fontWeight: FontWeight.w500,
-                letterSpacing: 0.8,
+              const SizedBox(height: 6),
+              Text(
+                subtitle.toUpperCase(),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.inter(
+                  color: scheme.onSurface.withValues(alpha: 0.68),
+                  fontSize: 10,
+                  fontWeight: FontWeight.w500,
+                  letterSpacing: 0.8,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

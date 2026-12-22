@@ -299,8 +299,9 @@ DateTime? _parseMonth(dynamic raw) {
 
 /// CONSTRUCTION PROGRESS, month by month — the same in every portal.
 ///
-/// A row of years (each with its dot on a rail) picks the year; below it the
-/// year's updates swipe one at a time, newest first: one card per phase per
+/// A row of years (each with its dot on a rail) picks the year; below it only
+/// that year's updates swipe one at a time, newest first (the arrows and dots
+/// stay inside the chosen year too): one card per phase per
 /// month, its photo with a gallery button, the month as the card's heading
 /// ("JANUARY 2026"), the project name, and the phase's progress ring beside its
 /// name; under the ring, the month's note or the photo's caption (as on the
@@ -341,6 +342,20 @@ class _ConstructionUpdatesState extends State<ConstructionUpdates> {
   final PageController _pages = PageController();
   int _page = 0;
 
+  /// The year picked on the rail; null until the user picks one, which shows
+  /// the year of the newest update.
+  int? _year;
+
+  void _selectYear(int year) {
+    if (year == _year) return;
+    // Back to that year's first (newest) card before the row changes.
+    if (_pages.hasClients) _pages.jumpToPage(0);
+    setState(() {
+      _year = year;
+      _page = 0;
+    });
+  }
+
   @override
   void dispose() {
     _pages.dispose();
@@ -373,25 +388,36 @@ class _ConstructionUpdatesState extends State<ConstructionUpdates> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final accent = isDark ? Colors.white : const Color(0xFF0C312B);
-    final cards = constructionMonths(widget.phases);
-    if (cards.isEmpty) return const SizedBox.shrink();
-    final page = _page.clamp(0, cards.length - 1);
+    final allCards = constructionMonths(widget.phases);
+    if (allCards.isEmpty) return const SizedBox.shrink();
 
     final years = {
-      for (final m in cards)
+      for (final m in allCards)
         if (m.month != null) m.month!.year,
     }.toList()..sort();
-    final year = _yearAt(cards, page);
+    // Each card's year (an undated card goes with the dated card before it).
+    final cardYears = [
+      for (var i = 0; i < allCards.length; i++) _yearAt(allCards, i),
+    ];
+    // The picked year, or the newest update's year (also when the picked
+    // year has gone after a reload).
+    final int? year = years.isEmpty
+        ? null
+        : (years.contains(_year) ? _year : cardYears.first);
+    // Only the chosen year's cards.
+    final cards = year == null
+        ? allCards
+        : [
+            for (var i = 0; i < allCards.length; i++)
+              if (cardYears[i] == year) allCards[i],
+          ];
+    final page = _page.clamp(0, cards.length - 1);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (years.isNotEmpty && year != null)
-          _YearRail(years, year, accent, (y) {
-            // Jump to that year's first card.
-            final i = cards.indexWhere((c) => c.month?.year == y);
-            if (i >= 0) _goTo(i);
-          }),
+          _YearRail(years, year, accent, _selectYear),
         const SizedBox(height: 24),
         LayoutBuilder(
           builder: (context, constraints) {
@@ -406,7 +432,8 @@ class _ConstructionUpdatesState extends State<ConstructionUpdates> {
                 (scaler.scale(20) - 20 + scaler.scale(12) - 12) * 1.3;
             // Every card in the row is one height, so when any card has a
             // note/caption line, all of them get room for its two lines.
-            final footnoteRoom = cards.any((c) => c.footnote.isNotEmpty)
+            // All years' cards, so the height stays put when the year changes.
+            final footnoteRoom = allCards.any((c) => c.footnote.isNotEmpty)
                 ? _footnoteGap +
                       2 * scaler.scale(_footnoteFontSize) * _footnoteLineHeight
                 : 0.0;

@@ -15,6 +15,7 @@ import 'package:m4_mobile/presentation/screens/careers/job_apply_screen.dart';
 import 'package:m4_mobile/presentation/widgets/conditional_drawer.dart';
 import 'package:m4_mobile/presentation/widgets/guest_main_shell.dart';
 import 'package:go_router/go_router.dart';
+import 'package:m4_mobile/presentation/widgets/shell_back.dart';
 
 class CareersScreen extends ConsumerStatefulWidget {
   /// True when this is a tab inside a shell, which already owns the menu.
@@ -124,7 +125,8 @@ class _CareersScreenState extends ConsumerState<CareersScreen> {
                 // Working back: pop if pushed, else go home.
                 if (Navigator.of(context).canPop()) {
                   Navigator.pop(context);
-                } else {
+                } else if (!ShellBackScope.goBack(context)) {
+                  // A tab: back to the page it was opened from.
                   ref.read(guestNavigationProvider.notifier).state = 0;
                   context.go('/home');
                 }

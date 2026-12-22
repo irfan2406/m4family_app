@@ -67,9 +67,16 @@ class _M4MapViewState extends State<M4MapView> {
           <meta name="viewport" content="width=device-width, initial-scale=1.0">
           <style>
             body { margin: 0; padding: 0; overflow: hidden; }
+            /* Raised 48px: Google draws its own "Open in Maps" link in the
+               top-left corner, which showed through under the app's own one
+               as a doubled label. The map data / terms line at the bottom
+               stays in view. */
             iframe {
+              position: absolute;
+              top: -48px;
+              left: 0;
               width: 100vw;
-              height: 100vh;
+              height: calc(100vh + 48px);
               border: 0;
               filter: grayscale(1) contrast(1.1);
             }
@@ -109,72 +116,86 @@ class _M4MapViewState extends State<M4MapView> {
         fit: StackFit.expand,
         children: [
           WebViewWidget(controller: _controller),
-          // "Open in Maps" link, top-left.
+          // "Open in Maps" link, top-left. The tap area reaches 12 past the
+          // chip on every side (54dp tall); the chip still sits at 16, 16.
           Positioned(
-            top: 16,
-            left: 16,
+            top: 4,
+            left: 4,
             child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
               onTap: widget.onOpen,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.8),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Open in Maps',
-                      style: GoogleFonts.inter(
-                        color: ink,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    const Icon(LucideIcons.externalLink, size: 12, color: ink),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          // "OPEN MAP" pill, bottom-centre.
-          Positioned(
-            bottom: 24,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: GestureDetector(
-                onTap: widget.onOpen,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
                 child: Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 28,
-                    vertical: 12,
+                    horizontal: 12,
+                    vertical: 8,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.92),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: ink.withOpacity(0.1)),
+                    color: Colors.white.withOpacity(0.8),
+                    borderRadius: BorderRadius.circular(10),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(LucideIcons.mapPin, color: ink, size: 14),
-                      const SizedBox(width: 8),
                       Text(
-                        'OPEN MAP',
-                        style: GoogleFonts.gelasio(
+                        'Open in Maps',
+                        style: GoogleFonts.inter(
                           color: ink,
                           fontSize: 10,
                           fontWeight: FontWeight.w700,
-                          letterSpacing: 2,
                         ),
                       ),
+                      const SizedBox(width: 6),
+                      const Icon(
+                        LucideIcons.externalLink,
+                        size: 12,
+                        color: ink,
+                      ),
                     ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          // "OPEN MAP" pill, bottom-centre. The tap area reaches 4 past the
+          // pill (48dp tall); the pill still sits 24 from the bottom.
+          Positioned(
+            bottom: 20,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.onOpen,
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 28,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.92),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: ink.withOpacity(0.1)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(LucideIcons.mapPin, color: ink, size: 14),
+                        const SizedBox(width: 8),
+                        Text(
+                          'OPEN MAP',
+                          style: GoogleFonts.gelasio(
+                            color: ink,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 2,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

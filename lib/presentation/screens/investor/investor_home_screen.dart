@@ -7,6 +7,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:m4_mobile/core/utils/load_retry.dart';
 import 'package:m4_mobile/presentation/widgets/image_loading_shimmer.dart';
 import 'package:m4_mobile/presentation/providers/live_sync_provider.dart';
 import 'package:go_router/go_router.dart';
@@ -30,6 +31,7 @@ import 'package:m4_mobile/presentation/screens/home/guest_dashboard_screen.dart'
     show guestHomeCacheProvider, GuestHomeData;
 import 'package:m4_mobile/presentation/widgets/image_overlay_label.dart';
 import 'package:m4_mobile/presentation/widgets/home_image_card.dart';
+import 'package:m4_mobile/presentation/widgets/connect_grid.dart';
 
 /// Mirrors web `app/investor/home/page.tsx`, which renders the same
 /// `SharedHomePage` component as the guest/cp home. This is a TAB inside
@@ -76,6 +78,10 @@ class _InvestorHomeScreenState extends ConsumerState<InvestorHomeScreen> {
   List<dynamic> _projects = [];
   List<dynamic> _communities = [];
   List<dynamic> _media = [];
+
+  /// Tries the load again by itself when communities or media failed (they
+  /// stayed empty until the app was restarted).
+  final LoadRetry _listsRetry = LoadRetry();
   bool _loading = true;
   String _activeTab = 'Communities';
   int _featuredIndex = 0;
@@ -132,6 +138,7 @@ class _InvestorHomeScreenState extends ConsumerState<InvestorHomeScreen> {
     _phoneController.dispose();
     _messageController.dispose();
     _heroTimer?.cancel();
+    _listsRetry.dispose();
     super.dispose();
   }
 
@@ -304,22 +311,37 @@ class _InvestorHomeScreenState extends ConsumerState<InvestorHomeScreen> {
     // own, so the tabs populate even when the bloated projects call is slow or
     // 504s. (Previously all three shared one Future.wait, so a projects failure
     // discarded the communities/media too.)
+    // Each on its own, so one failing no longer empties the other; a failed
+    // one is tried again shortly, by itself.
+    final communitiesFuture = apiClient.getCommunities();
+    final mediaFuture = apiClient.getContent('media');
+    communitiesFuture.ignore();
+    mediaFuture.ignore();
+    var listsFailed = false;
     try {
-      final results = await Future.wait([
-        apiClient.getCommunities(),
-        apiClient.getContent('media'),
-      ]);
-
+      final res = await communitiesFuture;
       if (mounted) {
-        setState(() {
-          _communities = results[0].data['data'] ?? _communities;
-          _media = results[1].data['data'] ?? _media;
-          // Media gallery is backend-driven: no stock placeholders when empty.
-          _loading = false;
-        });
+        setState(() => _communities = res.data['data'] ?? _communities);
       }
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      listsFailed = true;
+    }
+    try {
+      final res = await mediaFuture;
+      if (mounted) {
+        // Media gallery is backend-driven: no stock placeholders when empty.
+        setState(() => _media = res.data['data'] ?? _media);
+      }
+    } catch (_) {
+      listsFailed = true;
+    }
+    if (mounted) {
+      setState(() => _loading = false);
+      if (listsFailed) {
+        _listsRetry.failed(_fetchData);
+      } else {
+        _listsRetry.succeeded();
+      }
     }
 
     // Projects can be slow / return a 504 (multi-MB base64 hero image) — fetch
@@ -519,9 +541,9 @@ class _InvestorHomeScreenState extends ConsumerState<InvestorHomeScreen> {
           SliverAppBar(
             pinned: true,
             toolbarHeight: 120,
-            backgroundColor: Theme.of(
-              context,
-            ).scaffoldBackgroundColor.withValues(alpha: 0.9),
+            // Solid: at 90% the page scrolling under it showed through, so
+            // section titles appeared behind the logo.
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
             automaticallyImplyLeading: false,
             elevation: 0,
             titleSpacing: 0,
@@ -1442,159 +1464,22 @@ class _InvestorHomeScreenState extends ConsumerState<InvestorHomeScreen> {
     );
   }
 
+  /// EXPLORE, CONNECT AND ENGAGE WITH US: the shared [ConnectGrid], the same
+  /// look in all four portals.
   Widget _buildConnectGrid() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Header (Matched with Register Interest)
-        Text(
-          'EXPLORE, CONNECT\nAND ENGAGE WITH US',
-          style: GoogleFonts.gelasio(
-            fontSize: 32,
-            fontWeight: FontWeight.w600,
-            color: Theme.of(context).colorScheme.onSurface,
-            letterSpacing: -1,
-            height: 1.1,
+    return ConnectGrid(
+      onExploreProperties: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => Theme(
+            data: M4Theme.darkTheme,
+            child: const ProjectListScreen(),
           ),
-        ),
-        const SizedBox(height: 40),
-
-        // Unified Grid Card
-        Container(
-          decoration: BoxDecoration(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.03)
-                : Colors.black.withValues(alpha: 0.02),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                  .withValues(alpha: 0.08),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.03),
-                blurRadius: 20,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: GridView.count(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              crossAxisCount: 2,
-              mainAxisSpacing: 1,
-              crossAxisSpacing: 1,
-              childAspectRatio: 0.95,
-              children: [
-                _buildConnectItem(
-                  LucideIcons.building2,
-                  'EXPLORE PROPERTIES',
-                  'Browse our portfolio of properties',
-                  () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => Theme(
-                        data: M4Theme.darkTheme,
-                        child: const ProjectListScreen(),
-                      ),
-                    ),
-                  ),
-                ),
-                _buildConnectItem(
-                  LucideIcons.calendarDays,
-                  'BOOK A VIEWING',
-                  'Schedule a visit to our show apartment',
-                  _scrollToInterestForm,
-                ),
-                _buildConnectItem(
-                  LucideIcons.image,
-                  'MEDIA GALLERY',
-                  'Watch films and view property renders',
-                  () => context.push('/investor/media'),
-                ),
-                _buildConnectItem(
-                  LucideIcons.user,
-                  'REGISTER INTEREST',
-                  'Register your interest in our properties',
-                  _scrollToInterestForm,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildConnectItem(
-    IconData icon,
-    String title,
-    String desc,
-    VoidCallback onTap,
-  ) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                    .withValues(alpha: 0.05),
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                      .withValues(alpha: 0.1),
-                ),
-              ),
-              child: Icon(
-                icon,
-                color: isDark ? Colors.white : const Color(0xFF0C312B),
-                size: 20,
-              ),
-            ),
-            // Every cell in the grid gets the same height, so the text has to
-            // give way on a narrow screen rather than run past the bottom.
-            const SizedBox(height: 16),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.inter(
-                color: isDark ? Colors.white : const Color(0xFF155A4F),
-                fontWeight: FontWeight.w600,
-                fontSize: 13,
-                letterSpacing: 1,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Flexible(
-              child: Text(
-                desc,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.inter(
-                  color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                      .withValues(alpha: 0.5),
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  height: 1.4,
-                ),
-              ),
-            ),
-          ],
         ),
       ),
+      onBookViewing: _scrollToInterestForm,
+      onMediaGallery: () => context.push('/investor/media'),
+      onRegisterInterest: _scrollToInterestForm,
     );
   }
 

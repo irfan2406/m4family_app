@@ -129,6 +129,7 @@ import 'package:m4_mobile/presentation/screens/custom_views/my_custom_views_scre
 import 'package:m4_mobile/presentation/widgets/navigation_pill.dart';
 import 'package:m4_mobile/presentation/widgets/live_sync_scope.dart';
 import 'package:m4_mobile/presentation/widgets/push_notifications_scope.dart';
+import 'package:m4_mobile/presentation/widgets/nav_auto_hide.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -242,7 +243,11 @@ class M4FamilyApp extends ConsumerWidget {
                 // opens the right page when one is tapped.
                 child: PushNotificationsScope(
                   router: _router,
-                  child: child ?? const SizedBox.shrink(),
+                  // The floating bottom bar hides while its page scrolls
+                  // down, on every page that shows it.
+                  child: NavAutoHideRoot(
+                    child: child ?? const SizedBox.shrink(),
+                  ),
                 ),
               ),
             ),
@@ -1030,7 +1035,15 @@ final GoRouter _router = GoRouter(
     ),
     GoRoute(
       path: '/profile/referral',
-      builder: (context, state) => const ReferralScreen(),
+      builder: (context, state) => ReferralScreen(
+        initialFilter: state.uri.queryParameters['filter'],
+      ),
+    ),
+    GoRoute(
+      // The website's address for a customer's closed referrals (sent as the
+      // "Your referral has booked" push link): the Referral page on CLOSED.
+      path: '/referral/closed',
+      redirect: (context, state) => '/profile/referral?filter=closed',
     ),
     GoRoute(
       path: '/my-custom-views',

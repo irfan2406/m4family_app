@@ -124,12 +124,20 @@ class _PushNotificationsScopeState extends ConsumerState<PushNotificationsScope>
         ? '/cp'
         : '';
     final ticketId = data['ticketId']?.toString() ?? '';
+    final referralClosed = NotificationModel.isReferralClosed(
+      type: data['type']?.toString(),
+      link: data['link']?.toString(),
+    )
+        ? NotificationModel.referralClosedLocation(role)
+        : null;
+    // "Your referral has booked" → that portal's closed referrals.
     final target = data['type'] == 'TICKET_REPLY' && ticketId.isNotEmpty
         ? '$portal/support/tickets/$ticketId'
-        : portal == '/cp' &&
+        : referralClosed ??
+              (portal == '/cp' &&
               NotificationModel.isCommissionType(data['type']?.toString())
-        ? NotificationModel.commissionLocation(data['bookingId'])
-        : '$portal/notifications';
+                  ? NotificationModel.commissionLocation(data['bookingId'])
+                  : '$portal/notifications');
 
     ref.read(notificationProvider.notifier).fetchNotifications();
     // Not from inside the router's own change notification.

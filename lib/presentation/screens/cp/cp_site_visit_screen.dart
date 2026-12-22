@@ -99,7 +99,7 @@ class _CpSiteVisitScreenState extends ConsumerState<CpSiteVisitScreen> {
           color: isDark ? const Color(0xFF141B3A) : const Color(0xFFF4EFE3),
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         ),
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+        padding: dateSheetPadding(sheetCtx),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1162,12 +1162,18 @@ class _CpSiteVisitScreenState extends ConsumerState<CpSiteVisitScreen> {
             : Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text(
-                    'SECURE BOOKING',
-                    style: GoogleFonts.gelasio(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13,
-                      letterSpacing: 2,
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.center,
+                      child: Text(
+                        'SECURE BOOKING',
+                        style: GoogleFonts.gelasio(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                          letterSpacing: 2,
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 12),

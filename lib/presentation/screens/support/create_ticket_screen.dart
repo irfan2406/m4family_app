@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:m4_mobile/presentation/providers/support_provider.dart';
+import 'package:m4_mobile/presentation/widgets/min_tap_area.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:file_picker/file_picker.dart';
 
@@ -100,10 +101,14 @@ class _CreateTicketScreenState extends ConsumerState<CreateTicketScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         centerTitle: true,
+        // A 48dp tap area round the same 34dp circle, centred where the
+        // circle always sat (8 + 56 / 2 = the old 16 + 40 / 2).
+        leadingWidth: 64,
         leading: Padding(
-          padding: const EdgeInsets.only(left: 16),
+          padding: const EdgeInsets.only(left: 8),
           child: Center(
-            child: GestureDetector(
+            child: MinTapArea(
+              label: 'Back',
               onTap: () => Navigator.pop(context),
               child: Container(
                 padding: const EdgeInsets.all(8),
@@ -158,58 +163,72 @@ class _CreateTicketScreenState extends ConsumerState<CreateTicketScreen> {
 
               const SizedBox(height: 32),
 
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildLabel('CATEGORY', isDark),
-                        const SizedBox(height: 12),
-                        _buildSelectField(
-                          label: _labelOf(_categories, _selectedCategory),
-                          isDark: isDark,
-                          open: _openPicker == 'SELECT CATEGORY',
-                          onTap: (anchor) => _pick(
-                            anchor: anchor,
-                            title: 'SELECT CATEGORY',
-                            choices: _categories,
-                            current: _selectedCategory,
-                            onPicked: (v) =>
-                                setState(() => _selectedCategory = v),
-                          ),
+              // Side by side only where "PROPERTY / POSSESSION" fits; on a
+              // phone each gets the full width (it read "PROPERTY / POS…").
+              LayoutBuilder(
+                builder: (context, box) {
+                  final category = Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildLabel('CATEGORY', isDark),
+                      const SizedBox(height: 12),
+                      _buildSelectField(
+                        label: _labelOf(_categories, _selectedCategory),
+                        isDark: isDark,
+                        open: _openPicker == 'SELECT CATEGORY',
+                        onTap: (anchor) => _pick(
+                          anchor: anchor,
+                          title: 'SELECT CATEGORY',
+                          choices: _categories,
+                          current: _selectedCategory,
+                          onPicked: (v) =>
+                              setState(() => _selectedCategory = v),
                         ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildLabel('PRIORITY', isDark),
-                        const SizedBox(height: 12),
-                        _buildSelectField(
-                          label: _labelOf(_priorities, _selectedPriority),
-                          dot: _priorities
-                              .firstWhere((c) => c.value == _selectedPriority)
-                              .dot,
-                          isDark: isDark,
-                          open: _openPicker == 'SELECT PRIORITY',
-                          onTap: (anchor) => _pick(
-                            anchor: anchor,
-                            title: 'SELECT PRIORITY',
-                            choices: _priorities,
-                            current: _selectedPriority,
-                            onPicked: (v) =>
-                                setState(() => _selectedPriority = v),
-                          ),
+                      ),
+                    ],
+                  );
+                  final priority = Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildLabel('PRIORITY', isDark),
+                      const SizedBox(height: 12),
+                      _buildSelectField(
+                        label: _labelOf(_priorities, _selectedPriority),
+                        dot: _priorities
+                            .firstWhere((c) => c.value == _selectedPriority)
+                            .dot,
+                        isDark: isDark,
+                        open: _openPicker == 'SELECT PRIORITY',
+                        onTap: (anchor) => _pick(
+                          anchor: anchor,
+                          title: 'SELECT PRIORITY',
+                          choices: _priorities,
+                          current: _selectedPriority,
+                          onPicked: (v) =>
+                              setState(() => _selectedPriority = v),
                         ),
+                      ),
+                    ],
+                  );
+                  if (box.maxWidth < 400) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        category,
+                        const SizedBox(height: 24),
+                        priority,
                       ],
-                    ),
-                  ),
-                ],
+                    );
+                  }
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(flex: 3, child: category),
+                      const SizedBox(width: 16),
+                      Expanded(flex: 2, child: priority),
+                    ],
+                  );
+                },
               ),
 
               const SizedBox(height: 32),
@@ -723,12 +742,18 @@ class _CreateTicketScreenState extends ConsumerState<CreateTicketScreen> {
             : Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text(
-                    'SUBMIT TICKET REQUEST',
-                    style: GoogleFonts.inter(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 12,
-                      letterSpacing: 0.5,
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.center,
+                      child: Text(
+                        'SUBMIT TICKET REQUEST',
+                        style: GoogleFonts.inter(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 12,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 12),

@@ -8,6 +8,7 @@ import 'package:m4_mobile/presentation/widgets/cp_bottom_nav.dart';
 import 'package:m4_mobile/presentation/widgets/guest_main_shell.dart';
 import 'package:m4_mobile/presentation/widgets/investor_bottom_nav.dart';
 import 'package:m4_mobile/presentation/widgets/m4_bottom_nav.dart';
+import 'package:m4_mobile/presentation/widgets/nav_auto_hide.dart';
 import 'package:m4_mobile/presentation/widgets/main_shell.dart';
 import 'package:m4_mobile/presentation/widgets/navigation_pill.dart';
 
@@ -39,6 +40,14 @@ class PortalBottomNav extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final bar = _bar(context, ref);
+    // Inside a [NavAutoHideScope] the bar slides away while the page scrolls
+    // down, like the main tabs' bar; elsewhere it stays put.
+    final hide = NavAutoHideScope.maybeOf(context);
+    return hide == null ? bar : NavAutoHideBar(controller: hide, child: bar);
+  }
+
+  Widget _bar(BuildContext context, WidgetRef ref) {
     final signedIn = ref.watch(
       authProvider.select((s) => s.status == AuthStatus.authenticated),
     );

@@ -227,15 +227,17 @@ class _DeactivateAccountScreenState
                             ),
                           ),
                           const SizedBox(width: 12),
-                          Text(
-                            item.toUpperCase(),
-                            style: GoogleFonts.inter(
-                              textStyle: const TextStyle(inherit: true),
-                              color: isDark
-                                  ? Colors.white60
-                                  : const Color(0xFF155A4F),
-                              fontSize: 9,
-                              fontWeight: FontWeight.w500,
+                          Flexible(
+                            child: Text(
+                              item.toUpperCase(),
+                              style: GoogleFonts.inter(
+                                textStyle: const TextStyle(inherit: true),
+                                color: isDark
+                                    ? Colors.white60
+                                    : const Color(0xFF155A4F),
+                                fontSize: 9,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
                           ),
                         ],

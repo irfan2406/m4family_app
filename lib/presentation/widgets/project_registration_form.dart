@@ -283,14 +283,22 @@ class _ProjectRegistrationFormState extends State<ProjectRegistrationForm> {
                 children: [
                   Icon(LucideIcons.calendar, size: 16, color: muted),
                   const SizedBox(width: 10),
-                  Text(
-                    _dateTime == null
-                        ? 'Select date & time'
-                        : DateFormat('EEE, MMM d · h:mm a').format(_dateTime!),
-                    style: GoogleFonts.inter(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: _dateTime == null ? muted : accent,
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        _dateTime == null
+                            ? 'Select date & time'
+                            : DateFormat(
+                                'EEE, MMM d · h:mm a',
+                              ).format(_dateTime!),
+                        style: GoogleFonts.inter(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: _dateTime == null ? muted : accent,
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -667,7 +675,11 @@ class _ProjectRegistrationFormState extends State<ProjectRegistrationForm> {
     final fg = active ? (isDark ? const Color(0xFF0C312B) : Colors.white) : accent;
     return GestureDetector(
       onTap: onTap,
+      behavior: HitTestBehavior.opaque,
       child: Container(
+        // 48 tall: the finger-size minimum and the height of the other
+        // boxes in this form (it was 37).
+        constraints: const BoxConstraints(minHeight: 48),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         alignment: Alignment.center,
         decoration: BoxDecoration(

@@ -357,7 +357,9 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
               // Web parity: a single "← Communities" back control, and a hairline
               // under the bar (web `header … border-b border-border`).
               child: Container(
-                padding: const EdgeInsets.fromLTRB(24, 56, 24, 18),
+                // 14 of the old top and bottom moved into the back row's
+                // tap area (48dp tall now); nothing on screen moves.
+                padding: const EdgeInsets.fromLTRB(24, 42, 24, 4),
                 decoration: BoxDecoration(
                   border: Border(
                     bottom: BorderSide(
@@ -369,28 +371,34 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
                 child: GestureDetector(
                   onTap: () => Navigator.pop(context),
                   behavior: HitTestBehavior.opaque,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        LucideIcons.arrowLeft,
-                        color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                            .withOpacity(0.7),
-                        size: 20,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'COMMUNITIES',
-                        style: GoogleFonts.gelasio(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(0, 14, 16, 14),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          LucideIcons.arrowLeft,
                           color:
                               (isDark ? Colors.white : const Color(0xFF0C312B))
                                   .withOpacity(0.7),
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 2,
+                          size: 20,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 8),
+                        Text(
+                          'COMMUNITIES',
+                          style: GoogleFonts.gelasio(
+                            color:
+                                (isDark
+                                        ? Colors.white
+                                        : const Color(0xFF0C312B))
+                                    .withOpacity(0.7),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 2,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -746,26 +754,40 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
                           inputFormatters: Validators.nameFormatters,
                         ),
                         const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _buildInput(
-                                'Enter Email Address',
-                                _emailController,
-                                keyboardType: TextInputType.emailAddress,
-                                inputFormatters: Validators.emailFormatters,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: _buildInput(
-                                'Enter Mobile Number',
-                                _phoneController,
-                                keyboardType: TextInputType.phone,
-                                inputFormatters: Validators.phoneFormatters,
-                              ),
-                            ),
-                          ],
+                        // Side by side only where both hints fit; on a phone
+                        // each gets the full width (they read "Enter Emai…" /
+                        // "Ente…" when squeezed into half).
+                        LayoutBuilder(
+                          builder: (context, box) {
+                            final email = _buildInput(
+                              'Enter Email Address',
+                              _emailController,
+                              keyboardType: TextInputType.emailAddress,
+                              inputFormatters: Validators.emailFormatters,
+                            );
+                            final phone = _buildInput(
+                              'Enter Mobile Number',
+                              _phoneController,
+                              keyboardType: TextInputType.phone,
+                              inputFormatters: Validators.phoneFormatters,
+                            );
+                            if (box.maxWidth < 520) {
+                              return Column(
+                                children: [
+                                  email,
+                                  const SizedBox(height: 12),
+                                  phone,
+                                ],
+                              );
+                            }
+                            return Row(
+                              children: [
+                                Expanded(child: email),
+                                const SizedBox(width: 12),
+                                Expanded(child: phone),
+                              ],
+                            );
+                          },
                         ),
                         const SizedBox(height: 12),
                         _buildInput(

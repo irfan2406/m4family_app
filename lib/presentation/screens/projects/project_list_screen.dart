@@ -28,6 +28,8 @@ import 'package:m4_mobile/presentation/widgets/conditional_drawer.dart';
 import 'package:m4_mobile/presentation/widgets/cp_sidebar_menu.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_sheets.dart';
 import 'package:m4_mobile/presentation/widgets/home_image_card.dart';
+import 'package:m4_mobile/presentation/widgets/min_tap_area.dart';
+import 'package:m4_mobile/presentation/widgets/shell_back.dart';
 
 /// Renders a project image, decoding base64 `data:` URIs via [Image.memory]
 /// (CachedNetworkImage can only fetch network URLs). Used by the project cards.
@@ -536,14 +538,18 @@ class ProjectListScreen extends ConsumerWidget {
             child: Column(
               children: [
                 // 🏷️ Custom Header
+                // The buttons' tap areas are 48dp (they draw at 40), so the
+                // edges and gaps are trimmed by the difference: nothing on
+                // screen moves.
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
+                  padding: const EdgeInsets.fromLTRB(12, 16, 2, 11),
                   child: Row(
                     children: [
                       Expanded(
                         child: Row(
                           children: [
-                            InkWell(
+                            MinTapArea(
+                              label: 'Back',
                               onTap: () {
                                 // Robust back: if a route was pushed, pop it;
                                 // otherwise this is a shell tab, so switch that
@@ -552,6 +558,8 @@ class ProjectListScreen extends ConsumerWidget {
                                   context.pop();
                                   return;
                                 }
+                                // A tab: back to the page it was opened from.
+                                if (ShellBackScope.goBack(context)) return;
                                 if (cpCatalogMode) {
                                   ref
                                           .read(
@@ -582,7 +590,6 @@ class ProjectListScreen extends ConsumerWidget {
                                       0;
                                 }
                               },
-                              borderRadius: BorderRadius.circular(12),
                               // Web parity: contained back button (light rounded
                               // square with a subtle border), not a bare icon.
                               child: Container(
@@ -613,40 +620,48 @@ class ProjectListScreen extends ConsumerWidget {
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 10),
+                            const SizedBox(width: 6),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   if (cpCatalogMode) ...[
-                                    Text(
-                                      'M4 PROPERTIES',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: GoogleFonts.inter(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w600,
-                                        color: Theme.of(
-                                          context,
-                                        ).colorScheme.onSurface,
-                                        letterSpacing: -0.5,
+                                    // Shrinks rather than cutting ("M4 PROPER…" on a 320dp phone).
+                                    FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment: Alignment.centerLeft,
+                                      child: Text(
+                                        'M4 PROPERTIES',
+                                        maxLines: 1,
+                                        style: GoogleFonts.inter(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w600,
+                                          color: Theme.of(
+                                            context,
+                                          ).colorScheme.onSurface,
+                                          letterSpacing: -0.5,
+                                        ),
                                       ),
                                     ),
                                   ] else ...[
-                                    Text(
-                                      'M4 PROPERTIES',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: GoogleFonts.inter(
-                                        // Figma sets the wordmark a touch
-                                        // larger than the app had it.
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w500,
-                                        color: Theme.of(
-                                          context,
-                                        ).colorScheme.onSurface,
-                                        letterSpacing: -0.3,
+                                    // Shrinks rather than cutting ("M4 PROPER…" on a 320dp phone).
+                                    FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment: Alignment.centerLeft,
+                                      child: Text(
+                                        'M4 PROPERTIES',
+                                        maxLines: 1,
+                                        style: GoogleFonts.inter(
+                                          // Figma sets the wordmark a touch
+                                          // larger than the app had it.
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w500,
+                                          color: Theme.of(
+                                            context,
+                                          ).colorScheme.onSurface,
+                                          letterSpacing: -0.3,
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -664,8 +679,8 @@ class ProjectListScreen extends ConsumerWidget {
                           // left of the view toggle. Opens the REFINE SEARCH sheet.
                           // Guest has no refine-search filter; CP and investor keep it.
                           if (!guestMode) ...[
-                            GestureDetector(
-                              behavior: HitTestBehavior.opaque,
+                            MinTapArea(
+                              label: 'Filter',
                               onTap: () => _showFilterBottomSheet(context, ref),
                               child: Container(
                                 width: 40,
@@ -695,7 +710,6 @@ class ProjectListScreen extends ConsumerWidget {
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 12),
                           ],
                           // Web parity: grid / list view segmented toggle
                           // (active button filled black, matching projects/page.tsx).
@@ -704,51 +718,67 @@ class ProjectListScreen extends ConsumerWidget {
                           // `projectLayoutProvider`, so switching to list
                           // anywhere else left the catalog on rows with no
                           // control to switch back.
+                          // Its tap area reaches 14 past each side and 8 above
+                          // and below (a 48 × 48 half each); a tap there picks
+                          // the half it lands in. The drawing keeps its size.
                           ...[
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.all(3),
-                              // No outline on the toggle: the soft fill alone
-                              // holds the pair together.
-                              decoration: BoxDecoration(
-                                color:
-                                    (isDark
-                                            ? Colors.white
-                                            : const Color(0xFF0C312B))
-                                        .withOpacity(0.05),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  _ViewToggleButton(
-                                    icon: LucideIcons.layoutGrid,
-                                    active: isGridView,
-                                    isDark: isDark,
-                                    onTap: () =>
-                                        ref
-                                                .read(
-                                                  projectLayoutProvider
-                                                      .notifier,
-                                                )
-                                                .state =
-                                            true,
+                            GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTapUp: (d) =>
+                                  ref
+                                          .read(projectLayoutProvider.notifier)
+                                          .state =
+                                      d.localPosition.dx < 48.5,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 8,
+                                ),
+                                child: Container(
+                                  padding: const EdgeInsets.all(3),
+                                  // No outline on the toggle: the soft fill alone
+                                  // holds the pair together.
+                                  decoration: BoxDecoration(
+                                    color:
+                                        (isDark
+                                                ? Colors.white
+                                                : const Color(0xFF0C312B))
+                                            .withOpacity(0.05),
+                                    borderRadius: BorderRadius.circular(12),
                                   ),
-                                  const SizedBox(width: 3),
-                                  _ViewToggleButton(
-                                    icon: LucideIcons.list,
-                                    active: !isGridView,
-                                    isDark: isDark,
-                                    onTap: () =>
-                                        ref
-                                                .read(
-                                                  projectLayoutProvider
-                                                      .notifier,
-                                                )
-                                                .state =
-                                            false,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      _ViewToggleButton(
+                                        icon: LucideIcons.layoutGrid,
+                                        active: isGridView,
+                                        isDark: isDark,
+                                        onTap: () =>
+                                            ref
+                                                    .read(
+                                                      projectLayoutProvider
+                                                          .notifier,
+                                                    )
+                                                    .state =
+                                                true,
+                                      ),
+                                      const SizedBox(width: 3),
+                                      _ViewToggleButton(
+                                        icon: LucideIcons.list,
+                                        active: !isGridView,
+                                        isDark: isDark,
+                                        onTap: () =>
+                                            ref
+                                                    .read(
+                                                      projectLayoutProvider
+                                                          .notifier,
+                                                    )
+                                                    .state =
+                                                false,
+                                      ),
+                                    ],
                                   ),
-                                ],
+                                ),
                               ),
                             ),
                           ],
@@ -772,136 +802,162 @@ class ProjectListScreen extends ConsumerWidget {
                                   _projectFilters[i],
                         ),
                       )
-                    : Container(
-                        margin: const EdgeInsets.symmetric(horizontal: 24),
-                        // Figma runs this control noticeably slimmer than a stock
-                        // 45pt tab bar — that lower height is what makes it read as
-                        // sleek rather than chunky.
-                        height: 38,
-                        padding: const EdgeInsets.all(3),
-                        // Figma: a soft tinted track behind the three tabs — a lift
-                        // off the green, not a drawn outline.
-                        decoration: BoxDecoration(
-                          color: isDark
-                              ? Colors.white.withOpacity(0.05)
-                              : Colors.black.withOpacity(0.04),
-                          borderRadius: BorderRadius.circular(19),
-                          // Faint outline around the track, as in the reference.
-                          border: Border.all(
-                            color: (isDark ? Colors.white : Colors.black)
-                                .withOpacity(0.08),
-                          ),
-                        ),
-                        // The selected plate is ONE widget that slides between the
-                        // three slots, rather than three chips cross-fading in
-                        // place — that cross-fade is what made switching read as
-                        // abrupt. AnimatedPositioned glides the plate and the
-                        // labels ease their weight/colour over the same curve.
-                        child: LayoutBuilder(
-                          builder: (context, constraints) {
-                            const filters = [
-                              'Ongoing',
-                              'Upcoming',
-                              'Completed',
-                            ];
-                            const duration = Duration(milliseconds: 280);
-                            final index = filters
-                                .indexOf(currentFilter)
-                                .clamp(0, filters.length - 1);
-                            final tabWidth =
-                                constraints.maxWidth / filters.length;
-                            return Stack(
-                              // Tight constraints come down from the 38pt track, so
-                              // expand keeps the label row full-height and centred
-                              // exactly where the old per-tab chips put it.
-                              fit: StackFit.expand,
-                              children: [
-                                AnimatedPositioned(
-                                  duration: duration,
-                                  curve: Curves.easeOutCubic,
-                                  left: tabWidth * index,
-                                  top: 0,
-                                  bottom: 0,
-                                  width: tabWidth,
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      // Figma: the selected tab is a polished light
-                                      // chip — a top-to-bottom sheen from near-white
-                                      // into warm grey, so the surface catches light
-                                      // instead of reading as flat paint.
-                                      gradient: const LinearGradient(
-                                        begin: Alignment.topCenter,
-                                        end: Alignment.bottomCenter,
-                                        colors: [
-                                          Color(0xFFFDFCF9),
-                                          Color(0xFFDCD9D0),
-                                        ],
-                                      ),
-                                      borderRadius: BorderRadius.circular(16),
-                                      // Lifted inside the track: soft shadow
-                                      // beneath, bright hairline on the edge.
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Colors.black.withOpacity(
-                                            isDark ? 0.30 : 0.16,
+                    // 5 above and below the 38 track: a 48dp-tall tap area;
+                    // a tap there picks the tab it lines up with.
+                    : GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapUp: (d) {
+                          final width = MediaQuery.sizeOf(context).width - 48;
+                          final i =
+                              ((d.localPosition.dx - 24) /
+                                      (width / _projectFilters.length))
+                                  .floor()
+                                  .clamp(0, _projectFilters.length - 1);
+                          ref.read(projectFilterProvider.notifier).state =
+                              _projectFilters[i];
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 5),
+                          child: Container(
+                            margin: const EdgeInsets.symmetric(horizontal: 24),
+                            // Figma runs this control noticeably slimmer than a stock
+                            // 45pt tab bar — that lower height is what makes it read as
+                            // sleek rather than chunky.
+                            height: 38,
+                            padding: const EdgeInsets.all(3),
+                            // Figma: a soft tinted track behind the three tabs — a lift
+                            // off the green, not a drawn outline.
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? Colors.white.withOpacity(0.05)
+                                  : Colors.black.withOpacity(0.04),
+                              borderRadius: BorderRadius.circular(19),
+                              // Faint outline around the track, as in the reference.
+                              border: Border.all(
+                                color: (isDark ? Colors.white : Colors.black)
+                                    .withOpacity(0.08),
+                              ),
+                            ),
+                            // The selected plate is ONE widget that slides between the
+                            // three slots, rather than three chips cross-fading in
+                            // place — that cross-fade is what made switching read as
+                            // abrupt. AnimatedPositioned glides the plate and the
+                            // labels ease their weight/colour over the same curve.
+                            child: LayoutBuilder(
+                              builder: (context, constraints) {
+                                const filters = [
+                                  'Ongoing',
+                                  'Upcoming',
+                                  'Completed',
+                                ];
+                                const duration = Duration(milliseconds: 280);
+                                final index = filters
+                                    .indexOf(currentFilter)
+                                    .clamp(0, filters.length - 1);
+                                final tabWidth =
+                                    constraints.maxWidth / filters.length;
+                                return Stack(
+                                  // Tight constraints come down from the 38pt track, so
+                                  // expand keeps the label row full-height and centred
+                                  // exactly where the old per-tab chips put it.
+                                  fit: StackFit.expand,
+                                  children: [
+                                    AnimatedPositioned(
+                                      duration: duration,
+                                      curve: Curves.easeOutCubic,
+                                      left: tabWidth * index,
+                                      top: 0,
+                                      bottom: 0,
+                                      width: tabWidth,
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          // Figma: the selected tab is a polished light
+                                          // chip — a top-to-bottom sheen from near-white
+                                          // into warm grey, so the surface catches light
+                                          // instead of reading as flat paint.
+                                          gradient: const LinearGradient(
+                                            begin: Alignment.topCenter,
+                                            end: Alignment.bottomCenter,
+                                            colors: [
+                                              Color(0xFFFDFCF9),
+                                              Color(0xFFDCD9D0),
+                                            ],
                                           ),
-                                          blurRadius: 12,
-                                          spreadRadius: -2,
-                                          offset: const Offset(0, 3),
+                                          borderRadius: BorderRadius.circular(
+                                            16,
+                                          ),
+                                          // Lifted inside the track: soft shadow
+                                          // beneath, bright hairline on the edge.
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: Colors.black.withOpacity(
+                                                isDark ? 0.30 : 0.16,
+                                              ),
+                                              blurRadius: 12,
+                                              spreadRadius: -2,
+                                              offset: const Offset(0, 3),
+                                            ),
+                                          ],
+                                          border: Border.all(
+                                            color: Colors.white.withOpacity(
+                                              0.6,
+                                            ),
+                                            width: 0.8,
+                                          ),
                                         ),
-                                      ],
-                                      border: Border.all(
-                                        color: Colors.white.withOpacity(0.6),
-                                        width: 0.8,
                                       ),
                                     ),
-                                  ),
-                                ),
-                                Row(
-                                  children: filters.map((filter) {
-                                    final isSelected = currentFilter == filter;
-                                    return Expanded(
-                                      child: GestureDetector(
-                                        behavior: HitTestBehavior.opaque,
-                                        onTap: () =>
-                                            ref
-                                                    .read(
-                                                      projectFilterProvider
-                                                          .notifier,
-                                                    )
-                                                    .state =
-                                                filter,
-                                        child: Center(
-                                          child: AnimatedDefaultTextStyle(
-                                            duration: duration,
-                                            curve: Curves.easeOutCubic,
-                                            style: GoogleFonts.inter(
-                                              fontSize: 10,
-                                              fontWeight: isSelected
-                                                  ? FontWeight.w600
-                                                  : FontWeight.bold,
-                                              color: isSelected
-                                                  ? const Color(0xFF15271E)
-                                                  : Theme.of(context)
-                                                        .colorScheme
-                                                        .onSurface
-                                                        .withOpacity(0.55),
-                                              letterSpacing: 1,
+                                    Row(
+                                      children: filters.map((filter) {
+                                        final isSelected =
+                                            currentFilter == filter;
+                                        return Expanded(
+                                          child: GestureDetector(
+                                            behavior: HitTestBehavior.opaque,
+                                            onTap: () =>
+                                                ref
+                                                        .read(
+                                                          projectFilterProvider
+                                                              .notifier,
+                                                        )
+                                                        .state =
+                                                    filter,
+                                            child: Center(
+                                              child: AnimatedDefaultTextStyle(
+                                                duration: duration,
+                                                curve: Curves.easeOutCubic,
+                                                style: GoogleFonts.inter(
+                                                  fontSize: 10,
+                                                  fontWeight: isSelected
+                                                      ? FontWeight.w600
+                                                      : FontWeight.bold,
+                                                  color: isSelected
+                                                      ? const Color(0xFF15271E)
+                                                      : Theme.of(context)
+                                                            .colorScheme
+                                                            .onSurface
+                                                            .withOpacity(0.55),
+                                                  letterSpacing: 1,
+                                                ),
+                                                child: Text(
+                                                  filter.toUpperCase(),
+                                                ),
+                                              ),
                                             ),
-                                            child: Text(filter.toUpperCase()),
                                           ),
-                                        ),
-                                      ),
-                                    );
-                                  }).toList(),
-                                ),
-                              ],
-                            );
-                          },
+                                        );
+                                      }).toList(),
+                                    ),
+                                  ],
+                                );
+                              },
+                            ),
+                          ),
                         ),
                       ),
 
-                const SizedBox(height: 24),
+                // 19 + the tabs' 5 below = the old 24.
+                const SizedBox(height: 19),
 
                 // 🏙️ Project List
                 Expanded(

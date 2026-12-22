@@ -382,27 +382,33 @@ class _CpHubScreenState extends ConsumerState<CpHubScreen> {
           const SizedBox(height: 22),
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(999),
-                  color: scheme.onSurface.withValues(alpha: 0.06),
-                  border: Border.all(
-                    color: scheme.outlineVariant.withValues(
-                      alpha: isDark ? 0.35 : 0.55,
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
                     ),
-                  ),
-                ),
-                child: Text(
-                  'PORTFOLIO GROWTH',
-                  style: GoogleFonts.gelasio(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 2,
-                    color: scheme.onSurface,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(999),
+                      color: scheme.onSurface.withValues(alpha: 0.06),
+                      border: Border.all(
+                        color: scheme.outlineVariant.withValues(
+                          alpha: isDark ? 0.35 : 0.55,
+                        ),
+                      ),
+                    ),
+                    child: Text(
+                      'PORTFOLIO GROWTH',
+                      style: GoogleFonts.gelasio(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 2,
+                        color: scheme.onSurface,
+                      ),
+                    ),
                   ),
                 ),
               ),

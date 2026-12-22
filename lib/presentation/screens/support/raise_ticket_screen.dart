@@ -9,6 +9,7 @@ import 'package:m4_mobile/core/theme/app_theme.dart';
 import 'package:m4_mobile/core/utils/api_error.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/widgets/portal_bottom_nav.dart';
+import 'package:m4_mobile/presentation/widgets/nav_auto_hide.dart';
 
 /// Mirrors web `app/(user)/support/new-ticket` — opened from the project
 /// detail's chat/contact action (subject prefilled with "INQUIRY: <project>").
@@ -179,359 +180,361 @@ class _RaiseTicketScreenState extends ConsumerState<RaiseTicketScreen> {
     // nothing else on the form.
     const accent = M4Theme.forestGreen;
 
-    return Scaffold(
-      backgroundColor: isDark
-          ? const Color(0xFF141B3A)
-          : const Color(0xFFF4EFE3),
-      extendBody: true,
-      // Web parity: persistent bottom nav (this screen is pushed over the shell,
-      // so a tab tap returns to the shell and selects that tab).
-      // The portal's own nav: this used to be the customer pill whatever
-      // portal opened the screen.
-      bottomNavigationBar: const PortalBottomNav(),
-      body: SafeArea(
-        // Edge-to-edge: content runs under the gesture bar so scrolling fills
-        // the screen. Trailing padding keeps the last item reachable.
-        bottom: false,
-        child: Column(
-          children: [
-            // Header
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
-              child: Row(
-                children: [
-                  GestureDetector(
-                    onTap: () => Navigator.pop(context),
-                    child: Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: isDark
-                            ? Colors.white.withOpacity(0.05)
-                            : const Color(0xFFF4EFE3),
-                        border: Border.all(color: onSurface.withOpacity(0.1)),
-                      ),
-                      child: Icon(
-                        LucideIcons.chevronLeft,
-                        color: onSurface,
-                        size: 20,
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      'RAISE TICKET',
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.inter(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w500,
-                        color: onSurface,
-                        letterSpacing: 1,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 44),
-                ],
-              ),
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                // 120 of trailing room so RAISE TICKET comes to rest ABOVE the
-                // floating nav pill. The body is drawn behind that pill
-                // (extendBody: true) and the pill takes ~90 (M4Nav.height 65 +
-                // bottomInset 14 + the system inset), so the old 40 left the
-                // button half-hidden under it. Matches the other pushed
-                // support screens.
-                padding: const EdgeInsets.fromLTRB(24, 16, 24, 120),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    return NavAutoHideScope(
+      child: Scaffold(
+        backgroundColor: isDark
+            ? const Color(0xFF141B3A)
+            : const Color(0xFFF4EFE3),
+        extendBody: true,
+        // Web parity: persistent bottom nav (this screen is pushed over the shell,
+        // so a tab tap returns to the shell and selects that tab).
+        // The portal's own nav: this used to be the customer pill whatever
+        // portal opened the screen.
+        bottomNavigationBar: const PortalBottomNav(),
+        body: SafeArea(
+          // Edge-to-edge: content runs under the gesture bar so scrolling fills
+          // the screen. Trailing padding keeps the last item reachable.
+          bottom: false,
+          child: Column(
+            children: [
+              // Header
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
+                child: Row(
                   children: [
-                    // Info box
-                    Container(
-                      padding: const EdgeInsets.all(18),
-                      decoration: BoxDecoration(
-                        color: accent.withOpacity(0.06),
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: accent.withOpacity(0.12)),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: accent.withOpacity(0.12),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: const Icon(
-                              LucideIcons.info,
-                              color: accent,
-                              size: 20,
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: Text(
-                              'MOST TICKETS ARE RESOLVED WITHIN 4-6 WORKING HOURS. PLEASE PROVIDE DETAIL.',
-                              style: GoogleFonts.inter(
-                                fontSize: 9,
-                                fontWeight: FontWeight.w500,
-                                color: accent.withOpacity(0.75),
-                                letterSpacing: 1,
-                                height: 1.6,
-                              ),
-                            ),
-                          ),
-                        ],
+                    GestureDetector(
+                      onTap: () => Navigator.pop(context),
+                      child: Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: isDark
+                              ? Colors.white.withOpacity(0.05)
+                              : const Color(0xFFF4EFE3),
+                          border: Border.all(color: onSurface.withOpacity(0.1)),
+                        ),
+                        child: Icon(
+                          LucideIcons.chevronLeft,
+                          color: onSurface,
+                          size: 20,
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 28),
-                    _label('SUBJECT', onSurface),
-                    const SizedBox(height: 10),
-                    _fieldBox(
-                      isDark: isDark,
-                      onSurface: onSurface,
-                      child: TextField(
-                        controller: _subjectController,
-                        textCapitalization: TextCapitalization.characters,
-                        cursorColor: onSurface,
+                    Expanded(
+                      child: Text(
+                        'RAISE TICKET',
+                        textAlign: TextAlign.center,
                         style: GoogleFonts.inter(
-                          fontSize: 15,
+                          fontSize: 17,
                           fontWeight: FontWeight.w500,
                           color: onSurface,
-                        ),
-                        decoration: _inputDecoration(
-                          'Enter Subject',
-                          onSurface,
+                          letterSpacing: 1,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 22),
-                    _label('CATEGORY', onSurface),
-                    const SizedBox(height: 10),
-                    // The list opens BELOW the field.
-                    //
-                    // This was a Material DropdownButton, whose menu is an
-                    // overlay positioned so the SELECTED item lands on the
-                    // button — so once a category further down the list was
-                    // chosen, reopening pushed the menu upwards and it covered
-                    // the subject field and the header. Anchoring the panel
-                    // under the field keeps it where the user is looking,
-                    // whatever is selected. Same construction as the CATEGORY
-                    // control on the other ticket form.
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => setState(
-                            () => _isCategoryOpen = !_isCategoryOpen,
-                          ),
-                          child: _fieldBox(
-                            isDark: isDark,
-                            onSurface: onSurface,
-                            child: SizedBox(
-                              height: 48,
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      _category == null
-                                          ? 'SELECT CATEGORY'
-                                          : _categories[_category]!,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: GoogleFonts.inter(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w500,
-                                        color: _category == null
-                                            ? onSurface.withOpacity(0.68)
-                                            : onSurface,
-                                        letterSpacing: 1,
-                                      ),
-                                    ),
-                                  ),
-                                  Icon(
-                                    _isCategoryOpen
-                                        ? LucideIcons.chevronUp
-                                        : LucideIcons.chevronDown,
-                                    color: onSurface.withOpacity(0.4),
-                                    size: 18,
-                                  ),
-                                ],
+                    const SizedBox(width: 44),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  // 120 of trailing room so RAISE TICKET comes to rest ABOVE the
+                  // floating nav pill. The body is drawn behind that pill
+                  // (extendBody: true) and the pill takes ~90 (M4Nav.height 65 +
+                  // bottomInset 14 + the system inset), so the old 40 left the
+                  // button half-hidden under it. Matches the other pushed
+                  // support screens.
+                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 120),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Info box
+                      Container(
+                        padding: const EdgeInsets.all(18),
+                        decoration: BoxDecoration(
+                          color: accent.withOpacity(0.06),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: accent.withOpacity(0.12)),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: accent.withOpacity(0.12),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Icon(
+                                LucideIcons.info,
+                                color: accent,
+                                size: 20,
                               ),
                             ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Text(
+                                'MOST TICKETS ARE RESOLVED WITHIN 4-6 WORKING HOURS. PLEASE PROVIDE DETAIL.',
+                                style: GoogleFonts.inter(
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w500,
+                                  color: accent.withOpacity(0.75),
+                                  letterSpacing: 1,
+                                  height: 1.6,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 28),
+                      _label('SUBJECT', onSurface),
+                      const SizedBox(height: 10),
+                      _fieldBox(
+                        isDark: isDark,
+                        onSurface: onSurface,
+                        child: TextField(
+                          controller: _subjectController,
+                          textCapitalization: TextCapitalization.characters,
+                          cursorColor: onSurface,
+                          style: GoogleFonts.inter(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w500,
+                            color: onSurface,
+                          ),
+                          decoration: _inputDecoration(
+                            'Enter Subject',
+                            onSurface,
                           ),
                         ),
-                        if (_isCategoryOpen) ...[
-                          const SizedBox(height: 8),
-                          Material(
-                            color: Colors.transparent,
-                            child: Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                // The panel sits on the page's own cream, not
-                                // a plain white that stood out against it.
-                                color: isDark
-                                    ? const Color(0xFF141B3A)
-                                    : const Color(0xFFF4EFE3),
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  color: onSurface.withOpacity(0.08),
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withOpacity(
-                                      isDark ? 0.5 : 0.1,
-                                    ),
-                                    blurRadius: 20,
-                                    offset: const Offset(0, 8),
-                                  ),
-                                ],
-                              ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: _categories.entries.map((e) {
-                                  return InkWell(
-                                    borderRadius: BorderRadius.circular(10),
-                                    onTap: () => setState(() {
-                                      _category = e.key;
-                                      _isCategoryOpen = false;
-                                    }),
-                                    child: Container(
-                                      width: double.infinity,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 14,
-                                      ),
+                      ),
+                      const SizedBox(height: 22),
+                      _label('CATEGORY', onSurface),
+                      const SizedBox(height: 10),
+                      // The list opens BELOW the field.
+                      //
+                      // This was a Material DropdownButton, whose menu is an
+                      // overlay positioned so the SELECTED item lands on the
+                      // button — so once a category further down the list was
+                      // chosen, reopening pushed the menu upwards and it covered
+                      // the subject field and the header. Anchoring the panel
+                      // under the field keeps it where the user is looking,
+                      // whatever is selected. Same construction as the CATEGORY
+                      // control on the other ticket form.
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => setState(
+                              () => _isCategoryOpen = !_isCategoryOpen,
+                            ),
+                            child: _fieldBox(
+                              isDark: isDark,
+                              onSurface: onSurface,
+                              child: SizedBox(
+                                height: 48,
+                                child: Row(
+                                  children: [
+                                    Expanded(
                                       child: Text(
-                                        e.value,
+                                        _category == null
+                                            ? 'SELECT CATEGORY'
+                                            : _categories[_category]!,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                         style: GoogleFonts.inter(
                                           fontSize: 11,
                                           fontWeight: FontWeight.w500,
-                                          color: onSurface,
+                                          color: _category == null
+                                              ? onSurface.withOpacity(0.68)
+                                              : onSurface,
                                           letterSpacing: 1,
                                         ),
                                       ),
                                     ),
-                                  );
-                                }).toList(),
+                                    Icon(
+                                      _isCategoryOpen
+                                          ? LucideIcons.chevronUp
+                                          : LucideIcons.chevronDown,
+                                      color: onSurface.withOpacity(0.4),
+                                      size: 18,
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 22),
-                    _label('MESSAGE', onSurface),
-                    const SizedBox(height: 10),
-                    _fieldBox(
-                      isDark: isDark,
-                      onSurface: onSurface,
-                      child: TextField(
-                        controller: _messageController,
-                        maxLines: 6,
-                        cursorColor: onSurface,
-                        style: GoogleFonts.inter(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: onSurface,
-                        ),
-                        decoration: _inputDecoration(
-                          'Enter Issue Description',
-                          onSurface,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 22),
-                    _label('ATTACHMENTS', onSurface),
-                    const SizedBox(height: 10),
-                    GestureDetector(
-                      onTap: _pickFiles,
-                      child: CustomPaint(
-                        painter: _DashedRRectPainter(
-                          color: onSurface.withOpacity(0.2),
-                        ),
-                        child: Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(vertical: 28),
-                          alignment: Alignment.center,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                LucideIcons.paperclip,
-                                color: onSurface.withOpacity(0.5),
-                                size: 22,
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                _attachments.isEmpty
-                                    ? 'ADD FILES (PDF, JPG)'
-                                    : '${_attachments.length} FILE(S) ATTACHED',
-                                style: GoogleFonts.inter(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w500,
-                                  color: onSurface.withOpacity(0.68),
-                                  letterSpacing: 1,
+                          if (_isCategoryOpen) ...[
+                            const SizedBox(height: 8),
+                            Material(
+                              color: Colors.transparent,
+                              child: Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  // The panel sits on the page's own cream, not
+                                  // a plain white that stood out against it.
+                                  color: isDark
+                                      ? const Color(0xFF141B3A)
+                                      : const Color(0xFFF4EFE3),
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: onSurface.withOpacity(0.08),
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withOpacity(
+                                        isDark ? 0.5 : 0.1,
+                                      ),
+                                      blurRadius: 20,
+                                      offset: const Offset(0, 8),
+                                    ),
+                                  ],
+                                ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: _categories.entries.map((e) {
+                                    return InkWell(
+                                      borderRadius: BorderRadius.circular(10),
+                                      onTap: () => setState(() {
+                                        _category = e.key;
+                                        _isCategoryOpen = false;
+                                      }),
+                                      child: Container(
+                                        width: double.infinity,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 14,
+                                        ),
+                                        child: Text(
+                                          e.value,
+                                          style: GoogleFonts.inter(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w500,
+                                            color: onSurface,
+                                            letterSpacing: 1,
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  }).toList(),
                                 ),
                               ),
-                            ],
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 22),
+                      _label('MESSAGE', onSurface),
+                      const SizedBox(height: 10),
+                      _fieldBox(
+                        isDark: isDark,
+                        onSurface: onSurface,
+                        child: TextField(
+                          controller: _messageController,
+                          maxLines: 6,
+                          cursorColor: onSurface,
+                          style: GoogleFonts.inter(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: onSurface,
+                          ),
+                          decoration: _inputDecoration(
+                            'Enter Issue Description',
+                            onSurface,
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 32),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 60,
-                      child: FilledButton(
-                        onPressed: _submitting ? null : _submit,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: onSurface,
-                          foregroundColor: isDark
-                              ? Colors.black
-                              : const Color(0xFFF4EFE3),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(20),
+                      const SizedBox(height: 22),
+                      _label('ATTACHMENTS', onSurface),
+                      const SizedBox(height: 10),
+                      GestureDetector(
+                        onTap: _pickFiles,
+                        child: CustomPaint(
+                          painter: _DashedRRectPainter(
+                            color: onSurface.withOpacity(0.2),
                           ),
-                        ),
-                        child: _submitting
-                            ? SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator.adaptive(
-                                  strokeWidth: 2,
-                                  valueColor: AlwaysStoppedAnimation<Color>(
-                                    isDark
-                                        ? Colors.black
-                                        : const Color(0xFFF4EFE3),
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(vertical: 28),
+                            alignment: Alignment.center,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  LucideIcons.paperclip,
+                                  color: onSurface.withOpacity(0.5),
+                                  size: 22,
+                                ),
+                                const SizedBox(height: 10),
+                                Text(
+                                  _attachments.isEmpty
+                                      ? 'ADD FILES (PDF, JPG)'
+                                      : '${_attachments.length} FILE(S) ATTACHED',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w500,
+                                    color: onSurface.withOpacity(0.68),
+                                    letterSpacing: 1,
                                   ),
                                 ),
-                              )
-                            : Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Text(
-                                    'RAISE TICKET',
-                                    style: GoogleFonts.gelasio(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: 1.5,
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 32),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 60,
+                        child: FilledButton(
+                          onPressed: _submitting ? null : _submit,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: onSurface,
+                            foregroundColor: isDark
+                                ? Colors.black
+                                : const Color(0xFFF4EFE3),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                          ),
+                          child: _submitting
+                              ? SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator.adaptive(
+                                    strokeWidth: 2,
+                                    valueColor: AlwaysStoppedAnimation<Color>(
+                                      isDark
+                                          ? Colors.black
+                                          : const Color(0xFFF4EFE3),
                                     ),
                                   ),
-                                  const SizedBox(width: 8),
-                                  const Icon(LucideIcons.send, size: 16),
-                                ],
-                              ),
+                                )
+                              : Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(
+                                      'RAISE TICKET',
+                                      style: GoogleFonts.gelasio(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: 1.5,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    const Icon(LucideIcons.send, size: 16),
+                                  ],
+                                ),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

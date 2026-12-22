@@ -2,6 +2,7 @@ import 'package:m4_mobile/presentation/widgets/guest_sidebar_menu.dart';
 import 'package:m4_mobile/presentation/widgets/nav_swipe.dart';
 import 'package:m4_mobile/presentation/widgets/nav_style.dart';
 import 'package:m4_mobile/presentation/widgets/m4_bottom_nav.dart';
+import 'package:m4_mobile/presentation/widgets/nav_auto_hide.dart';
 import 'package:flutter/material.dart';
 import 'package:m4_mobile/core/theme/app_theme.dart';
 import 'package:m4_mobile/presentation/screens/home/guest_dashboard_screen.dart';
@@ -11,6 +12,7 @@ import 'package:m4_mobile/presentation/screens/careers/careers_screen.dart';
 import 'package:m4_mobile/presentation/screens/support/contact_screen.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:m4_mobile/presentation/widgets/shell_back.dart';
 
 final guestNavigationProvider = StateProvider<int>((ref) => 0);
 final drawerOpenProvider = StateProvider<bool>((ref) => false);
@@ -19,13 +21,32 @@ final drawerOpenProvider = StateProvider<bool>((ref) => false);
 // and scrolls to its "Register Your Interest" form.
 final scrollToRegisterProvider = StateProvider<int>((ref) => 0);
 
-class GuestMainShell extends ConsumerWidget {
+class GuestMainShell extends ConsumerStatefulWidget {
   const GuestMainShell({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<GuestMainShell> createState() => _GuestMainShellState();
+}
+
+class _GuestMainShellState extends ConsumerState<GuestMainShell> {
+  /// The bar slides away while a page scrolls down (see nav_auto_hide.dart).
+  final _navHide = NavAutoHideController();
+
+  @override
+  void dispose() {
+    _navHide.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final currentIndex = ref.watch(guestNavigationProvider);
     final isDrawerOpen = ref.watch(drawerOpenProvider);
+    // A new tab, or closing the menu, always brings the bar back.
+    ref.listen(guestNavigationProvider, (_, _) => _navHide.show());
+    ref.listen(drawerOpenProvider, (_, open) {
+      if (!open) _navHide.show();
+    });
     // The keyboard covers the floating nav pill, so while it is up the pill is
     // hidden and the space it reserves is given back to the content.
     final bool keyboardOpen = MediaQuery.of(context).viewInsets.bottom > 0;
@@ -50,53 +71,64 @@ class GuestMainShell extends ConsumerWidget {
     ThemeData themeOf(int i) => i <= 1 ? M4Theme.darkTheme : M4Theme.lightTheme;
     final navTheme = themeOf(currentIndex);
 
-    return Scaffold(
-      backgroundColor: navTheme.scaffoldBackgroundColor,
-      drawer: const GuestSidebarMenu(),
-      onDrawerChanged: (isOpen) =>
-          ref.read(drawerOpenProvider.notifier).state = isOpen,
-      body: Stack(
-        children: [
-          // The pill floats above the content, so tell the screens how much
-          // room it takes: their scroll views add this as bottom inset and the
-          // last card can scroll clear of the nav instead of hiding under it.
-          //
-          // With the keyboard up the pill is hidden, so the reserve is dropped
-          // — otherwise a focused text field sits ~92px above the keyboard with
-          // dead space under it.
-          MediaQuery(
-            data: MediaQuery.of(context).copyWith(
-              padding: MediaQuery.of(context).padding.copyWith(
-                bottom: keyboardOpen
-                    ? MediaQuery.of(context).padding.bottom
-                    : MediaQuery.of(context).padding.bottom + _navFootprint,
+    return ShellBackScope(
+      tabProvider: guestNavigationProvider,
+      drawerOpen: isDrawerOpen,
+      child: Scaffold(
+        backgroundColor: navTheme.scaffoldBackgroundColor,
+        drawer: const GuestSidebarMenu(),
+        onDrawerChanged: (isOpen) =>
+            ref.read(drawerOpenProvider.notifier).state = isOpen,
+        body: Stack(
+          children: [
+            // The pill floats above the content, so tell the screens how much
+            // room it takes: their scroll views add this as bottom inset and the
+            // last card can scroll clear of the nav instead of hiding under it.
+            //
+            // With the keyboard up the pill is hidden, so the reserve is dropped
+            // — otherwise a focused text field sits ~92px above the keyboard with
+            // dead space under it.
+            MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                padding: MediaQuery.of(context).padding.copyWith(
+                  bottom: keyboardOpen
+                      ? MediaQuery.of(context).padding.bottom
+                      : MediaQuery.of(context).padding.bottom + _navFootprint,
+                ),
               ),
-            ),
-            child: NavSwipe(
-              index: currentIndex,
-              onIndexChanged: (i) =>
-                  ref.read(guestNavigationProvider.notifier).state = i,
-              backgroundOf: (i) => themeOf(i).scaffoldBackgroundColor,
-              children: screens,
-            ),
-          ),
-          if (!isDrawerOpen && !keyboardOpen)
-            Align(
-              alignment: Alignment.bottomCenter,
-              // Under the active tab's surface theme, so the bar knows whether
-              // it sits on a green showcase screen (translucent white disc) or
-              // a cream info screen (solid green disc).
-              child: Theme(
-                data: navTheme,
-                child: M4BottomNav(
-                  icons: guestNavIcons,
-                  currentIndex: currentIndex,
-                  onTap: (index) =>
-                      ref.read(guestNavigationProvider.notifier).state = index,
+              child: NavAutoHideListener(
+                controller: _navHide,
+                child: NavSwipe(
+                  index: currentIndex,
+                  onIndexChanged: (i) =>
+                      ref.read(guestNavigationProvider.notifier).state = i,
+                  backgroundOf: (i) => themeOf(i).scaffoldBackgroundColor,
+                  children: screens,
                 ),
               ),
             ),
-        ],
+            if (!isDrawerOpen && !keyboardOpen)
+              Align(
+                alignment: Alignment.bottomCenter,
+                // Under the active tab's surface theme, so the bar knows whether
+                // it sits on a green showcase screen (translucent white disc) or
+                // a cream info screen (solid green disc).
+                child: NavAutoHideBar(
+                  controller: _navHide,
+                  child: Theme(
+                    data: navTheme,
+                    child: M4BottomNav(
+                      icons: guestNavIcons,
+                      currentIndex: currentIndex,
+                      onTap: (index) =>
+                          ref.read(guestNavigationProvider.notifier).state =
+                              index,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

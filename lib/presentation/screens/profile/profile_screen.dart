@@ -7,6 +7,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'package:intl/intl.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/widgets/main_shell.dart';
+import 'package:m4_mobile/presentation/widgets/nav_auto_hide.dart';
 import 'package:go_router/go_router.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
@@ -72,7 +73,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         _buildManagementSupport(context, isDark),
                         const SizedBox(height: 32),
                         _buildLogoutButton(context, ref),
-                        const SizedBox(height: 120),
+                        // Clears the floating bar on every phone, not a
+                        // fixed 120.
+                        SizedBox(height: navBarClearance(context)),
                       ],
                     ),
                   ),
@@ -189,6 +192,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     children: [
                       Text(
                         fullName.toUpperCase(),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.gelasio(
                           fontSize: 20,
                           fontWeight: FontWeight.w700,
@@ -201,6 +206,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       const SizedBox(height: 4),
                       Text(
                         email,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.inter(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
@@ -211,6 +218,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ),
                       Text(
                         phone,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.inter(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
@@ -276,15 +285,21 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 : const Color(0xFF155A4F),
                           ),
                           const SizedBox(width: 6),
-                          Text(
-                            'BORN: ${born.toUpperCase()}',
-                            style: GoogleFonts.inter(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: isDark
-                                  ? Colors.white38
-                                  : const Color(0x730C312B),
-                              letterSpacing: 0.5,
+                          // Shrinks with an ellipsis: on a 320dp phone the
+                          // fixed-width line overflowed the card by 16px.
+                          Flexible(
+                            child: Text(
+                              'BORN: ${born.toUpperCase()}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.inter(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: isDark
+                                    ? Colors.white38
+                                    : const Color(0x730C312B),
+                                letterSpacing: 0.5,
+                              ),
                             ),
                           ),
                         ],

@@ -115,13 +115,18 @@ void main() {
       expect(find.text(field), findsOneWidget, reason: '$field is missing');
     }
 
-    // The picker sat between the email/mobile row and the city field; with it
-    // gone those two are 12 apart, the same gap as between the other fields.
-    final email = fieldBox(tester, 'Enter Email Address');
-    final city = fieldBox(tester, 'Enter City and Country');
+    // The picker used to sit above the city field; with it gone every field
+    // is 12 below the one before. On a phone email and mobile each take a
+    // full line (squeezed side by side their hints read "Ente…").
     final name = fieldBox(tester, 'Enter Full Name');
-    expect(city.top - email.bottom, email.top - name.bottom);
-    expect(city.top - email.bottom, 12);
+    final email = fieldBox(tester, 'Enter Email Address');
+    final mobile = fieldBox(tester, 'Enter Mobile Number');
+    final city = fieldBox(tester, 'Enter City and Country');
+    expect(email.top - name.bottom, 12);
+    expect(mobile.top - email.bottom, 12);
+    expect(city.top - mobile.bottom, 12);
+    expect(email.width, name.width);
+    expect(mobile.width, name.width);
 
     expect(tester.takeException(), isNull);
   });

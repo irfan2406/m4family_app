@@ -272,15 +272,20 @@ class _TokenPaymentScreenState extends ConsumerState<TokenPaymentScreen> {
                 ),
               ),
               const SizedBox(width: 18),
-              Text(
-                name,
-                style: GoogleFonts.inter(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: onSurface,
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    name,
+                    style: GoogleFonts.inter(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: onSurface,
+                    ),
+                  ),
                 ),
               ),
-              const Spacer(),
               // Radio: selected = filled dark check, else empty ring.
               isActive
                   ? Container(
@@ -429,10 +434,11 @@ class _TokenPaymentScreenState extends ConsumerState<TokenPaymentScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Token Amount Card
+            // Token Amount Card — at least 220 tall, taller when a small
+            // phone or large text needs it.
             Container(
               width: double.infinity,
-              height: 220,
+              constraints: const BoxConstraints(minHeight: 220),
               decoration: BoxDecoration(
                 color: Colors.black,
                 borderRadius: BorderRadius.circular(40),
@@ -446,6 +452,7 @@ class _TokenPaymentScreenState extends ConsumerState<TokenPaymentScreen> {
               ),
               clipBehavior: Clip.antiAlias,
               child: Stack(
+                alignment: AlignmentDirectional.centerStart,
                 children: [
                   // Web parity: subtle bottom-left → top-right gradient.
                   Positioned.fill(
@@ -503,55 +510,59 @@ class _TokenPaymentScreenState extends ConsumerState<TokenPaymentScreen> {
                         ),
                         const SizedBox(height: 18),
                         // Web parity: 100% REFUNDABLE pill · divider · INSTANT RECEIPT.
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 7,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.12),
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(
-                                    LucideIcons.shieldCheck,
-                                    color: Colors.white,
-                                    size: 12,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    '100% REFUNDABLE',
-                                    style: GoogleFonts.inter(
-                                      fontSize: 8,
-                                      fontWeight: FontWeight.w600,
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 7,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withOpacity(0.12),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      LucideIcons.shieldCheck,
                                       color: Colors.white,
-                                      letterSpacing: 1,
+                                      size: 12,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      '100% REFUNDABLE',
+                                      style: GoogleFonts.inter(
+                                        fontSize: 8,
+                                        fontWeight: FontWeight.w600,
+                                        color: Colors.white,
+                                        letterSpacing: 1,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 12),
-                            Container(
-                              width: 1,
-                              height: 14,
-                              color: Colors.white.withOpacity(0.2),
-                            ),
-                            const SizedBox(width: 12),
-                            Text(
-                              'INSTANT RECEIPT',
-                              style: GoogleFonts.inter(
-                                fontSize: 8,
-                                fontWeight: FontWeight.w500,
-                                color: Colors.white.withOpacity(0.68),
-                                letterSpacing: 1,
+                              const SizedBox(width: 12),
+                              Container(
+                                width: 1,
+                                height: 14,
+                                color: Colors.white.withOpacity(0.2),
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 12),
+                              Text(
+                                'INSTANT RECEIPT',
+                                style: GoogleFonts.inter(
+                                  fontSize: 8,
+                                  fontWeight: FontWeight.w500,
+                                  color: Colors.white.withOpacity(0.68),
+                                  letterSpacing: 1,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
@@ -786,14 +797,20 @@ class _TokenPaymentScreenState extends ConsumerState<TokenPaymentScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'COMPLIANCE DOCUMENTS',
-                  style: GoogleFonts.gelasio(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                        .withOpacity(0.6),
-                    letterSpacing: 1.5,
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'COMPLIANCE DOCUMENTS',
+                      style: GoogleFonts.gelasio(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: (isDark ? Colors.white : const Color(0xFF0C312B))
+                            .withOpacity(0.6),
+                        letterSpacing: 1.5,
+                      ),
+                    ),
                   ),
                 ),
                 Container(
@@ -1201,13 +1218,21 @@ class _TokenPaymentScreenState extends ConsumerState<TokenPaymentScreen> {
                     size: 14,
                   ),
                   const SizedBox(width: 10),
-                  Text(
-                    'PCI-DSS COMPLIANT • 256-BIT SSL ENCRYPTION',
-                    style: GoogleFonts.inter(
-                      fontSize: 7,
-                      fontWeight: FontWeight.w600,
-                      color: isDark ? Colors.white24 : const Color(0x420C312B),
-                      letterSpacing: 1,
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.center,
+                      child: Text(
+                        'PCI-DSS COMPLIANT • 256-BIT SSL ENCRYPTION',
+                        style: GoogleFonts.inter(
+                          fontSize: 7,
+                          fontWeight: FontWeight.w600,
+                          color: isDark
+                              ? Colors.white24
+                              : const Color(0x420C312B),
+                          letterSpacing: 1,
+                        ),
+                      ),
                     ),
                   ),
                 ],

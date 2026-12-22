@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_dialogs.dart';
+import 'package:m4_mobile/presentation/widgets/nav_auto_hide.dart';
 
 /// CP profile — parity with web `app/(cp)/cp/profile/page.tsx`. The web page
 /// only links out to `/cp/profile/employees` for team management (handled by
@@ -199,7 +200,13 @@ class _CpProfileScreenState extends ConsumerState<CpProfileScreen> {
             // the screen. Trailing padding keeps the last item reachable.
             bottom: false,
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(28, 8, 28, 120),
+              // Clears the floating bar on every phone, not a fixed 120.
+              padding: EdgeInsets.fromLTRB(
+                28,
+                8,
+                28,
+                navBarClearance(context),
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

@@ -693,13 +693,19 @@ class _CpDeleteAccountScreenState extends ConsumerState<CpDeleteAccountScreen> {
                       size: 16,
                     ),
                     const SizedBox(width: 12),
-                    Text(
-                      'PERMANENTLY DELETE ACCOUNT',
-                      style: GoogleFonts.gelasio(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.5,
-                        color: Colors.white,
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.center,
+                        child: Text(
+                          'PERMANENTLY DELETE ACCOUNT',
+                          style: GoogleFonts.gelasio(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1.5,
+                            color: Colors.white,
+                          ),
+                        ),
                       ),
                     ),
                   ],

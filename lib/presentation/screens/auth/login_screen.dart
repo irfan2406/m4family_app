@@ -690,13 +690,19 @@ class _PremiumButton extends StatelessWidget {
               size: 20,
             ),
             const SizedBox(width: 16),
-            Text(
-              label,
-              style: GoogleFonts.gelasio(
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-                color: isPrimary ? const Color(0xFF0C312B) : Colors.white,
-                letterSpacing: 2,
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  label,
+                  style: GoogleFonts.gelasio(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: isPrimary ? const Color(0xFF0C312B) : Colors.white,
+                    letterSpacing: 2,
+                  ),
+                ),
               ),
             ),
           ],

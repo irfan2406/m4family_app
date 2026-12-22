@@ -11,6 +11,8 @@ import 'package:m4_mobile/presentation/providers/my_custom_views_provider.dart';
 import 'package:m4_mobile/presentation/widgets/flat_locked_dialog.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_dialogs.dart';
 import 'package:m4_mobile/core/utils/selection_display.dart';
+import 'package:m4_mobile/presentation/widgets/min_tap_area.dart';
+import 'package:m4_mobile/presentation/widgets/shell_back.dart';
 
 // Web parity: the Portfolio Suite uses an orange accent (title highlight,
 // active tab, section icons) instead of the neutral foreground colour.
@@ -73,14 +75,17 @@ class _MyCustomViewsScreenState extends ConsumerState<MyCustomViewsScreen> {
       backgroundColor: Theme.of(context).colorScheme.surface.withOpacity(0.8),
       surfaceTintColor: Colors.transparent,
       leadingWidth: 60,
+      // A 48dp tap area round the same 40dp box (the slot is 60 wide).
       leading: Center(
-        child: GestureDetector(
+        child: MinTapArea(
+          label: 'Back',
           // Pushed (from profile / menu) → pop the route; if it's shown as a
           // shell tab instead, fall back to switching to the Profile tab.
           onTap: () {
             if (context.canPop()) {
               context.pop();
-            } else {
+            } else if (!ShellBackScope.goBack(context)) {
+              // A tab: back to the page it was opened from.
               ref.read(navigationProvider.notifier).state = 3;
             }
           },
@@ -271,13 +276,19 @@ class _MyCustomViewsScreenState extends ConsumerState<MyCustomViewsScreen> {
                     color: _kPortfolioOrange,
                   ),
                   const SizedBox(width: 12),
-                  Text(
-                    'ASSET CUSTOMIZATION STATUS',
-                    style: GoogleFonts.gelasio(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 2,
-                      color: foreground.withOpacity(0.6),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'ASSET CUSTOMIZATION STATUS',
+                        style: GoogleFonts.gelasio(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 2,
+                          color: foreground.withOpacity(0.6),
+                        ),
+                      ),
                     ),
                   ),
                 ],

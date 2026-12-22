@@ -227,12 +227,18 @@ class _InvestorLoginScreenState extends ConsumerState<InvestorLoginScreen> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'ACCESS INVESTOR HUB',
-                  style: GoogleFonts.gelasio(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 12,
-                    letterSpacing: 1.5,
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'ACCESS INVESTOR HUB',
+                      style: GoogleFonts.gelasio(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12,
+                        letterSpacing: 1.5,
+                      ),
+                    ),
                   ),
                 ),
                 Container(
@@ -257,13 +263,19 @@ class _InvestorLoginScreenState extends ConsumerState<InvestorLoginScreen> {
               color: _amber.withValues(alpha: 0.6),
             ),
             const SizedBox(width: 8),
-            Text(
-              'INSTITUTIONAL GRADE SECURITY',
-              style: GoogleFonts.gelasio(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                color: Colors.white70,
-                letterSpacing: 2.5,
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.center,
+                child: Text(
+                  'INSTITUTIONAL GRADE SECURITY',
+                  style: GoogleFonts.gelasio(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white70,
+                    letterSpacing: 2.5,
+                  ),
+                ),
               ),
             ),
           ],

@@ -8,7 +8,8 @@ import 'package:m4_mobile/presentation/widgets/ios/liquid_glass.dart';
 ///
 /// One shared button so size, colour and behaviour are identical everywhere in
 /// both light and dark mode:
-///   • 56 × 36 tap target, no filled pill (transparent — no white/black box)
+///   • 56 × 48 tap target (48 = the finger-size minimum), no filled pill
+///     (transparent — no white/black box, so the taller area is invisible)
 ///   • centred [LucideIcons.menu] hamburger, size 24
 ///   • icon colour follows the surface via `colorScheme.onSurface`, so it is
 ///     white on the deep-green showcase screens and forest-green on cream
@@ -54,7 +55,7 @@ class SideMenuButton extends StatelessWidget {
           },
       child: Container(
         width: 56,
-        height: 36,
+        height: 48,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: Colors.transparent,
@@ -112,9 +113,10 @@ class _GlassMenuButtonState extends State<_GlassMenuButton> {
         onTapUp: (_) => _press(false),
         onTapCancel: () => _press(false),
         onTap: widget.onTap,
+        // 48 tall: the finger-size minimum; the glass capsule stays 36.
         child: SizedBox(
           width: 56,
-          height: 36,
+          height: 48,
           child: Center(
             child: AnimatedOpacity(
               opacity: _pressed ? 0.5 : 1,

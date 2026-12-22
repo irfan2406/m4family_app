@@ -57,7 +57,11 @@ class _FakeApi extends ApiClient {
   }
 
   @override
-  Future<Response> getCmsPage(String slug, {String portal = 'guest'}) async {
+  Future<Response> getCmsPage(
+    String slug, {
+    String portal = 'guest',
+    String? ifNoneMatch,
+  }) async {
     calls++;
     return Response(
       requestOptions: RequestOptions(path: '/api/cms/$slug'),

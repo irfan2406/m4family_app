@@ -264,23 +264,29 @@ class _CpHubNetworkScreenState extends ConsumerState<CpHubNetworkScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        children: [
-                          const Icon(
-                            LucideIcons.users,
-                            size: 16,
-                            color: purple,
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Row(
+                            children: [
+                              const Icon(
+                                LucideIcons.users,
+                                size: 16,
+                                color: purple,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Member Spotlight',
+                                style: GoogleFonts.inter(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 0.2,
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Member Spotlight',
-                            style: GoogleFonts.inter(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 0.2,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                       TextButton(
                         onPressed: () => context.push('/cp/referral'),

@@ -12,6 +12,7 @@ import 'package:m4_mobile/presentation/providers/cp_shell_provider.dart';
 import 'package:m4_mobile/presentation/screens/cp/cp_tracker_leads_screen.dart';
 
 import 'package:m4_mobile/presentation/widgets/cp_sidebar_menu.dart';
+import 'package:m4_mobile/presentation/widgets/shell_back.dart';
 
 /// Web `/cp/tracker` — `GET /api/cp/tracker`, leads for visits, pipeline cards.
 class CpTrackerScreen extends ConsumerStatefulWidget {
@@ -268,7 +269,8 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen>
                 onPressed: () {
                   if (Navigator.of(context).canPop()) {
                     Navigator.of(context).pop();
-                  } else {
+                  } else if (!ShellBackScope.goBack(context)) {
+                    // A tab: back to the page it was opened from.
                     context.go('/home');
                     ref.read(cpNavigationIndexProvider.notifier).state = 0;
                   }
@@ -283,22 +285,28 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen>
               ),
             ],
           ),
-          Column(
-            children: [
-              Row(
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.center,
+              child: Column(
                 children: [
-                  Text(
-                    'SUCCESS PIPELINE',
-                    style: GoogleFonts.gelasio(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: scheme.onSurface,
-                      letterSpacing: 1.5,
-                    ),
+                  Row(
+                    children: [
+                      Text(
+                        'SUCCESS PIPELINE',
+                        style: GoogleFonts.gelasio(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: scheme.onSurface,
+                          letterSpacing: 1.5,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
-            ],
+            ),
           ),
           IconButton(
             onPressed: () => context.push('/cp/profile/settings'),
@@ -1099,31 +1107,39 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen>
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Icon(LucideIcons.activity, size: 20, color: scheme.onSurface),
-              Row(
-                children: [
-                  IconButton(
-                    onPressed: () => setState(
-                      () => _month = DateTime(_month.year, _month.month - 1),
-                    ),
-                    icon: const Icon(LucideIcons.chevronLeft, size: 18),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Row(
+                    children: [
+                      IconButton(
+                        onPressed: () => setState(
+                          () =>
+                              _month = DateTime(_month.year, _month.month - 1),
+                        ),
+                        icon: const Icon(LucideIcons.chevronLeft, size: 18),
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        DateFormat('MMM yyyy').format(_month).toUpperCase(),
+                        style: GoogleFonts.gelasio(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 2,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      IconButton(
+                        onPressed: () => setState(
+                          () =>
+                              _month = DateTime(_month.year, _month.month + 1),
+                        ),
+                        icon: const Icon(LucideIcons.chevronRight, size: 18),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  Text(
-                    DateFormat('MMM yyyy').format(_month).toUpperCase(),
-                    style: GoogleFonts.gelasio(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 2,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  IconButton(
-                    onPressed: () => setState(
-                      () => _month = DateTime(_month.year, _month.month + 1),
-                    ),
-                    icon: const Icon(LucideIcons.chevronRight, size: 18),
-                  ),
-                ],
+                ),
               ),
             ],
           ),

@@ -9,6 +9,7 @@ import 'package:m4_mobile/presentation/providers/selection_logs_provider.dart';
 import 'package:m4_mobile/presentation/providers/custom_views_provider.dart';
 import 'package:m4_mobile/presentation/widgets/main_shell.dart';
 import 'package:m4_mobile/core/utils/selection_display.dart';
+import 'package:m4_mobile/presentation/widgets/shell_back.dart';
 
 // Category-specific icons for spec items (mirrors web IconMap).
 const Map<String, IconData> _kSpecIconMap = {
@@ -114,7 +115,8 @@ class _SelectionLogsScreenState extends ConsumerState<SelectionLogsScreen> {
             onTap: () {
               if (Navigator.canPop(context)) {
                 Navigator.pop(context);
-              } else {
+              } else if (!ShellBackScope.goBack(context)) {
+                // A tab: back to the page it was opened from.
                 final prevIndex = ref.read(previousNavigationProvider);
                 ref.read(navigationProvider.notifier).state = prevIndex;
               }
@@ -201,22 +203,34 @@ class _SelectionLogsScreenState extends ConsumerState<SelectionLogsScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            'SELECTION AUDIT',
-            style: GoogleFonts.gelasio(
-              fontSize: 9,
-              fontWeight: FontWeight.w700,
-              color: foreground.withOpacity(0.72),
-              letterSpacing: 2,
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'SELECTION AUDIT',
+                style: GoogleFonts.gelasio(
+                  fontSize: 9,
+                  fontWeight: FontWeight.w700,
+                  color: foreground.withOpacity(0.72),
+                  letterSpacing: 2,
+                ),
+              ),
             ),
           ),
-          Text(
-            '$count LOGS RETRIEVED',
-            style: GoogleFonts.inter(
-              fontSize: 9,
-              fontWeight: FontWeight.w600,
-              color: foreground.withOpacity(0.72),
-              letterSpacing: 1,
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Text(
+                '$count LOGS RETRIEVED',
+                style: GoogleFonts.inter(
+                  fontSize: 9,
+                  fontWeight: FontWeight.w600,
+                  color: foreground.withOpacity(0.72),
+                  letterSpacing: 1,
+                ),
+              ),
             ),
           ),
         ],

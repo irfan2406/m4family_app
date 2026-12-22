@@ -80,6 +80,7 @@ class _JobApplyScreenState extends ConsumerState<JobApplyScreen> {
       final uploadResponse = await apiClient.uploadResume(
         _resumeFile!.path,
         fileName,
+        fullName: _fullNameController.text.trim(),
       );
       if (uploadResponse.data['status'] == true) {
         resumeUrl = uploadResponse.data['data']['resumeUrl'];

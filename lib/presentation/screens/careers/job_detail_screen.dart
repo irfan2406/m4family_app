@@ -369,7 +369,13 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
       ),
       bottomSheet: Container(
         color: Theme.of(context).scaffoldBackgroundColor,
-        padding: const EdgeInsets.fromLTRB(24, 16, 24, 40),
+        // + the phone's Back / Home / Recent bar, so APPLY is never under it.
+        padding: EdgeInsets.fromLTRB(
+          24,
+          16,
+          24,
+          40 + MediaQuery.paddingOf(context).bottom,
+        ),
         child: SizedBox(
           width: double.infinity,
           height: 64,

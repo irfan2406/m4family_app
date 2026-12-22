@@ -363,13 +363,19 @@ class _PrimaryButton extends StatelessWidget {
             children: [
               Icon(icon, size: 16, color: fg),
               const SizedBox(width: 8),
-              Text(
-                label,
-                style: GoogleFonts.gelasio(
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  color: fg,
-                  letterSpacing: 1.5,
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    label,
+                    style: GoogleFonts.gelasio(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: fg,
+                      letterSpacing: 1.5,
+                    ),
+                  ),
                 ),
               ),
             ],

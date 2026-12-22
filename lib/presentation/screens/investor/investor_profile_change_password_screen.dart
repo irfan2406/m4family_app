@@ -477,12 +477,14 @@ class _InvestorProfileChangePasswordScreenState
                   ),
                 ),
           const SizedBox(width: 8),
-          Text(
-            label,
-            style: GoogleFonts.inter(
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              color: met ? green : muted,
+          Flexible(
+            child: Text(
+              label,
+              style: GoogleFonts.inter(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                color: met ? green : muted,
+              ),
             ),
           ),
         ],

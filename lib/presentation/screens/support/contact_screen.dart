@@ -12,6 +12,7 @@ import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:m4_mobile/presentation/widgets/portal_bottom_nav.dart';
+import 'package:m4_mobile/presentation/widgets/nav_auto_hide.dart';
 
 /// Web `/contact` (`app/(user)/contact/page.tsx`) — "M4 Family Developments /
 /// Get in touch with us": a gradient intro + contact form (name/email/phone/
@@ -179,87 +180,93 @@ class _ContactScreenState extends ConsumerState<ContactScreen> {
                 'https://maps.google.com/?q=M4+Aura+Heights')
             .toString();
 
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      extendBody: true,
-      // As a tab this screen sits inside the shell's Scaffold, which already
-      // shrinks its body for the keyboard. Resizing here as well subtracted the
-      // keyboard height a second time, leaving a keyboard-sized empty band
-      // between the form and the keys. Only resize when pushed standalone,
-      // where this is the only Scaffold.
-      resizeToAvoidBottomInset: !widget.embedded,
-      drawer: widget.embedded ? null : const ConditionalDrawer(),
-      // Own nav pill ONLY when pushed standalone (from the menu). As a tab
-      // inside GuestMainShell the shell already draws one — rendering both
-      // stacked two navigation bars on top of each other.
-      // The portal's own nav: this used to be the customer pill whatever
-      // portal opened the screen. Embedded as a shell tab it still draws none.
-      bottomNavigationBar: widget.embedded ? null : const PortalBottomNav(),
-      body: _isLoading
-          ? Center(
-              child: CircularProgressIndicator.adaptive(
-                valueColor: AlwaysStoppedAnimation<Color>(
-                  isDark ? Colors.white24 : Colors.black12,
+    return NavAutoHideScope(
+      child: Scaffold(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        extendBody: true,
+        // As a tab this screen sits inside the shell's Scaffold, which already
+        // shrinks its body for the keyboard. Resizing here as well subtracted the
+        // keyboard height a second time, leaving a keyboard-sized empty band
+        // between the form and the keys. Only resize when pushed standalone,
+        // where this is the only Scaffold.
+        resizeToAvoidBottomInset: !widget.embedded,
+        drawer: widget.embedded ? null : const ConditionalDrawer(),
+        // Own nav pill ONLY when pushed standalone (from the menu). As a tab
+        // inside GuestMainShell the shell already draws one — rendering both
+        // stacked two navigation bars on top of each other.
+        // The portal's own nav: this used to be the customer pill whatever
+        // portal opened the screen. Embedded as a shell tab it still draws none.
+        bottomNavigationBar: widget.embedded ? null : const PortalBottomNav(),
+        body: _isLoading
+            ? Center(
+                child: CircularProgressIndicator.adaptive(
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    isDark ? Colors.white24 : Colors.black12,
+                  ),
+                ),
+              )
+            : SafeArea(
+                bottom: false,
+                child: SingleChildScrollView(
+                  // With the keyboard up the floating nav is hidden, so the
+                  // 120px reserved for it turns into dead space between the last
+                  // field and the keyboard. Collapse it to a small gutter.
+                  padding: EdgeInsets.fromLTRB(
+                    40,
+                    8,
+                    40,
+                    MediaQuery.of(context).viewInsets.bottom > 0 ? 24 : 120,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildHeader(isDark),
+                      const SizedBox(height: 28),
+                      // Web parity: "GET IN TOUCH WITH US" intro + contact form.
+                      _buildIntro(isDark),
+                      const SizedBox(height: 32),
+                      _buildContactForm(isDark),
+                      const SizedBox(height: 48),
+                      // CONTACT INFORMATION — plain black heading (no gradient).
+                      Text(
+                        'CONTACT INFORMATION',
+                        style: GoogleFonts.gelasio(
+                          color: isDark
+                              ? Colors.white
+                              : const Color(0xFF0C312B),
+                          fontSize: 22,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.5,
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      _buildContactInfo(
+                        contactEmail,
+                        contactPhone,
+                        contactAddress,
+                        mapsUrl,
+                        isDark,
+                      ),
+                      const SizedBox(height: 44),
+                      // OUR HEAD OFFICE — plain black heading (no gradient).
+                      Text(
+                        'OUR HEAD OFFICE',
+                        style: GoogleFonts.gelasio(
+                          color: isDark
+                              ? Colors.white
+                              : const Color(0xFF0C312B),
+                          fontSize: 22,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.5,
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      _buildMapSection(mapConfig, isDark),
+                    ],
+                  ),
                 ),
               ),
-            )
-          : SafeArea(
-              bottom: false,
-              child: SingleChildScrollView(
-                // With the keyboard up the floating nav is hidden, so the
-                // 120px reserved for it turns into dead space between the last
-                // field and the keyboard. Collapse it to a small gutter.
-                padding: EdgeInsets.fromLTRB(
-                  40,
-                  8,
-                  40,
-                  MediaQuery.of(context).viewInsets.bottom > 0 ? 24 : 120,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildHeader(isDark),
-                    const SizedBox(height: 28),
-                    // Web parity: "GET IN TOUCH WITH US" intro + contact form.
-                    _buildIntro(isDark),
-                    const SizedBox(height: 32),
-                    _buildContactForm(isDark),
-                    const SizedBox(height: 48),
-                    // CONTACT INFORMATION — plain black heading (no gradient).
-                    Text(
-                      'CONTACT INFORMATION',
-                      style: GoogleFonts.gelasio(
-                        color: isDark ? Colors.white : const Color(0xFF0C312B),
-                        fontSize: 22,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.5,
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    _buildContactInfo(
-                      contactEmail,
-                      contactPhone,
-                      contactAddress,
-                      mapsUrl,
-                      isDark,
-                    ),
-                    const SizedBox(height: 44),
-                    // OUR HEAD OFFICE — plain black heading (no gradient).
-                    Text(
-                      'OUR HEAD OFFICE',
-                      style: GoogleFonts.gelasio(
-                        color: isDark ? Colors.white : const Color(0xFF0C312B),
-                        fontSize: 22,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.5,
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    _buildMapSection(mapConfig, isDark),
-                  ],
-                ),
-              ),
-            ),
+      ),
     );
   }
 
@@ -267,21 +274,26 @@ class _ContactScreenState extends ConsumerState<ContactScreen> {
   Widget _buildHeader(bool isDark) {
     return Row(
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'M4 FAMILY',
-              style: GoogleFonts.gelasio(
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-                color: isDark ? Colors.white : const Color(0xFF0C312B),
-                letterSpacing: -0.3,
-              ),
+        Expanded(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'M4 FAMILY',
+                  style: GoogleFonts.gelasio(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: isDark ? Colors.white : const Color(0xFF0C312B),
+                    letterSpacing: -0.3,
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
-        const Spacer(),
         const SideMenuButton(),
       ],
     ).animate().fadeIn().slideX(begin: -0.1);

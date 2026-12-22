@@ -5,6 +5,8 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:m4_mobile/presentation/screens/support/contact_screen.dart';
 import 'package:m4_mobile/presentation/widgets/portal_bottom_nav.dart';
+import 'package:m4_mobile/presentation/widgets/nav_auto_hide.dart';
+import 'package:m4_mobile/presentation/widgets/min_tap_area.dart';
 
 /// Web `/cp/support/help-center` (`app/(cp)/cp/support/help-center/page.tsx`) —
 /// "Support Index / FAQ & Governance": circular back button + title, search,
@@ -74,27 +76,29 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      extendBody: true,
-      // The portal's own nav: this used to be the customer pill whatever
-      // portal opened the screen.
-      bottomNavigationBar: const PortalBottomNav(),
-      body: SafeArea(
-        bottom: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 120),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildHeader(),
-              const SizedBox(height: 32),
-              _buildSearchBar(),
-              const SizedBox(height: 40),
-              _buildFAQSection(),
-              const SizedBox(height: 40),
-              _buildNeedHelpSection(),
-            ],
+    return NavAutoHideScope(
+      child: Scaffold(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        extendBody: true,
+        // The portal's own nav: this used to be the customer pill whatever
+        // portal opened the screen.
+        bottomNavigationBar: const PortalBottomNav(),
+        body: SafeArea(
+          bottom: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 120),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildHeader(),
+                const SizedBox(height: 32),
+                _buildSearchBar(),
+                const SizedBox(height: 40),
+                _buildFAQSection(),
+                const SizedBox(height: 40),
+                _buildNeedHelpSection(),
+              ],
+            ),
           ),
         ),
       ),
@@ -107,40 +111,48 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
     final scheme = Theme.of(context).colorScheme;
     return Row(
       children: [
-        GestureDetector(
-          onTap: () => Navigator.pop(context),
-          child: Container(
-            width: 40,
-            height: 40,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: scheme.surface,
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: scheme.outlineVariant.withValues(alpha: 0.5),
+        // A 48dp tap area round the same 40dp circle, pulled back 4 so the
+        // circle stays where it was.
+        Transform.translate(
+          offset: const Offset(-4, 0),
+          child: MinTapArea(
+            label: 'Back',
+            onTap: () => Navigator.pop(context),
+            child: Container(
+              width: 40,
+              height: 40,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: scheme.surface,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: scheme.outlineVariant.withValues(alpha: 0.5),
+                ),
               ),
-            ),
-            child: Icon(
-              LucideIcons.arrowLeft,
-              size: 16,
-              color: scheme.onSurface,
+              child: Icon(
+                LucideIcons.arrowLeft,
+                size: 16,
+                color: scheme.onSurface,
+              ),
             ),
           ),
         ),
-        const SizedBox(width: 16),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'SUPPORT INDEX',
-              style: GoogleFonts.gelasio(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: scheme.onSurface,
-                letterSpacing: 1,
+        const SizedBox(width: 8),
+        Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'SUPPORT INDEX',
+                style: GoogleFonts.gelasio(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: scheme.onSurface,
+                  letterSpacing: 1,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ],
     ).animate().fadeIn().slideX(begin: -0.1);

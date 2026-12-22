@@ -35,6 +35,7 @@ import 'package:m4_mobile/presentation/widgets/cp_bottom_nav.dart';
 import 'package:m4_mobile/presentation/widgets/luxury_amenity_icon.dart';
 import 'package:m4_mobile/presentation/widgets/wheel_date_time_picker.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_sheets.dart';
+import 'package:m4_mobile/presentation/widgets/hero_status_bar.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -746,7 +747,7 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
           color: isDark ? const Color(0xFF141B3A) : const Color(0xFFF4EFE3),
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         ),
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+        padding: dateSheetPadding(sheetCtx),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1047,7 +1048,10 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
       ),
       body: Stack(
         children: [
-          CustomScrollView(
+          // Readable time/battery icons once the photo scrolls away.
+          HeroStatusBar(
+            pageColor: scheme.surface,
+            child: CustomScrollView(
             slivers: [
               SliverToBoxAdapter(
                 child: Stack(
@@ -1365,6 +1369,7 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
               ),
             ],
           ),
+          ),
           if (_leadOpen) _videoCallSheet(scheme),
         ],
       ),
@@ -1610,13 +1615,19 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
       children: [
         Container(width: 24, height: 1, color: accent),
         const SizedBox(width: 10),
-        Text(
-          title.toUpperCase(),
-          style: GoogleFonts.gelasio(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 3,
-            color: scheme.onSurface,
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              title.toUpperCase(),
+              style: GoogleFonts.gelasio(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 3,
+                color: scheme.onSurface,
+              ),
+            ),
           ),
         ),
       ],

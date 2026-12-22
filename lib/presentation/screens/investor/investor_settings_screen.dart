@@ -687,13 +687,19 @@ class _InvestorSettingsScreenState
                 color: Color(0xFFC65B46),
               ),
               const SizedBox(width: 8),
-              Text(
-                'SIGN OUT ON ALL DEVICES',
-                style: GoogleFonts.gelasio(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: const Color(0xFFC65B46),
-                  letterSpacing: 2,
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.center,
+                  child: Text(
+                    'SIGN OUT ON ALL DEVICES',
+                    style: GoogleFonts.gelasio(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFFC65B46),
+                      letterSpacing: 2,
+                    ),
+                  ),
                 ),
               ),
             ],

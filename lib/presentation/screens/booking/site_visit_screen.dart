@@ -107,7 +107,7 @@ class _SiteVisitScreenState extends ConsumerState<SiteVisitScreen> {
           color: isDark ? const Color(0xFF141B3A) : const Color(0xFFF4EFE3),
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         ),
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+        padding: dateSheetPadding(sheetCtx),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -498,7 +498,15 @@ class _SiteVisitScreenState extends ConsumerState<SiteVisitScreen> {
                       ),
                       child: DropdownButtonHideUnderline(
                         child: DropdownButton<String>(
-                          value: _selectedProjectId,
+                          // Only a property that is in the list (opened
+                          // without one, or one since removed: none).
+                          value:
+                              projects.any(
+                                (p) =>
+                                    p['_id']?.toString() == _selectedProjectId,
+                              )
+                              ? _selectedProjectId
+                              : null,
                           isExpanded: true,
                           icon: Icon(
                             LucideIcons.chevronDown,

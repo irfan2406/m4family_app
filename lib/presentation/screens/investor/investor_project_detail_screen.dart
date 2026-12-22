@@ -35,6 +35,8 @@ import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 import 'package:m4_mobile/presentation/widgets/luxury_amenity_icon.dart';
 import 'package:m4_mobile/presentation/widgets/wheel_date_time_picker.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_sheets.dart';
+import 'package:m4_mobile/presentation/widgets/hero_status_bar.dart';
+import 'package:m4_mobile/presentation/widgets/m4_map_view.dart';
 
 /// Decoded base64 image bytes, keyed by the raw `data:` URI, so a large hero
 /// image (the backend stores heroes as multi-MB base64) is decoded once instead
@@ -388,7 +390,12 @@ class _InvestorProjectDetailScreenState
 
           return Container(
             padding: EdgeInsets.only(
-              bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 20,
+              // + the phone's Back / Home / Recent bar, so the request
+              // button never ends right on top of it.
+              bottom:
+                  MediaQuery.of(sheetContext).viewInsets.bottom +
+                  20 +
+                  MediaQuery.paddingOf(sheetContext).bottom,
             ),
             constraints: BoxConstraints(
               maxHeight: MediaQuery.of(sheetContext).size.height * 0.9,
@@ -1008,7 +1015,10 @@ class _InvestorProjectDetailScreenState
     final project = _project!;
     return Scaffold(
       backgroundColor: bg,
-      body: SingleChildScrollView(
+      // Readable time/battery icons once the photo scrolls away.
+      body: HeroStatusBar(
+        pageColor: bg,
+        child: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1039,12 +1049,13 @@ class _InvestorProjectDetailScreenState
             const SizedBox(height: 32),
             _buildPaymentPlansSection(isDark),
             const SizedBox(height: 32),
-            _buildInvestSection(project, isDark),
-            const SizedBox(height: 32),
+            // No CONTACT card (READY TO INVEST? / INVEST IN THIS PROPERTY NOW):
+            // removed at the user's request (Dec 22). Do not add it back.
             _buildLocationSection(project, isDark),
             const SizedBox(height: 100),
           ],
         ),
+      ),
       ),
     );
   }
@@ -2252,119 +2263,15 @@ class _InvestorProjectDetailScreenState
     );
   }
 
-  Widget _buildInvestSection(Map<String, dynamic> project, bool isDark) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _sectionHeader('Contact', isDark),
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.03)
-                  : const Color(0xFFF4EFE3),
-              borderRadius: BorderRadius.circular(28),
-              border: Border.all(
-                color: isDark
-                    ? Colors.white.withValues(alpha: 0.08)
-                    : Colors.black.withValues(alpha: 0.06),
-              ),
-              boxShadow: isDark
-                  ? []
-                  : [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.05),
-                        blurRadius: 20,
-                        offset: const Offset(0, 10),
-                      ),
-                    ],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'READY TO INVEST?',
-                            style: GoogleFonts.inter(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: isDark
-                                  ? Colors.white
-                                  : const Color(0xFF155A4F),
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'CONNECT WITH OUR WEALTH ADVISORS',
-                            style: GoogleFonts.inter(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                              color: isDark
-                                  ? Colors.white38
-                                  : const Color(0xFF155A4F),
-                              letterSpacing: 1,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    _RoundIcon(
-                      icon: LucideIcons.phone,
-                      isDark: isDark,
-                      onTap: () => _openInquiry('General'),
-                    ),
-                    const SizedBox(width: 10),
-                    _RoundIcon(
-                      icon: LucideIcons.messageCircle,
-                      isDark: isDark,
-                      onTap: () => _openInquiry('General'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                GestureDetector(
-                  onTap: () => _openInquiry('General'),
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(vertical: 20),
-                    decoration: BoxDecoration(
-                      color: isDark ? Colors.white : const Color(0xFF0C312B),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Center(
-                      child: Text(
-                        'INVEST IN THIS PROPERTY NOW',
-                        style: GoogleFonts.gelasio(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: isDark
-                              ? const Color(0xFF0C312B)
-                              : const Color(0xFFF4EFE3),
-                          letterSpacing: 2,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildLocationSection(Map<String, dynamic> project, bool isDark) {
-    final locName = _locationLabel(project);
+    // The live map, as in the other portals (shared M4MapView). This page
+    // used to show only a drawn map icon with a VIEW ON MAPS pill, so no map
+    // ever loaded here.
+    final label = _locationLabel(project).trim();
+    const notGiven = {'', 'na', 'n/a', 'none'};
+    final locName = notGiven.contains(label.toLowerCase())
+        ? 'Mazgaon, Mumbai'
+        : label;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24),
       child: Column(
@@ -2372,93 +2279,10 @@ class _InvestorProjectDetailScreenState
         children: [
           _sectionHeader('Location', isDark),
           const SizedBox(height: 24),
-          GestureDetector(
-            onTap: () => _openUrl(
+          M4MapView(
+            query: locName,
+            onOpen: () => _openUrl(
               'https://www.google.com/maps?q=${Uri.encodeComponent(locName)}',
-            ),
-            child: Container(
-              height: 220,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: isDark
-                    ? Colors.white.withValues(alpha: 0.03)
-                    : const Color(0xFFF4EFE3),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: isDark
-                      ? Colors.white.withValues(alpha: 0.08)
-                      : Colors.black.withValues(alpha: 0.06),
-                ),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(20),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    // Branded map placeholder (no stock photo): a subtle
-                    // gradient panel with a faint pin motif behind the pill.
-                    Container(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: isDark
-                              ? const [Color(0xFF141B3A), Color(0xFF0B1024)]
-                              : const [Color(0xFFEDE7D8), Color(0xFFDCD3BE)],
-                        ),
-                      ),
-                      child: Center(
-                        child: Icon(
-                          LucideIcons.map,
-                          size: 56,
-                          color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                              .withValues(alpha: 0.12),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      bottom: 20,
-                      right: 20,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isDark
-                              ? const Color(0xFF141B3A)
-                              : Colors.white.withValues(alpha: 0.9),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              LucideIcons.mapPin,
-                              color: isDark
-                                  ? Colors.white
-                                  : const Color(0xFF0C312B),
-                              size: 12,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              'VIEW ON MAPS',
-                              style: GoogleFonts.inter(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
-                                color: isDark
-                                    ? Colors.white
-                                    : const Color(0xFF155A4F),
-                                letterSpacing: 1,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             ),
           ),
         ],
@@ -2476,13 +2300,19 @@ class _InvestorProjectDetailScreenState
           color: isDark ? Colors.white : const Color(0xFF0C312B),
         ),
         const SizedBox(width: 16),
-        Text(
-          title.toUpperCase(),
-          style: GoogleFonts.gelasio(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: isDark ? Colors.white : const Color(0xFF0C312B),
-            letterSpacing: 4,
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              title.toUpperCase(),
+              style: GoogleFonts.gelasio(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: isDark ? Colors.white : const Color(0xFF0C312B),
+                letterSpacing: 4,
+              ),
+            ),
           ),
         ),
       ],
@@ -3028,44 +2858,6 @@ class _WalkthroughCard extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _RoundIcon extends StatelessWidget {
-  final IconData icon;
-  final bool isDark;
-  final VoidCallback onTap;
-  const _RoundIcon({
-    required this.icon,
-    required this.isDark,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 44,
-        height: 44,
-        decoration: BoxDecoration(
-          color: isDark
-              ? Colors.white.withValues(alpha: 0.05)
-              : const Color(0xFFF4EFE3),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.08)
-                : Colors.black.withValues(alpha: 0.06),
-          ),
-        ),
-        child: Icon(
-          icon,
-          size: 18,
-          color: isDark ? Colors.white : const Color(0xFF0C312B),
-        ),
       ),
     );
   }

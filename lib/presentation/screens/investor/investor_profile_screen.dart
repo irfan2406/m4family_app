@@ -10,6 +10,8 @@ import 'package:m4_mobile/core/theme/app_theme.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/providers/investor_shell_provider.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_dialogs.dart';
+import 'package:m4_mobile/presentation/widgets/nav_auto_hide.dart';
+import 'package:m4_mobile/presentation/widgets/shell_back.dart';
 
 /// Investor profile — parity with web `app/investor/profile/page.tsx`
 /// (profile card, points, property services, referral, logout). Follows M4 conventions.
@@ -118,7 +120,9 @@ class _InvestorProfileScreenState extends ConsumerState<InvestorProfileScreen> {
         // the screen. Trailing padding keeps the last item reachable.
         bottom: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 96),
+          // Clears the floating bar on every phone (a fixed 96 left LOG OUT
+          // under it on phones with a taller button area).
+          padding: EdgeInsets.fromLTRB(24, 8, 24, navBarClearance(context)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -128,13 +132,17 @@ class _InvestorProfileScreenState extends ConsumerState<InvestorProfileScreen> {
                     color: textPrimary.withValues(alpha: 0.04),
                     borderRadius: BorderRadius.circular(12),
                     child: InkWell(
-                      onTap: () =>
+                      onTap: () {
+                        // A tab: back to the page it was opened from.
+                        if (!ShellBackScope.goBack(context)) {
                           ref
                                   .read(
                                     investorNavigationIndexProvider.notifier,
                                   )
                                   .state =
-                              0,
+                              0;
+                        }
+                      },
                       borderRadius: BorderRadius.circular(12),
                       child: Container(
                         width: 40,
@@ -155,16 +163,21 @@ class _InvestorProfileScreenState extends ConsumerState<InvestorProfileScreen> {
                     ),
                   ),
                   const SizedBox(width: 14),
-                  Text(
-                    'MY PROFILE',
-                    style: GoogleFonts.gelasio(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      color: textPrimary,
-                      letterSpacing: -0.5,
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'MY PROFILE',
+                        style: GoogleFonts.gelasio(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: textPrimary,
+                          letterSpacing: -0.5,
+                        ),
+                      ),
                     ),
                   ),
-                  const Spacer(),
                   Material(
                     color: textPrimary.withValues(alpha: 0.04),
                     borderRadius: BorderRadius.circular(12),
@@ -393,6 +406,8 @@ class _InvestorProfileScreenState extends ConsumerState<InvestorProfileScreen> {
                       const SizedBox(height: 4),
                       Text(
                         phone,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.inter(
                           fontSize: 11,
                           fontWeight: FontWeight.w500,
@@ -437,13 +452,17 @@ class _InvestorProfileScreenState extends ConsumerState<InvestorProfileScreen> {
                           children: [
                             Icon(LucideIcons.calendar, size: 12, color: muted),
                             const SizedBox(width: 6),
-                            Text(
-                              'BORN: $born',
-                              style: GoogleFonts.inter(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
-                                color: textPrimary.withValues(alpha: 0.7),
-                                letterSpacing: 0.8,
+                            Flexible(
+                              child: Text(
+                                'BORN: $born',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.inter(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w500,
+                                  color: textPrimary.withValues(alpha: 0.7),
+                                  letterSpacing: 0.8,
+                                ),
                               ),
                             ),
                           ],

@@ -21,6 +21,7 @@ import 'package:m4_mobile/presentation/widgets/main_shell.dart';
 import 'package:m4_mobile/presentation/widgets/guest_main_shell.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:m4_mobile/presentation/widgets/shell_back.dart';
 
 class CustomViewsScreen extends ConsumerStatefulWidget {
   const CustomViewsScreen({super.key});
@@ -315,8 +316,8 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
                       } else if (Navigator.of(context).canPop()) {
                         // Opened as its own page (from MY PROPERTIES).
                         Navigator.of(context).pop();
-                      } else {
-                        // Return to previous tab contextually
+                      } else if (!ShellBackScope.goBack(context)) {
+                        // A tab: back to the page it was opened from.
                         final prevIndex = ref.read(previousNavigationProvider);
                         ref.read(navigationProvider.notifier).state = prevIndex;
                       }

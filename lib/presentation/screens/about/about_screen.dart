@@ -17,10 +17,12 @@ import 'package:m4_mobile/core/network/api_client.dart';
 import 'package:m4_mobile/presentation/widgets/conditional_drawer.dart';
 import 'package:m4_mobile/presentation/widgets/main_shell.dart';
 import 'package:m4_mobile/presentation/widgets/portal_bottom_nav.dart';
+import 'package:m4_mobile/presentation/widgets/nav_auto_hide.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/widgets/guest_main_shell.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_dialogs.dart';
 import 'package:go_router/go_router.dart';
+import 'package:m4_mobile/presentation/widgets/shell_back.dart';
 
 /// A toast that sits ABOVE an open dialog.
 ///
@@ -306,133 +308,138 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
         },
       );
     }
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      extendBodyBehindAppBar: true,
-      extendBody: true,
-      // Bottom nav — shown only when pushed standalone (from the menu), not
-      // when embedded as a shell tab (the shell provides its own nav).
-      // canPop() alone is not the test: inside the guest shell the navigator
-      // can still pop, so this drew a second pill over the shell's own.
-      bottomNavigationBar: (!widget.embedded && Navigator.of(context).canPop())
-          ? const PortalBottomNav(whoWeAre: true)
-          : null,
-      appBar: AppBar(
-        centerTitle: true,
-        title: Text(
-          'WHO WE ARE',
-          style: GoogleFonts.gelasio(
-            color: isDark ? Colors.white : const Color(0xFF0C312B),
-            fontWeight: FontWeight.bold,
-            fontSize: 14,
-            letterSpacing: 2,
+    return NavAutoHideScope(
+      child: Scaffold(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        extendBodyBehindAppBar: true,
+        extendBody: true,
+        // Bottom nav — shown only when pushed standalone (from the menu), not
+        // when embedded as a shell tab (the shell provides its own nav).
+        // canPop() alone is not the test: inside the guest shell the navigator
+        // can still pop, so this drew a second pill over the shell's own.
+        bottomNavigationBar: (!widget.embedded && Navigator.of(context).canPop())
+            ? const PortalBottomNav(whoWeAre: true)
+            : null,
+        appBar: AppBar(
+          centerTitle: true,
+          title: Text(
+            'WHO WE ARE',
+            style: GoogleFonts.gelasio(
+              color: isDark ? Colors.white : const Color(0xFF0C312B),
+              fontWeight: FontWeight.bold,
+              fontSize: 14,
+              letterSpacing: 2,
+            ),
           ),
-        ),
-        backgroundColor: isDark
-            ? const Color(0xFF0B1026)
-            : Theme.of(context).scaffoldBackgroundColor,
-        flexibleSpace: ClipRRect(
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-            child: Container(color: Colors.transparent),
+          backgroundColor: isDark
+              ? const Color(0xFF0B1026)
+              : Theme.of(context).scaffoldBackgroundColor,
+          flexibleSpace: ClipRRect(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+              child: Container(color: Colors.transparent),
+            ),
           ),
-        ),
-        elevation: 0,
-        leadingWidth: 56,
-        leading: Center(
-          child: Padding(
-            padding: const EdgeInsets.only(left: 12),
-            child: InkWell(
-              onTap: () {
-                final shellIndex = widget.shellIndexProvider;
-                if (widget.embedded && shellIndex != null) {
-                  // A tab of the customer / CP / investor shell: back to that
-                  // portal's Home tab.
-                  ref.read(shellIndex.notifier).state = 0;
-                } else if (Navigator.of(context).canPop()) {
-                  Navigator.pop(context);
-                } else {
-                  ref.read(guestNavigationProvider.notifier).state = 0;
-                }
-              },
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                width: 36,
-                height: 36,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                      .withOpacity(0.05),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
+          elevation: 0,
+          leadingWidth: 56,
+          leading: Center(
+            child: Padding(
+              padding: const EdgeInsets.only(left: 12),
+              child: InkWell(
+                onTap: () {
+                  final shellIndex = widget.shellIndexProvider;
+                  // A tab of a portal: back to the page it was opened from
+                  // (ShellBackScope).
+                  if (widget.embedded && ShellBackScope.goBack(context)) return;
+                  if (widget.embedded && shellIndex != null) {
+                    // A tab of the customer / CP / investor shell: back to that
+                    // portal's Home tab.
+                    ref.read(shellIndex.notifier).state = 0;
+                  } else if (Navigator.of(context).canPop()) {
+                    Navigator.pop(context);
+                  } else {
+                    ref.read(guestNavigationProvider.notifier).state = 0;
+                  }
+                },
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  width: 36,
+                  height: 36,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
                     color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                        .withOpacity(0.08),
+                        .withOpacity(0.05),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: (isDark ? Colors.white : const Color(0xFF0C312B))
+                          .withOpacity(0.08),
+                    ),
+                  ),
+                  child: Icon(
+                    LucideIcons.arrowLeft,
+                    color: isDark ? Colors.white : const Color(0xFF0C312B),
+                    size: 16,
                   ),
                 ),
-                child: Icon(
-                  LucideIcons.arrowLeft,
-                  color: isDark ? Colors.white : const Color(0xFF0C312B),
-                  size: 16,
+              ),
+            ),
+          ),
+          actions: [
+            Builder(
+              builder: (context) => const Center(
+                child: Padding(
+                  padding: EdgeInsets.only(right: 12),
+                  child: SideMenuButton(),
                 ),
               ),
             ),
-          ),
+          ],
         ),
-        actions: [
-          Builder(
-            builder: (context) => const Center(
-              child: Padding(
-                padding: EdgeInsets.only(right: 12),
-                child: SideMenuButton(),
-              ),
-            ),
+        drawer: widget.embedded ? null : const ConditionalDrawer(),
+        body: Container(
+          decoration: BoxDecoration(
+            color: Theme.of(context).scaffoldBackgroundColor,
+            gradient: isDark
+                ? const RadialGradient(
+                    center: Alignment.topCenter,
+                    radius: 2.5,
+                    colors: [Color(0xFF141B3A), Color(0xFF0B1026)],
+                  )
+                : null,
           ),
-        ],
-      ),
-      drawer: widget.embedded ? null : const ConditionalDrawer(),
-      body: Container(
-        decoration: BoxDecoration(
-          color: Theme.of(context).scaffoldBackgroundColor,
-          gradient: isDark
-              ? const RadialGradient(
-                  center: Alignment.topCenter,
-                  radius: 2.5,
-                  colors: [Color(0xFF141B3A), Color(0xFF0B1026)],
-                )
-              : null,
-        ),
-        child: SafeArea(
-          // Edge-to-edge: content runs under the gesture bar so scrolling fills
-          // the screen. Trailing padding keeps the last item reachable.
-          bottom: false,
-          child: Column(
-            children: [
-              _buildStepIndicator(),
-              Expanded(
-                child: _isLoading
-                    ? Center(
-                        child: CircularProgressIndicator.adaptive(
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            isDark ? Colors.white24 : Colors.black12,
+          child: SafeArea(
+            // Edge-to-edge: content runs under the gesture bar so scrolling fills
+            // the screen. Trailing padding keeps the last item reachable.
+            bottom: false,
+            child: Column(
+              children: [
+                _buildStepIndicator(),
+                Expanded(
+                  child: _isLoading
+                      ? Center(
+                          child: CircularProgressIndicator.adaptive(
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              isDark ? Colors.white24 : Colors.black12,
+                            ),
+                          ),
+                        )
+                      : SingleChildScrollView(
+                          controller: _scrollController,
+                          padding: const EdgeInsets.fromLTRB(24, 32, 24, 120),
+                          child: Column(
+                            children: [
+                              AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 400),
+                                child: _getStepContent(),
+                              ),
+                              const SizedBox(height: 32),
+                              _buildNavigationButtons(),
+                            ],
                           ),
                         ),
-                      )
-                    : SingleChildScrollView(
-                        controller: _scrollController,
-                        padding: const EdgeInsets.fromLTRB(24, 32, 24, 120),
-                        child: Column(
-                          children: [
-                            AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 400),
-                              child: _getStepContent(),
-                            ),
-                            const SizedBox(height: 32),
-                            _buildNavigationButtons(),
-                          ],
-                        ),
-                      ),
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

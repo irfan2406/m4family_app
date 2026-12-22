@@ -40,6 +40,8 @@ import 'package:m4_mobile/presentation/screens/booking/booking_start_screen.dart
 import 'package:m4_mobile/presentation/widgets/luxury_amenity_icon.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_dialogs.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_sheets.dart';
+import 'package:m4_mobile/presentation/widgets/status_bar_icons.dart';
+import 'package:m4_mobile/presentation/widgets/min_tap_area.dart';
 
 class ProjectDetailScreen extends ConsumerStatefulWidget {
   final dynamic projectData;
@@ -64,6 +66,12 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen>
   List<dynamic> _inventory = [];
   List<dynamic> _progressPhases = [];
   bool _isLoading = true;
+
+  /// True once the hero photo has scrolled up behind the status bar: the
+  /// phone's clock and battery icons then sit on the cream page, so they
+  /// turn dark and get a cream strip behind them (they stayed white and
+  /// unreadable before).
+  bool _pastHero = false;
 
   /// True while a lead request is in flight (double-tap guard).
   bool _sendingLead = false;
@@ -1517,13 +1525,26 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen>
       );
     }
 
-    return Scaffold(
-      backgroundColor: isDark
-          ? const Color(0xFF141B3A)
-          : const Color(0xFFF4EFE3),
+    final pageColor = isDark
+        ? const Color(0xFF141B3A)
+        : const Color(0xFFF4EFE3);
+    final topInset = MediaQuery.paddingOf(context).top;
+    return StatusBarIcons(
+      background: _pastHero ? pageColor : Colors.black,
+      child: Scaffold(
+      backgroundColor: pageColor,
       body: Stack(
         children: [
-          SingleChildScrollView(
+          NotificationListener<ScrollNotification>(
+            onNotification: (n) {
+              if (n.depth != 0) return false;
+              // The hero is a 16:9 picture the width of the screen.
+              final heroHeight = MediaQuery.sizeOf(context).width * 1080 / 1920;
+              final past = n.metrics.pixels > heroHeight - topInset;
+              if (past != _pastHero) setState(() => _pastHero = past);
+              return false;
+            },
+            child: SingleChildScrollView(
             physics: const BouncingScrollPhysics(),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1618,7 +1639,24 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen>
               ],
             ),
           ),
+          ),
+          // Page-coloured strip behind the status bar once the photo is
+          // gone, so text scrolling up does not run under the clock.
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: topInset,
+            child: IgnorePointer(
+              child: AnimatedOpacity(
+                opacity: _pastHero ? 1 : 0,
+                duration: const Duration(milliseconds: 150),
+                child: ColoredBox(color: pageColor),
+              ),
+            ),
+          ),
         ],
+      ),
       ),
     );
   }
@@ -3779,6 +3817,7 @@ class _VirtualTourCard extends StatelessWidget {
           const SizedBox(width: 8),
           _ScaleButton(
             onTap: onTap,
+            minTapArea: true,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
@@ -3920,6 +3959,7 @@ class _FloorPlanCard extends StatelessWidget {
           );
     return _ScaleButton(
       onTap: enabled ? onTap : null,
+      minTapArea: true,
       child: Opacity(
         opacity: enabled ? 1 : 0.4,
         child: Container(
@@ -3953,10 +3993,15 @@ class _ScaleButton extends StatefulWidget {
   /// actually reads.
   final double pressedOpacity;
 
+  /// Small buttons (VIEW, DOWNLOAD, WATCH VIDEO) set this: the area that
+  /// takes the tap is then at least 48 × 48dp round the same drawing.
+  final bool minTapArea;
+
   const _ScaleButton({
     required this.child,
     this.onTap,
     this.pressedOpacity = 1.0,
+    this.minTapArea = false,
   });
 
   @override
@@ -3968,20 +4013,31 @@ class _ScaleButtonState extends State<_ScaleButton> {
 
   @override
   Widget build(BuildContext context) {
+    Widget visual = AnimatedScale(
+      scale: _isPressed ? 0.95 : 1.0,
+      duration: const Duration(milliseconds: 100),
+      child: AnimatedOpacity(
+        opacity: _isPressed ? widget.pressedOpacity : 1.0,
+        duration: const Duration(milliseconds: 100),
+        child: widget.child,
+      ),
+    );
+    if (widget.minTapArea) {
+      visual = ConstrainedBox(
+        constraints: const BoxConstraints(
+          minWidth: kMinTapSize,
+          minHeight: kMinTapSize,
+        ),
+        child: Center(widthFactor: 1, heightFactor: 1, child: visual),
+      );
+    }
     return GestureDetector(
+      behavior: widget.minTapArea ? HitTestBehavior.opaque : null,
       onTapDown: (_) => setState(() => _isPressed = true),
       onTapUp: (_) => setState(() => _isPressed = false),
       onTapCancel: () => setState(() => _isPressed = false),
       onTap: widget.onTap,
-      child: AnimatedScale(
-        scale: _isPressed ? 0.95 : 1.0,
-        duration: const Duration(milliseconds: 100),
-        child: AnimatedOpacity(
-          opacity: _isPressed ? widget.pressedOpacity : 1.0,
-          duration: const Duration(milliseconds: 100),
-          child: widget.child,
-        ),
-      ),
+      child: visual,
     );
   }
 }
@@ -4323,6 +4379,7 @@ class _MultimediaAssetCard extends StatelessWidget {
                 // Dim while held: the scale alone is not visible on a button
                 // this small, so a tap read as no response at all.
                 pressedOpacity: 0.45,
+                minTapArea: true,
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
@@ -4350,6 +4407,7 @@ class _MultimediaAssetCard extends StatelessWidget {
                 _ScaleButton(
                   onTap: onDownload!,
                   pressedOpacity: 0.45,
+                  minTapArea: true,
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
@@ -4377,6 +4435,7 @@ class _MultimediaAssetCard extends StatelessWidget {
                 _ScaleButton(
                   onTap: onView,
                   pressedOpacity: 0.45,
+                  minTapArea: true,
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,

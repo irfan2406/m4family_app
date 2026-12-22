@@ -13,6 +13,7 @@ import 'package:m4_mobile/presentation/widgets/main_shell.dart';
 import 'package:m4_mobile/presentation/widgets/conditional_drawer.dart';
 import 'package:m4_mobile/presentation/widgets/cp_bottom_nav.dart';
 import 'package:m4_mobile/presentation/providers/cp_shell_provider.dart';
+import 'package:m4_mobile/presentation/widgets/shell_back.dart';
 
 class GuestContentHubScreen extends ConsumerStatefulWidget {
   final String title;
@@ -180,7 +181,7 @@ class _GuestContentHubScreenState extends ConsumerState<GuestContentHubScreen> {
                       onTap: () {
                         if (Navigator.canPop(context)) {
                           Navigator.pop(context);
-                        } else {
+                        } else if (!ShellBackScope.goBack(context)) {
                           ref.read(navigationProvider.notifier).state = 0;
                         }
                       },
@@ -319,41 +320,45 @@ class _GuestContentHubScreenState extends ConsumerState<GuestContentHubScreen> {
 
   Widget _buildEmptyState() {
     final scheme = Theme.of(context).colorScheme;
+    // Scrolls when a small phone with large text cannot fit it all.
     return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(30),
-            decoration: BoxDecoration(
-              color: scheme.onSurface.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(20),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(30),
+              decoration: BoxDecoration(
+                color: scheme.onSurface.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Icon(_getIcon(), size: 40, color: scheme.onSurface),
             ),
-            child: Icon(_getIcon(), size: 40, color: scheme.onSurface),
-          ),
-          const SizedBox(height: 25),
-          Text(
-            'NO ${widget.contentType.toUpperCase()} POSTS FOUND',
-            style: GoogleFonts.inter(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: scheme.onSurface,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 40),
-            child: Text(
-              "We're working on something amazing. Check back soon for fresh updates from our content hub.",
-              textAlign: TextAlign.center,
+            const SizedBox(height: 25),
+            Text(
+              'NO ${widget.contentType.toUpperCase()} POSTS FOUND',
               style: GoogleFonts.inter(
-                fontSize: 13,
-                color: scheme.onSurface.withOpacity(0.68),
-                height: 1.5,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: scheme.onSurface,
               ),
             ),
-          ),
-        ],
+            const SizedBox(height: 10),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 40),
+              child: Text(
+                "We're working on something amazing. Check back soon for fresh updates from our content hub.",
+                textAlign: TextAlign.center,
+                style: GoogleFonts.inter(
+                  fontSize: 13,
+                  color: scheme.onSurface.withOpacity(0.68),
+                  height: 1.5,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

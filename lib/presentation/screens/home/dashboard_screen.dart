@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:m4_mobile/core/utils/load_retry.dart';
 import 'package:m4_mobile/core/utils/media_url.dart';
 import 'package:flutter/services.dart';
 import 'package:m4_mobile/core/utils/validators.dart';
@@ -30,6 +31,7 @@ import 'package:m4_mobile/presentation/screens/projects/project_list_screen.dart
 import 'package:m4_mobile/presentation/screens/communities/community_detail_screen.dart';
 import 'package:m4_mobile/presentation/screens/communities/community_list_screen.dart';
 import 'package:m4_mobile/presentation/widgets/home_image_card.dart';
+import 'package:m4_mobile/presentation/widgets/connect_grid.dart';
 import 'dart:async';
 
 class DashboardScreen extends ConsumerStatefulWidget {
@@ -92,6 +94,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   /// read. Empty until the backend has media; the tab says so rather than
   /// filling itself with something else.
   List<dynamic> _media = [];
+
+  /// Try communities / media again by themselves after a failed load (they
+  /// stayed empty until the app was restarted).
+  final LoadRetry _communitiesRetry = LoadRetry();
+  final LoadRetry _mediaRetry = LoadRetry();
   bool _communitiesLoading = true;
   String _topTabCategory = 'COMMUNITIES';
 
@@ -147,9 +154,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       );
       if (!mounted) return;
       setState(() => _media = res.data['data'] as List? ?? const []);
+      _mediaRetry.succeeded();
     } catch (_) {
-      // Leave it empty: the tab shows its own "no media" line rather than
-      // standing in something that is not media.
+      // Keep what is on screen (the tab shows its own "no media" line rather
+      // than standing in something that is not media) and try again shortly.
+      if (mounted) _mediaRetry.failed(_fetchMedia);
     }
   }
 
@@ -157,16 +166,22 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     try {
       final apiClient = ref.read(apiClientProvider);
       final response = await apiClient.getCommunities();
+      if (!mounted) return;
       if (response.data['status'] == true && response.data['data'] is List) {
         setState(() {
           _communities = response.data['data'];
           _communitiesLoading = false;
         });
+        _communitiesRetry.succeeded();
       } else {
         setState(() => _communitiesLoading = false);
+        _communitiesRetry.failed(_fetchCommunities);
       }
     } catch (e) {
+      if (!mounted) return;
       setState(() => _communitiesLoading = false);
+      // Keep what is on screen and try again shortly.
+      _communitiesRetry.failed(_fetchCommunities);
     }
   }
 
@@ -301,6 +316,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     try {
       final apiClient = ref.read(apiClientProvider);
       final response = await apiClient.getGlobalUpdates();
+      // The page may have closed while this was loading.
+      if (!mounted) return;
       if (response.data['status'] == true && response.data['data'] is List) {
         setState(() {
           _updates = response.data['data'];
@@ -310,7 +327,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         setState(() => _updatesLoading = false);
       }
     } catch (e) {
-      setState(() => _updatesLoading = false);
+      if (mounted) setState(() => _updatesLoading = false);
     }
   }
 
@@ -355,6 +372,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     _recommendedScrollController.dispose();
     _heroTimer?.cancel();
     _scrollTimer?.cancel();
+    _communitiesRetry.dispose();
+    _mediaRetry.dispose();
     super.dispose();
   }
 
@@ -506,9 +525,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           SliverAppBar(
             pinned: true,
             toolbarHeight: 120,
-            backgroundColor: Theme.of(
-              context,
-            ).scaffoldBackgroundColor.withOpacity(0.9),
+            // Solid: at 90% the page scrolling under it showed through, so
+            // section titles appeared behind the logo.
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
             automaticallyImplyLeading: false,
             elevation: 0,
             titleSpacing: 0,
@@ -539,10 +558,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   ),
                   Builder(
                     builder: (context) => GestureDetector(
+                      behavior: HitTestBehavior.opaque,
                       onTap: () => Scaffold.of(context).openDrawer(),
+                      // 48 tall (the finger-size minimum); see-through, so
+                      // it looks the same.
                       child: Container(
                         width: 56,
-                        height: 36,
+                        height: 48,
                         decoration: BoxDecoration(
                           // Toggle button background: White in Dark Mode, Black in Light Mode
                           color: Colors.transparent,
@@ -727,40 +749,52 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
           // ⭐️ DISCOVERY SECTION TABS (Web Parity)
           SliverToBoxAdapter(
+            // Top 8 + the tabs' own 12 = the old 20 (their tap area is taller).
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    physics: const BouncingScrollPhysics(),
-                    child: Row(
-                      children: [
-                        _WebTab(
-                          label: 'COMMUNITIES',
-                          isActive: _topTabCategory == 'COMMUNITIES',
-                          onTap: () =>
-                              setState(() => _topTabCategory = 'COMMUNITIES'),
+                  // All three always on screen: narrower gaps on a small
+                  // phone, then shrunk to fit if still too wide (it used to
+                  // scroll, so MEDIA was cut at 360dp and gone at 320dp).
+                  LayoutBuilder(
+                    builder: (context, box) {
+                      final gap = box.maxWidth >= 340 ? 44.0 : 20.0;
+                      return FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Row(
+                          children: [
+                            _WebTab(
+                              label: 'COMMUNITIES',
+                              isActive: _topTabCategory == 'COMMUNITIES',
+                              onTap: () => setState(
+                                () => _topTabCategory = 'COMMUNITIES',
+                              ),
+                            ),
+                            SizedBox(width: gap),
+                            _WebTab(
+                              label: 'PROPERTIES',
+                              isActive: _topTabCategory == 'PROPERTIES',
+                              onTap: () => setState(
+                                () => _topTabCategory = 'PROPERTIES',
+                              ),
+                            ),
+                            SizedBox(width: gap),
+                            _WebTab(
+                              label: 'MEDIA',
+                              isActive: _topTabCategory == 'MEDIA',
+                              onTap: () =>
+                                  setState(() => _topTabCategory = 'MEDIA'),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 44),
-                        _WebTab(
-                          label: 'PROPERTIES',
-                          isActive: _topTabCategory == 'PROPERTIES',
-                          onTap: () =>
-                              setState(() => _topTabCategory = 'PROPERTIES'),
-                        ),
-                        const SizedBox(width: 44),
-                        _WebTab(
-                          label: 'MEDIA',
-                          isActive: _topTabCategory == 'MEDIA',
-                          onTap: () =>
-                              setState(() => _topTabCategory = 'MEDIA'),
-                        ),
-                      ],
-                    ),
+                      );
+                    },
                   ),
-                  const SizedBox(height: 28),
+                  // 16 + the tabs' own 12 below = the old 28.
+                  const SizedBox(height: 16),
                   Text(
                     _topTabCategory == 'COMMUNITIES'
                         ? 'M4 COMMUNITIES'
@@ -1331,102 +1365,17 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           ),
           ],
 
-          // 7. Explore, Connect and Engage With Us (web parity)
+          // 7. Explore, Connect and Engage With Us: the shared ConnectGrid,
+          // the same look in all four portals.
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(25, 10, 25, 60),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    'EXPLORE,\nCONNECT AND ENGAGE\nWITH US',
-                    style: GoogleFonts.gelasio(
-                      fontSize: 30,
-                      fontWeight: FontWeight.w400,
-                      height: 1.15,
-                      color: Theme.of(context).colorScheme.onSurface,
-                      letterSpacing: -0.5,
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-                  Container(
-                    decoration: BoxDecoration(
-                      // Investor parity: a 3% translucent lift over the page
-                      // rather than a solid surface panel, so the card reads as
-                      // the same colour in both portals.
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.onSurface.withOpacity(0.03),
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.onSurface.withOpacity(0.08),
-                      ),
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(24),
-                      child: Column(
-                        children: <Widget>[
-                          // No IntrinsicHeight: it measures wrapping Text as a
-                          // single line, then forces that height on the row —
-                          // the 2-line title + 3-line desc of REGISTER INTEREST
-                          // overflowed by 20px. A plain Row sizes to the tallest
-                          // cell correctly. Cells have no background or divider,
-                          // so equal heights are not needed visually.
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Expanded(
-                                child: _EngageCell(
-                                  icon: LucideIcons.building2,
-                                  title: 'EXPLORE PROPERTIES',
-                                  desc: 'Browse our portfolio of properties',
-                                  onTap: () =>
-                                      ref
-                                              .read(navigationProvider.notifier)
-                                              .state =
-                                          1,
-                                ),
-                              ),
-                              Expanded(
-                                child: _EngageCell(
-                                  icon: LucideIcons.layoutGrid,
-                                  title: 'BOOK A VIEWING',
-                                  desc:
-                                      'Schedule a visit to our show apartment',
-                                  onTap: _scrollToInquiry,
-                                ),
-                              ),
-                            ],
-                          ),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Expanded(
-                                child: _EngageCell(
-                                  icon: LucideIcons.image,
-                                  title: 'MEDIA GALLERY',
-                                  desc: 'Watch films and view property renders',
-                                  onTap: () => context.push('/media'),
-                                ),
-                              ),
-                              Expanded(
-                                child: _EngageCell(
-                                  icon: LucideIcons.user,
-                                  title: 'REGISTER INTEREST',
-                                  desc:
-                                      'Register your interest in our properties',
-                                  onTap: _scrollToInquiry,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
+              child: ConnectGrid(
+                onExploreProperties: () =>
+                    ref.read(navigationProvider.notifier).state = 1,
+                onBookViewing: _scrollToInquiry,
+                onMediaGallery: () => context.push('/media'),
+                onRegisterInterest: _scrollToInquiry,
               ),
             ),
           ),
@@ -1700,74 +1649,6 @@ class _QuickAction extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _EngageCell extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String desc;
-  final VoidCallback? onTap;
-
-  const _EngageCell({
-    required this.icon,
-    required this.title,
-    required this.desc,
-    this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 26),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Icon in a bordered circle (web: w-10 h-10 rounded-full border).
-            // Fill/border alphas match the investor connect grid.
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: scheme.onSurface.withOpacity(0.05),
-                border: Border.all(color: scheme.onSurface.withOpacity(0.1)),
-              ),
-              child: Icon(icon, color: scheme.onSurface, size: 20),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: GoogleFonts.inter(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: scheme.onSurface,
-                letterSpacing: 0.8,
-                height: 1.2,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              desc,
-              textAlign: TextAlign.center,
-              // Muted to 50%, matching the investor connect grid exactly.
-              // (Previously 95% — a deliberate earlier bump that made this
-              // portal's copy read far heavier than the other portals'.)
-              style: GoogleFonts.inter(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: scheme.onSurface.withOpacity(0.5),
-                height: 1.4,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -2315,22 +2196,28 @@ class _WebTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final onSurface = Theme.of(context).colorScheme.onSurface;
+    // 12 above and below: a 48dp-tall tap area around the same-looking tab.
     return GestureDetector(
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.only(bottom: 8),
-        decoration: BoxDecoration(
-          border: isActive
-              ? Border(bottom: BorderSide(color: onSurface, width: 2))
-              : null,
-        ),
-        child: Text(
-          label,
-          style: GoogleFonts.inter(
-            color: isActive ? onSurface : onSurface.withOpacity(0.55),
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 2,
+      behavior: HitTestBehavior.opaque,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Container(
+          padding: const EdgeInsets.only(bottom: 8),
+          decoration: BoxDecoration(
+            border: isActive
+                ? Border(bottom: BorderSide(color: onSurface, width: 2))
+                : null,
+          ),
+          child: Text(
+            label,
+            maxLines: 1,
+            style: GoogleFonts.inter(
+              color: isActive ? onSurface : onSurface.withOpacity(0.55),
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 2,
+            ),
           ),
         ),
       ),

@@ -397,7 +397,12 @@ class _PremiumCheckoutScreenState extends ConsumerState<PremiumCheckoutScreen> {
       children: [
         const Icon(LucideIcons.checkCircle2, size: 16, color: _gold),
         const SizedBox(width: 8),
-        Text(label, style: GoogleFonts.inter(fontSize: 12, color: muted)),
+        Flexible(
+          child: Text(
+            label,
+            style: GoogleFonts.inter(fontSize: 12, color: muted),
+          ),
+        ),
       ],
     );
   }

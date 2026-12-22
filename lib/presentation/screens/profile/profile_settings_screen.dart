@@ -13,6 +13,7 @@ import 'package:go_router/go_router.dart';
 import 'package:m4_mobile/presentation/widgets/navigation_pill.dart';
 import 'package:m4_mobile/presentation/widgets/main_shell.dart';
 import 'package:m4_mobile/presentation/widgets/wheel_date_time_picker.dart';
+import 'package:m4_mobile/presentation/widgets/min_tap_area.dart';
 
 class ProfileSettingsScreen extends ConsumerStatefulWidget {
   const ProfileSettingsScreen({super.key});
@@ -470,7 +471,9 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
                 Positioned(
                   bottom: 0,
                   right: 0,
-                  child: GestureDetector(
+                  // A 48dp tap area round the 38dp camera badge.
+                  child: MinTapArea(
+                    label: 'Change photo',
                     onTap: _pickAndUploadAvatar,
                     child: Container(
                       padding: const EdgeInsets.all(8),

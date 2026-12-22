@@ -615,8 +615,23 @@ class ApiClient {
     return dio.get('/api/cms');
   }
 
-  Future<Response> getCmsPage(String slug, {String portal = 'guest'}) async {
-    return dio.get('/api/cms/$slug', queryParameters: {'portal': portal});
+  /// One CMS page. With [ifNoneMatch] (the ETag of the copy on screen) the
+  /// server answers 304 with no body when the page is unchanged.
+  Future<Response> getCmsPage(
+    String slug, {
+    String portal = 'guest',
+    String? ifNoneMatch,
+  }) async {
+    return dio.get(
+      '/api/cms/$slug',
+      queryParameters: {'portal': portal},
+      options: ifNoneMatch == null
+          ? null
+          : Options(
+              headers: {'If-None-Match': ifNoneMatch},
+              validateStatus: (s) => s != null && s < 500,
+            ),
+    );
   }
 
   // Content Hub Methods
@@ -652,8 +667,16 @@ class ApiClient {
     return dio.get('/api/careers/jobs');
   }
 
-  Future<Response> uploadResume(String filePath, String fileName) async {
+  /// [fullName] goes BEFORE the file (the server reads it first): a name the
+  /// phone made up for the CV is then saved as "<Full-Name>-CV.pdf".
+  Future<Response> uploadResume(
+    String filePath,
+    String fileName, {
+    String? fullName,
+  }) async {
+    final name = fullName?.trim() ?? '';
     final formData = FormData.fromMap({
+      if (name.isNotEmpty) 'fullName': name,
       'resume': await MultipartFile.fromFile(filePath, filename: fileName),
     });
     return dio.post(

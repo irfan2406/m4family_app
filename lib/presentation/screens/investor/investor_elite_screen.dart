@@ -293,13 +293,21 @@ class _InvestorEliteScreenState extends ConsumerState<InvestorEliteScreen> {
                                   color: _gold,
                                 ),
                                 const SizedBox(width: 8),
-                                Text(
-                                  'PLATINUM MEMBER',
-                                  style: GoogleFonts.gelasio(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: 2,
-                                    color: Colors.white.withValues(alpha: 0.85),
+                                Flexible(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(
+                                      'PLATINUM MEMBER',
+                                      style: GoogleFonts.gelasio(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: 2,
+                                        color: Colors.white.withValues(
+                                          alpha: 0.85,
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ],
@@ -410,13 +418,19 @@ class _InvestorEliteScreenState extends ConsumerState<InvestorEliteScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          'DOCUMENT REPOSITORY',
-          style: GoogleFonts.gelasio(
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 2,
-            color: textPrimary.withValues(alpha: 0.5),
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'DOCUMENT REPOSITORY',
+              style: GoogleFonts.gelasio(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 2,
+                color: textPrimary.withValues(alpha: 0.5),
+              ),
+            ),
           ),
         ),
         Container(
@@ -543,32 +557,36 @@ class _InvestorEliteScreenState extends ConsumerState<InvestorEliteScreen> {
                   ),
                 ),
                 const SizedBox(height: 6),
-                Row(
-                  children: [
-                    for (int i = 0; i < meta.length; i++) ...[
-                      if (i > 0) ...[
-                        const SizedBox(width: 6),
-                        Container(
-                          width: 3,
-                          height: 3,
-                          decoration: BoxDecoration(
-                            color: textPrimary.withValues(alpha: 0.2),
-                            shape: BoxShape.circle,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Row(
+                    children: [
+                      for (int i = 0; i < meta.length; i++) ...[
+                        if (i > 0) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            width: 3,
+                            height: 3,
+                            decoration: BoxDecoration(
+                              color: textPrimary.withValues(alpha: 0.2),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        Text(
+                          meta[i].toUpperCase(),
+                          style: GoogleFonts.inter(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w500,
+                            letterSpacing: 0.8,
+                            color: muted,
                           ),
                         ),
-                        const SizedBox(width: 6),
                       ],
-                      Text(
-                        meta[i].toUpperCase(),
-                        style: GoogleFonts.inter(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w500,
-                          letterSpacing: 0.8,
-                          color: muted,
-                        ),
-                      ),
                     ],
-                  ],
+                  ),
                 ),
               ],
             ),
@@ -704,13 +722,19 @@ class _InvestorEliteScreenState extends ConsumerState<InvestorEliteScreen> {
           children: [
             Icon(LucideIcons.star, size: 18, color: textPrimary),
             const SizedBox(width: 12),
-            Text(
-              'UPGRADE MEMBERSHIP TIER',
-              style: GoogleFonts.gelasio(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.5,
-                color: textPrimary,
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.center,
+                child: Text(
+                  'UPGRADE MEMBERSHIP TIER',
+                  style: GoogleFonts.gelasio(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.5,
+                    color: textPrimary,
+                  ),
+                ),
               ),
             ),
           ],

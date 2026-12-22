@@ -753,22 +753,30 @@ class _ArticleTextState extends State<ArticleText> {
     );
   }
 
+  /// The link draws as before; its tap area is 48dp tall (12 above, the
+  /// 21dp link, 15 below), as small text is hard to hit.
   Widget _readMoreToggle() {
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: () => setState(() => _expanded = !_expanded),
-      child: Container(
-        padding: const EdgeInsets.only(bottom: 2),
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(color: widget.linkColor.withValues(alpha: 0.4)),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(0, 12, 0, 15),
+        child: Container(
+          padding: const EdgeInsets.only(bottom: 2),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: widget.linkColor.withValues(alpha: 0.4),
+              ),
+            ),
           ),
-        ),
-        child: Text(
-          _expanded ? 'Read less' : 'Read more',
-          style: GoogleFonts.inter(
-            color: widget.linkColor,
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
+          child: Text(
+            _expanded ? 'Read less' : 'Read more',
+            style: GoogleFonts.inter(
+              color: widget.linkColor,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ),
@@ -880,7 +888,8 @@ class _ArticleTextState extends State<ArticleText> {
                 ),
               ),
             ),
-            if (overflows) ...[const SizedBox(height: 12), _readMoreToggle()],
+            // The toggle's own 12 on top replaces the old 12 gap.
+            if (overflows) _readMoreToggle(),
           ],
         );
       },
@@ -919,7 +928,8 @@ class _ArticleTextState extends State<ArticleText> {
                   ? TextOverflow.visible
                   : TextOverflow.ellipsis,
             ),
-            if (overflows) ...[const SizedBox(height: 12), _readMoreToggle()],
+            // The toggle's own 12 on top replaces the old 12 gap.
+            if (overflows) _readMoreToggle(),
           ],
         );
       },

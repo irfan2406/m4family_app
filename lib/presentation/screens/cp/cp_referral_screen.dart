@@ -605,7 +605,12 @@ class _CpReferralScreenState extends ConsumerState<CpReferralScreen> {
                 left: 28,
                 right: 28,
                 top: 32,
-                bottom: MediaQuery.of(ctx).viewInsets.bottom + 32,
+                // + the phone's Back / Home / Recent bar, so SUBMIT REFERRAL
+                // is never under it.
+                bottom:
+                    MediaQuery.of(ctx).viewInsets.bottom +
+                    32 +
+                    MediaQuery.paddingOf(ctx).bottom,
               ),
               decoration: BoxDecoration(
                 color: isDark

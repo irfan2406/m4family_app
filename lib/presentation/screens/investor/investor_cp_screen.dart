@@ -703,7 +703,14 @@ class _LeadFormSheetState extends State<_LeadFormSheet> {
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           border: Border.all(color: border),
         ),
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+        // The phone's Back / Home / Recent bar is added below SUBMIT LEAD so
+        // the button is never under it (0 while the keyboard is up).
+        padding: EdgeInsets.fromLTRB(
+          20,
+          16,
+          20,
+          28 + MediaQuery.paddingOf(context).bottom,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,

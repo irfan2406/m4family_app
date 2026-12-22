@@ -467,15 +467,21 @@ class _SupportLogsScreenState extends ConsumerState<SupportLogsScreen> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(
-                'INITIATE NEW SERVICE TICKET',
-                style: GoogleFonts.inter(
-                  color: isDark
-                      ? const Color(0xFF0C312B)
-                      : const Color(0xFFF4EFE3),
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.5,
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.center,
+                  child: Text(
+                    'INITIATE NEW SERVICE TICKET',
+                    style: GoogleFonts.inter(
+                      color: isDark
+                          ? const Color(0xFF0C312B)
+                          : const Color(0xFFF4EFE3),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: 12),

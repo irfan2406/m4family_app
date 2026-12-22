@@ -122,13 +122,19 @@ class _CpEliteInvestorConnectScreenState
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        'PERFORMANCE METRICS',
-                        style: GoogleFonts.gelasio(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 4,
-                          color: muted,
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'PERFORMANCE METRICS',
+                            style: GoogleFonts.gelasio(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 4,
+                              color: muted,
+                            ),
+                          ),
                         ),
                       ),
                       Container(
@@ -497,18 +503,24 @@ class _CpEliteInvestorConnectScreenState
                           ),
                         ),
                         const SizedBox(width: 12),
-                        _CommitButton(
-                          isDark: isDark,
-                          onTap: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                backgroundColor: Color(0xFFC65B46),
-                                content: Text(
-                                  'Contact your RM for allocation — demo',
-                                ),
-                              ),
-                            );
-                          },
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerRight,
+                            child: _CommitButton(
+                              isDark: isDark,
+                              onTap: () {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    backgroundColor: Color(0xFFC65B46),
+                                    content: Text(
+                                      'Contact your RM for allocation — demo',
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
                         ),
                       ],
                     ),

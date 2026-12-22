@@ -11,10 +11,15 @@ import 'package:flutter/services.dart';
 import 'package:m4_mobile/presentation/screens/profile/referral_redeem_screen.dart';
 import 'package:m4_mobile/presentation/providers/project_provider.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_sheets.dart';
+import 'package:m4_mobile/presentation/widgets/min_tap_area.dart';
 import 'package:intl/intl.dart';
 
 class ReferralScreen extends ConsumerStatefulWidget {
-  const ReferralScreen({super.key});
+  const ReferralScreen({super.key, this.initialFilter});
+
+  /// 'closed' opens on the CLOSED tile (from a "Your referral has booked"
+  /// push); 'active' on REFERRALS; anything else shows the normal page.
+  final String? initialFilter;
 
   @override
   ConsumerState<ReferralScreen> createState() => _ReferralScreenState();
@@ -161,7 +166,26 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.initialFilter == 'closed' || widget.initialFilter == 'active') {
+      _statFilter = widget.initialFilter;
+    }
     _fetchReferralData();
+  }
+
+  /// After the first load, bring the chosen list into view (once).
+  bool _scrolledToInitial = false;
+  void _showInitialFilter() {
+    if (_scrolledToInitial || _statFilter == null) return;
+    _scrolledToInitial = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _pipelineKey.currentContext;
+      if (ctx == null) return;
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 400),
+        curve: Curves.easeInOut,
+      );
+    });
   }
 
   Future<void> _fetchReferralData() async {
@@ -216,6 +240,7 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
     } catch (e) {
       if (mounted) setState(() => _isLoading = false);
     }
+    if (mounted) _showInitialFilter();
   }
 
   @override
@@ -300,25 +325,31 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
   Widget _buildHeader() {
     final foreground = Theme.of(context).colorScheme.onSurface;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+      // 13 + the back button's 48dp tap area = the old 20 + 34 + 20 - 14.
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 13),
       child: Stack(
         alignment: Alignment.center,
         children: [
           Align(
             alignment: Alignment.centerLeft,
-            child: GestureDetector(
-              onTap: () => Navigator.pop(context),
-              child: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: foreground.withOpacity(0.05),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: foreground.withOpacity(0.1)),
-                ),
-                child: Icon(
-                  LucideIcons.chevronLeft,
-                  color: foreground,
-                  size: 16,
+            // Shifted back by the extra tap area so the circle stays put.
+            child: Transform.translate(
+              offset: const Offset(-7, 0),
+              child: MinTapArea(
+                label: 'Back',
+                onTap: () => Navigator.pop(context),
+                child: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: foreground.withOpacity(0.05),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: foreground.withOpacity(0.1)),
+                  ),
+                  child: Icon(
+                    LucideIcons.chevronLeft,
+                    color: foreground,
+                    size: 16,
+                  ),
                 ),
               ),
             ),
@@ -377,7 +408,9 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
           ),
           const SizedBox(height: 16),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            // The copy button's 48dp tap area fills the height (the old 12
+            // above and below) and the right edge (the old 12 gap + 20 - 4).
+            padding: const EdgeInsets.only(left: 20, right: 4),
             decoration: BoxDecoration(
               color: fg.withOpacity(0.04),
               borderRadius: BorderRadius.circular(16),
@@ -399,8 +432,8 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
-                GestureDetector(
+                MinTapArea(
+                  label: 'Copy referral code',
                   onTap: () {
                     if (_referralCode.isEmpty) return;
                     Clipboard.setData(ClipboardData(text: _referralCode));
@@ -492,15 +525,18 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
         ),
         child: Column(
           children: [
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.gelasio(
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.5,
-                color: fg.withOpacity(0.75),
+            // Shrinks rather than cutting ("REFERRA…" on a 360dp phone).
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: GoogleFonts.gelasio(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.5,
+                  color: fg.withOpacity(0.75),
+                ),
               ),
             ),
             const SizedBox(height: 10),
@@ -1076,7 +1112,12 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
                 left: 32,
                 right: 32,
                 top: 40,
-                bottom: MediaQuery.of(context).viewInsets.bottom + 40,
+                // + the phone's Back / Home / Recent bar, so the submit
+                // button is never under it.
+                bottom:
+                    MediaQuery.of(context).viewInsets.bottom +
+                    40 +
+                    MediaQuery.paddingOf(context).bottom,
               ),
               decoration: BoxDecoration(
                 color: theme.scaffoldBackgroundColor,
