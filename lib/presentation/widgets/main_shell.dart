@@ -70,7 +70,7 @@ class _MainShellState extends ConsumerState<MainShell> {
 
   late final List<Widget> _screens = [
     const DashboardScreen(), // 0: Home
-    const ProjectListScreen(), // 1: Compass (Projects)
+    const ProjectListScreen(embedded: true), // 1: Compass (Projects)
     const SupportScreen(), // 2: MessageSquare (Support)
     const ProfileScreen(), // 3: User (Profile)
     const CommunityListScreen(), // 4: Sidebar only

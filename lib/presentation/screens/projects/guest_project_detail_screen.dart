@@ -35,7 +35,7 @@ import 'package:m4_mobile/presentation/widgets/wheel_date_time_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:m4_mobile/presentation/widgets/guest_sidebar_menu.dart';
-import 'package:m4_mobile/presentation/widgets/status_bar_icons.dart';
+import 'package:m4_mobile/presentation/widgets/hero_status_bar.dart';
 import 'package:m4_mobile/presentation/widgets/luxury_amenity_icon.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_dialogs.dart';
 import 'package:go_router/go_router.dart';
@@ -94,8 +94,6 @@ class _GuestProjectDetailScreenState
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   String? _modalErrorMessage;
   final ScrollController _scrollController = ScrollController();
-  bool _showStickyHeader = false;
-  bool _showBottomBar = false;
 
   @override
   void initState() {
@@ -105,20 +103,6 @@ class _GuestProjectDetailScreenState
     // the (multi-MB) detail payload.
     _seedGalleryImages(widget.projectData);
     _fetchProjectData();
-    _scrollController.addListener(_onScroll);
-  }
-
-  void _onScroll() {
-    if (!_scrollController.hasClients || !mounted) return;
-    final offset = _scrollController.offset;
-    final nextHeader = offset > 180;
-    final nextBar = offset > 24;
-    if (nextHeader != _showStickyHeader || nextBar != _showBottomBar) {
-      setState(() {
-        _showStickyHeader = nextHeader;
-        _showBottomBar = nextBar;
-      });
-    }
   }
 
   /// Populates the EXTERIOR/INTERIOR thumb galleries from a project map —
@@ -341,7 +325,6 @@ class _GuestProjectDetailScreenState
 
   @override
   void dispose() {
-    _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     _nameController.dispose();
     _phoneController.dispose();
@@ -1258,18 +1241,17 @@ class _GuestProjectDetailScreenState
     // that colour while scrolling — only the local lobby asset was visible.
     final cream = isDark ? M4Theme.background : const Color(0xFFF4EFE3);
 
-    // The phone's time and battery icons: white over the photo; once the
-    // "‹ TITLE" bar covers the top, readable on that bar's colour (they
-    // stayed white on the cream bar and could hardly be seen).
-    return StatusBarIcons(
-      background: _showStickyHeader ? _stickyHeaderColor(isDark) : Colors.black,
-      child: Scaffold(
+    return Scaffold(
       key: _scaffoldKey,
       backgroundColor: cream,
       drawer: const GuestSidebarMenu(),
-      body: Stack(
-        children: [
-          SingleChildScrollView(
+      // As on the partner and investor property pages: once the photo has
+      // scrolled away, only a slim cream strip fills in behind the phone's
+      // time and battery icons (and they turn dark). The "‹ TITLE" bar that
+      // used to drop in over the page is gone.
+      body: HeroStatusBar(
+        pageColor: cream,
+        child: SingleChildScrollView(
             controller: _scrollController,
             physics: const BouncingScrollPhysics(),
             child: Column(
@@ -1529,60 +1511,6 @@ class _GuestProjectDetailScreenState
               ],
             ),
           ),
-          if (_showStickyHeader) _buildStickyHeader(project, isDark),
-        ],
-      ),
-      ),
-    );
-  }
-
-  Color _stickyHeaderColor(bool isDark) =>
-      isDark ? M4Theme.background : M4Theme.lightCard;
-
-  /// Pinned bar after the hero scrolls away — keeps back + title visible.
-  Widget _buildStickyHeader(dynamic project, bool isDark) {
-    final title = (project?['title']?.toString() ?? 'Property').toUpperCase();
-    final top = MediaQuery.of(context).padding.top;
-    return Positioned(
-      top: 0,
-      left: 0,
-      right: 0,
-      child: Material(
-        color: _stickyHeaderColor(isDark),
-        elevation: 2,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(8, top + 4, 16, 12),
-          child: Row(
-            children: [
-              IconButton(
-                onPressed: () {
-                  if (context.canPop()) {
-                    context.pop();
-                  } else {
-                    context.go('/home');
-                  }
-                },
-                icon: Icon(
-                  LucideIcons.chevronLeft,
-                  color: isDark ? Colors.white : const Color(0xFF0C312B),
-                ),
-              ),
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.gelasio(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.5,
-                    color: isDark ? Colors.white : const Color(0xFF0C312B),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

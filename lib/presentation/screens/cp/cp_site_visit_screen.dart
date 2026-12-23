@@ -6,7 +6,6 @@ import 'package:m4_mobile/core/utils/ist_time.dart';
 import 'package:m4_mobile/core/utils/validators.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -222,42 +221,12 @@ class _CpSiteVisitScreenState extends ConsumerState<CpSiteVisitScreen> {
     try {
       final apiClient = ref.read(apiClientProvider);
 
-      // Registration → visit = ONE lead: the CP registration flow already
-      // POSTed this customer as a lead, so PATCH that lead (interest /
-      // schedule / notes) instead of leaving it untouched. A failed patch
-      // never blocks the visit below.
-      final leadId = GoRouterState.of(context).uri.queryParameters['leadId'];
-      String? leadErr;
-      if (leadId != null && leadId.isNotEmpty) {
-        // `_scheduledAt` is device-local; the server expects India time.
-        try {
-          final pres = await apiClient.updateLead(leadId, {
-            // Server enum: Site Visit | Video Call (same values as _visitType).
-            'interest': _visitType,
-            'visitDate': istDate(_scheduledAt!),
-            'visitTime': istTime(_scheduledAt!),
-            if (_notesController.text.trim().isNotEmpty)
-              'notes': _notesController.text.trim(),
-          });
-          final pok = pres.data is Map &&
-              (pres.data as Map)['status'] == true;
-          if (!pok) {
-            leadErr = pres.data is Map
-                ? (pres.data as Map)['message']?.toString()
-                : null;
-          }
-        } catch (e) {
-          leadErr = e is DioException && e.response?.data is Map
-              ? (e.response!.data as Map)['message']?.toString()
-              : null;
-          leadErr ??= 'Could not update the registration lead';
-        }
-      }
-
-      // Web parity: `POST /api/cp/visits`. employeeId is optional — send it
-      // only when a real employee was picked; for a typed-in handler ("+ Other")
-      // send employeeName instead. Exactly one is sent, and never the literal
-      // "other".
+      // Web parity: `POST /api/cp/visits` only. It also makes the partner's
+      // lead, and a partner may no longer change a lead's date (PATCH
+      // /api/leads gives 403 "Only an admin can change a lead's date").
+      // employeeId is optional: send it only when a real employee was picked;
+      // for a typed-in handler ("+ Other") send employeeName instead. Exactly
+      // one is sent, and never the literal "other".
       final res = await apiClient.createCpVisit({
         'projectId': _selectedProjectId,
         if (_employeeId != null && _employeeId!.isNotEmpty)
@@ -272,9 +241,8 @@ class _CpSiteVisitScreenState extends ConsumerState<CpSiteVisitScreen> {
         'clientPhone': _phoneController.text.trim(),
         'clientEmail': _emailController.text.trim(),
         'visitType': _visitType,
-        // New field: the wall-clock visit time (same format the lead PATCH
-        // above sends), so the visit carries its own time independent of the
-        // ISO visitDate.
+        // The wall-clock visit time in India ("11:00 AM"), so the visit
+        // carries its own time independent of the ISO visitDate.
         'visitTime': istTime(_scheduledAt!),
         'notes': _notesController.text.trim(),
       });
@@ -282,12 +250,7 @@ class _CpSiteVisitScreenState extends ConsumerState<CpSiteVisitScreen> {
       if (!mounted) return;
       final ok = res.data is Map && (res.data as Map)['status'] == true;
       if (ok) {
-        _showMessage(
-          leadErr == null
-              ? 'Visit scheduled successfully!'
-              : 'Visit scheduled, but the lead update failed: $leadErr',
-          success: leadErr == null,
-        );
+        _showMessage('Visit scheduled successfully!', success: true);
         Navigator.pop(context);
       } else {
         final msg = res.data is Map

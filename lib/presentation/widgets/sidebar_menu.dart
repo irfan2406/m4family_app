@@ -14,6 +14,7 @@ import 'package:m4_mobile/presentation/screens/careers/careers_screen.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/widgets/notification_badge.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_dialogs.dart';
+import 'package:m4_mobile/presentation/widgets/menu_navigation.dart';
 
 class SidebarMenu extends ConsumerStatefulWidget {
   const SidebarMenu({super.key});
@@ -312,7 +313,9 @@ class _SidebarMenuState extends ConsumerState<SidebarMenu> {
                               ref
                                   .read(inquiryScrollTriggerProvider.notifier)
                                   .state++;
-                              Navigator.pop(context);
+                              // Also closes a page the menu was opened on, or
+                              // Home would open out of sight under it.
+                              closeMenuAndPagesAbove(context);
                             },
                           ),
                           const _SidebarItem(

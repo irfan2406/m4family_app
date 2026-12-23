@@ -61,7 +61,15 @@ class YouTubePlayerPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      // White time and battery icons on the black page. Not
+      // SystemUiOverlayStyle.light: that also painted the phone's bottom bar
+      // solid black, which stayed after the video closed (Android 10-14) and
+      // hid the see-through strip behind the three buttons (main.dart).
+      value: const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+        statusBarBrightness: Brightness.dark,
+      ),
       child: Scaffold(
         backgroundColor: Colors.black,
         body: SafeArea(

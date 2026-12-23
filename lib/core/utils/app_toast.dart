@@ -82,7 +82,8 @@ class AppToast {
             ),
             backgroundColor: background,
             behavior: SnackBarBehavior.floating,
-            duration: const Duration(seconds: 3),
+            // On screen for 1.5 s: the app's root messenger sets the time of
+            // every toast (see toast_timing.dart).
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),

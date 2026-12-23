@@ -89,16 +89,47 @@ class SupportNotifier extends StateNotifier<SupportState> {
     }
   }
 
+  /// [attachment] is a file on the phone: it is uploaded first (POST
+  /// /api/upload) and the ticket carries its `fileUrl` as `attachment`, the
+  /// one file a ticket takes.
   Future<bool> createTicket({
     required String subject,
     required String category,
     required String message,
     String priority = 'Medium',
-    List<String> attachments = const [],
+    String? attachment,
   }) async {
     state = state.copyWith(isLoading: true, error: null);
     try {
       final apiClient = _ref.read(apiClientProvider);
+      String? fileUrl;
+      if (attachment != null && attachment.isNotEmpty) {
+        String? why;
+        try {
+          final upload = await apiClient.uploadFile(attachment);
+          final body = upload.data;
+          final data = body is Map ? body['data'] : null;
+          fileUrl = data is Map ? data['fileUrl']?.toString() : null;
+          if ((fileUrl ?? '').isEmpty && body is Map) {
+            why = body['message']?.toString();
+          }
+        } catch (e) {
+          why = friendlyApiError(e);
+        }
+        if (fileUrl == null || fileUrl.isEmpty) {
+          // The website's words; no ticket is sent without its file.
+          final reason = (why ?? '').trim().isEmpty
+              ? "The attachment couldn't be uploaded"
+              : why!.trim().replaceAll(RegExp(r'[.\s]+$'), '');
+          state = state.copyWith(
+            isLoading: false,
+            error:
+                "$reason. The ticket wasn't sent - try again, or remove the "
+                'attachment.',
+          );
+          return false;
+        }
+      }
       final response = await apiClient.createTicket({
         'subject': subject,
         // The backend's category codes (web parity): Billing / Project /
@@ -106,7 +137,7 @@ class SupportNotifier extends StateNotifier<SupportState> {
         'category': category,
         'message': message,
         'priority': priority,
-        if (attachments.isNotEmpty) 'attachments': attachments,
+        if (fileUrl != null) 'attachment': fileUrl,
       });
 
       if (response.statusCode == 200 || response.statusCode == 201) {

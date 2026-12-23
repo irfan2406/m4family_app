@@ -19,21 +19,23 @@ import 'package:m4_mobile/presentation/widgets/shell_back.dart';
 /// Shared notifications screen — web parity with `(cp)/cp/notifications`,
 /// `(user)/notifications`, `investor/notifications`. Card design is identical
 /// across portals; only the subtitle ("Partner Updates" for CP vs "Stay
-/// updated"), the sparkle icon, and the purple accents are CP-specific.
+/// updated") and the sparkle icon are CP-specific. The partner portal's
+/// accents are the theme green, like the other portals (they were gold).
 
-/// Web `getIcon(type)`: default→indigo, success→green, alert→amber,
-/// promotion→purple. Returns (icon, foreground, background).
-({IconData icon, Color fg}) _iconFor(String? type) {
+/// The icon for a notification's type (web `getIcon(type)`): a tick for
+/// success, a warning sign for alerts, % for offers, a bell otherwise.
+/// Every icon is drawn in the brand [green] in all portals (they were gold,
+/// which read as yellow).
+({IconData icon, Color fg}) _iconFor(String? type, {required Color green}) {
   switch ((type ?? 'default').toLowerCase()) {
     case 'success':
-      return (icon: LucideIcons.checkCircle, fg: const Color(0xFF163A2C));
+      return (icon: LucideIcons.checkCircle, fg: green);
     case 'alert':
-      return (icon: LucideIcons.alertTriangle, fg: const Color(0xFFC5A35B));
+      return (icon: LucideIcons.alertTriangle, fg: green);
     case 'promotion':
-      return (icon: LucideIcons.percent, fg: const Color(0xFFC5A35B));
+      return (icon: LucideIcons.percent, fg: green);
     default:
-      // Web parity: default type shows a Bell in blue-600 / blue-50 bg.
-      return (icon: LucideIcons.bell, fg: const Color(0xFFC5A35B)); // blue-600
+      return (icon: LucideIcons.bell, fg: green);
   }
 }
 
@@ -80,7 +82,8 @@ class _NotificationListScreenState extends ConsumerState<NotificationListScreen>
         .toString()
         .toLowerCase();
     final isCp = role == 'cp';
-    const purple = Color(0xFFC5A35B);
+    // Partner accents: the theme green (they were gold).
+    final green = scheme.primary;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -194,12 +197,12 @@ class _NotificationListScreenState extends ConsumerState<NotificationListScreen>
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         decoration: BoxDecoration(
                           color: isCp
-                              ? purple.withValues(alpha: 0.08)
+                              ? green.withValues(alpha: 0.08)
                               : scheme.surface,
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
                             color: isCp
-                                ? purple.withValues(alpha: 0.3)
+                                ? green.withValues(alpha: 0.3)
                                 : scheme.outlineVariant.withValues(alpha: 0.5),
                           ),
                         ),
@@ -209,7 +212,7 @@ class _NotificationListScreenState extends ConsumerState<NotificationListScreen>
                             Icon(
                               LucideIcons.checkCheck,
                               size: 14,
-                              color: isCp ? purple : scheme.onSurface,
+                              color: isCp ? green : scheme.onSurface,
                             ),
                             const SizedBox(width: 6),
                             Text(
@@ -217,7 +220,7 @@ class _NotificationListScreenState extends ConsumerState<NotificationListScreen>
                               style: GoogleFonts.inter(
                                 fontSize: 9,
                                 fontWeight: FontWeight.w500,
-                                color: isCp ? purple : scheme.onSurface,
+                                color: isCp ? green : scheme.onSurface,
                                 letterSpacing: 1,
                               ),
                             ),
@@ -319,16 +322,19 @@ class _NotificationItem extends ConsumerWidget {
   const _NotificationItem({required this.notification, required this.isCp});
 
   String _role(WidgetRef ref) =>
-      (ref.read(authProvider).user?['role'] ?? ref.read(authProvider).role ?? '')
+      (ref.read(authProvider).user?['role'] ??
+              ref.read(authProvider).role ??
+              '')
           .toString();
 
   /// Open the ticket chat a TICKET_REPLY points at, routed per portal.
   void _openTicketChat(BuildContext context, WidgetRef ref, String ticketId) {
-    final role = (ref.read(authProvider).user?['role'] ??
-            ref.read(authProvider).role ??
-            '')
-        .toString()
-        .toLowerCase();
+    final role =
+        (ref.read(authProvider).user?['role'] ??
+                ref.read(authProvider).role ??
+                '')
+            .toString()
+            .toLowerCase();
     final prefix = role == 'investor'
         ? '/investor/support/tickets'
         : role == 'cp'
@@ -341,15 +347,17 @@ class _NotificationItem extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    const purple = Color(0xFFC5A35B);
-    final accent = isCp ? purple : scheme.primary;
+    // The theme green in every portal (the partner's was gold).
+    final accent = scheme.primary;
 
     // Web parity: date only — "Mar 14, 2026" uppercased (no time).
     final timeStr = DateFormat(
       'MMM d, y',
     ).format(notification.createdAt).toUpperCase();
     final bool isRead = notification.read == true;
-    final ic = _iconFor(notification.type);
+    // Brand green: deep green on cream, the light green in dark mode (the
+    // theme's primary is cream there).
+    final ic = _iconFor(notification.type, green: M4Theme.loaderGreen(context));
 
     return GestureDetector(
       onTap: () {
@@ -379,6 +387,10 @@ class _NotificationItem extends ConsumerWidget {
             ),
           );
         } else {
+          // Opened = read: it shows as read from now on (it stayed unread).
+          if (!notification.read) {
+            ref.read(notificationProvider.notifier).markAsRead(notification.id);
+          }
           _showNotificationDetail(context, notification, timeStr, ic);
         }
       },
@@ -506,8 +518,8 @@ class _NotificationItem extends ConsumerWidget {
   ) {
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    const purple = Color(0xFFC5A35B);
-    final accent = isCp ? purple : scheme.primary;
+    // The theme green in every portal (the partner's was gold).
+    final accent = scheme.primary;
 
     showM4Dialog(
       context: context,
@@ -639,8 +651,8 @@ class _NotificationItem extends ConsumerWidget {
                   child: ElevatedButton(
                     onPressed: () => Navigator.pop(context),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: isCp ? purple : scheme.onSurface,
-                      foregroundColor: isCp ? Colors.white : scheme.surface,
+                      backgroundColor: scheme.onSurface,
+                      foregroundColor: scheme.surface,
                       padding: const EdgeInsets.symmetric(vertical: 18),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
@@ -648,7 +660,7 @@ class _NotificationItem extends ConsumerWidget {
                       elevation: 0,
                     ),
                     child: Text(
-                      isCp ? 'ACKNOWLEDGE' : 'DONE',
+                      'DONE',
                       style: GoogleFonts.gelasio(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,

@@ -11,6 +11,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:m4_mobile/presentation/widgets/side_menu_button.dart';
+import 'package:m4_mobile/presentation/widgets/top_toast.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:m4_mobile/core/network/api_client.dart';
@@ -35,45 +36,8 @@ void _showTopToast(
   String message, {
   bool success = false,
 }) {
-  final overlay = Overlay.of(context, rootOverlay: true);
-  late final OverlayEntry entry;
-  entry = OverlayEntry(
-    builder: (ctx) => Positioned(
-      top: MediaQuery.of(ctx).padding.top + 16,
-      left: 20,
-      right: 20,
-      child: Material(
-        color: Colors.transparent,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-          decoration: BoxDecoration(
-            color: success ? const Color(0xFF163A2C) : const Color(0xFFC65B46),
-            borderRadius: BorderRadius.circular(14),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.22),
-                blurRadius: 18,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: Text(
-            message,
-            style: GoogleFonts.inter(
-              color: Colors.white,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              height: 1.4,
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-  overlay.insert(entry);
-  Future.delayed(const Duration(seconds: 3), () {
-    if (entry.mounted) entry.remove();
-  });
+  // The same card as the shared toast: on screen for 1.5 s, fading in and out.
+  showTopToast(context, message, success: success);
 }
 
 /// Brand green for every icon on this page in light mode (Figma #155A4F, the

@@ -40,14 +40,17 @@ class _SessionExpiredScopeState extends ConsumerState<SessionExpiredScope> {
   StreamSubscription<String>? _sub;
 
   void _onExpired(String role) {
+    // Why it ended, when the server said more than "expired" (an investor
+    // who must set a password first).
+    final message =
+        _notifier?.takeEndMessage() ??
+        'Your session has expired. Please sign in again.';
     widget.router.go(loginPathForRole(role));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        const SnackBar(
-          content: Text('Your session has expired. Please sign in again.'),
-        ),
-      );
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(message)));
     });
   }
 

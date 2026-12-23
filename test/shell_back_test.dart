@@ -102,7 +102,7 @@ void main() {
     expect(tab(), 3);
   });
 
-  testWidgets('Home: one press warns, a second within 2 s closes the app', (
+  testWidgets('Home: one press warns, a second within 1.5 s closes the app', (
     tester,
   ) async {
     await pumpShell(tester);
@@ -113,12 +113,12 @@ void main() {
     expect(exits, ['SystemNavigator.pop']);
   });
 
-  testWidgets('a second press after the 2 s window only warns again', (
+  testWidgets('a second press after the 1.5 s window only warns again', (
     tester,
   ) async {
     await pumpShell(tester);
     await back(tester);
-    await tester.pump(const Duration(milliseconds: 2100));
+    await tester.pump(const Duration(milliseconds: 1600));
     expect(find.text(ShellBackScope.exitMessage), findsNothing);
     await back(tester);
     expect(exits, isEmpty);

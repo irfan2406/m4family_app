@@ -212,7 +212,9 @@ class _CpTrackerScreenState extends ConsumerState<CpTrackerScreen>
 
     return Scaffold(
       backgroundColor: scheme.surface,
-      drawer: const CpSidebarMenu(),
+      // As a tab the main screen's menu opens (full height, over the bottom
+      // bar); its own would open underneath the bar.
+      drawer: widget.embeddedInShell ? null : const CpSidebarMenu(),
       body: SafeArea(
         // Edge-to-edge: content runs under the gesture bar so scrolling fills
         // the screen. Trailing padding keeps the last item reachable.

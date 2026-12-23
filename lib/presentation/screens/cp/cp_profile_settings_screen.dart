@@ -608,11 +608,13 @@ class _CpProfileSettingsScreenState
         return StatefulBuilder(
           builder: (ctx, setDialogState) {
             Future<void> submit() async {
-              if (_newPass.text.length < 4) {
+              // PATCH /api/auth/change-password needs at least 6 (a shorter
+              // one was sent and then refused by the server).
+              if (_newPass.text.length < 6) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
                     backgroundColor: Color(0xFFC65B46),
-                    content: Text('Passcode must be at least 4 digits'),
+                    content: Text('Passcode must be at least 6 digits'),
                   ),
                 );
                 return;

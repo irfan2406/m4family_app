@@ -1,4 +1,5 @@
 import 'package:m4_mobile/core/utils/ist_time.dart';
+import 'package:m4_mobile/core/utils/favorites.dart';
 import 'package:m4_mobile/core/network/trusted_roots.dart';
 import 'package:m4_mobile/presentation/providers/amenity_catalog.dart';
 import 'package:m4_mobile/presentation/widgets/hero_actions_top.dart';
@@ -111,14 +112,6 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
   /// have a slug (the API rejects a non-ObjectId here).
   String? _regProjectId;
 
-  /// `_id` of the lead the registration form just created. The follow-up Site
-  /// Visit PATCHes THIS lead instead of leaving it untouched.
-  String? _registeredLeadId;
-
-  /// Digits of the phone number that registration was for: a Video Call booked
-  /// for the SAME customer updates [_registeredLeadId] rather than creating a
-  /// second lead for them.
-  String? _registeredPhoneDigits;
   final _regEmployeeEntered = TextEditingController();
   final _regClientName = TextEditingController();
   final _regClientPhone = TextEditingController();
@@ -242,6 +235,8 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
     }
     if (mounted) {
       setState(() => _loading = false);
+      // The route may have carried a slug: now the real id is known.
+      _loadLiked();
       final amenities = _project?['amenities'];
       AmenityCatalog.remember(amenities is List ? amenities : null);
       // Download AND decode the amenity icons now, so the Amenities grid
@@ -400,12 +395,53 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
+  /// The heart, kept on the server like the website's (GET/POST
+  /// /api/user/favorites). Hearts kept only on this phone before (the
+  /// [_phoneFavoritesKey] list) move to the server when their page opens.
+  final FavoriteHeart _favorite = FavoriteHeart();
+  static const _phoneFavoritesKey = 'cp_favorites';
+
+  /// The real id of this property (the route may carry a slug).
+  String? get _favoriteId =>
+      favoriteProjectId([_project?['_id'], _project?['id'], widget.projectId]);
+
   Future<void> _loadLiked() async {
+    final api = ref.read(apiClientProvider);
+    final id = _favoriteId;
+    final fav = await _favorite.load(api, id);
+    if (fav == null || id == null || !mounted) return;
+    setState(() => _liked = fav);
     try {
       final prefs = await SharedPreferences.getInstance();
-      final ids = prefs.getStringList('cp_favorites') ?? const <String>[];
-      if (!mounted) return;
-      setState(() => _liked = ids.contains(widget.projectId));
+      final onPhone = prefs.getStringList(_phoneFavoritesKey) ?? const [];
+      if (!onPhone.contains(widget.projectId) && !onPhone.contains(id)) {
+        return;
+      }
+      if (!fav) {
+        // A heart kept only on this phone: add it on the server once.
+        final real = await _favorite.tap(api, id, true);
+        if (real != null && mounted && real != _liked) {
+          setState(() => _liked = real);
+        }
+        // A failed save stays on the phone for the next visit.
+        if (real == false) return;
+      }
+      await _forgetPhoneFavorite(id);
+    } catch (_) {}
+  }
+
+  /// Takes this property off the old on-phone list (the server keeps it now).
+  Future<void> _forgetPhoneFavorite(String? id) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final onPhone = prefs.getStringList(_phoneFavoritesKey);
+      if (onPhone == null) return;
+      final left = onPhone
+          .where((x) => x != widget.projectId && x != id)
+          .toList();
+      if (left.length != onPhone.length) {
+        await prefs.setStringList(_phoneFavoritesKey, left);
+      }
     } catch (_) {}
   }
 
@@ -426,15 +462,16 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
           content: Text(next ? 'Saved to favorites' : 'Removed from favorites'),
         ),
       );
-    // 3) Persist in the background (UI + toast already reflect the change).
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final ids = (prefs.getStringList('cp_favorites') ?? const <String>[])
-          .toList();
-      ids.removeWhere((x) => x == widget.projectId);
-      if (next) ids.add(widget.projectId);
-      await prefs.setStringList('cp_favorites', ids);
-    } catch (_) {}
+    // 3) Keep it on the server (UI + toast already reflect the change); its
+    //    answer says the real state, and a failed save goes back, as on the
+    //    website.
+    final id = _favoriteId;
+    final real = await _favorite.tap(ref.read(apiClientProvider), id, next);
+    if (real != null && real != _liked && mounted) {
+      setState(() => _liked = real);
+    }
+    // The person chose: the old on-phone heart must not come back.
+    if (real != null) await _forgetPhoneFavorite(id);
   }
 
   Future<void> _shareProject() async {
@@ -694,17 +731,6 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
       if (!mounted) return;
       final ok = res.data is Map ? (res.data as Map)['status'] == true : false;
       if (ok) {
-        // Keep the created lead's id so the follow-up Site Visit PATCHes THIS
-        // lead (registration → visit = one lead) instead of leaving the
-        // registration lead untouched. Response shape varies, so parse
-        // defensively.
-        final body = res.data is Map ? res.data as Map : null;
-        final data = body?['data'];
-        final lead = body?['lead'];
-        _registeredLeadId = (data is Map ? data['_id'] : null)?.toString() ??
-            body?['_id']?.toString() ??
-            (lead is Map ? lead['_id'] : null)?.toString();
-        _registeredPhoneDigits = _phoneDigits(_regClientPhone.text);
         _regToast('Registration submitted', success: true);
         _regEmployeeEntered.clear();
         _regClientName.clear();
@@ -852,8 +878,8 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
     }
   }
 
-  /// The last 10 digits of a phone number, so "+91 98765 43210" and
-  /// "9876543210" match as the same customer.
+  /// The last 10 digits of a phone number: "+91 98765 43210" → "9876543210".
+  /// The server takes digits only.
   static String _phoneDigits(String raw) {
     final digits = raw.replaceAll(RegExp(r'\D'), '');
     return digits.length > 10 ? digits.substring(digits.length - 10) : digits;
@@ -867,7 +893,12 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
     if (p == null) return;
 
     final typedEmp = _employeeEntered.text.trim();
-    final hasPick = _employeeId != null && _employeeId!.isNotEmpty;
+    // A team member from the list. "+ Other" (value 'other') is not one: its
+    // typed name is sent instead, never the literal "other".
+    final hasPick =
+        _employeeId != null &&
+        _employeeId!.isNotEmpty &&
+        _employeeId != 'other';
     if (!typedEmp.isNotEmpty && !hasPick) {
       _regToast('Enter or select employee name');
       return;
@@ -892,16 +923,11 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
                   ?.toString() ??
               ''
         : '';
-    final employeeName = selectName.isNotEmpty ? selectName : typedEmp;
     final notesStaff = typedEmp.isNotEmpty && hasPick
         ? 'Entered: $typedEmp • Selected: $selectName'
         : typedEmp.isNotEmpty
         ? 'Staff (entered): $typedEmp'
         : 'Staff (selected): $selectName';
-
-    final sourceId =
-        ref.read(authProvider).user?['_id']?.toString() ??
-        ref.read(authProvider).user?['id']?.toString();
 
     // "Select Project" overrides the project this video call is registered
     // against; falls back to the project this page opened for.
@@ -918,51 +944,35 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
         p['_id']?.toString() ??
         p['id']?.toString() ??
         widget.projectId;
-    final effectiveProjectTitle =
-        (chosenProject?['title'] ?? p['title'] ?? 'Project').toString();
+    // A visit needs a real project id; a route slug ("cledor") is refused.
+    if (effectiveProjectId.length != 24) {
+      _regToast(
+        'Still loading the live property list — please wait a moment, '
+        'then reselect the property.',
+      );
+      return;
+    }
 
     setState(() => _leadSubmitting = true);
     try {
       final api = ref.read(apiClientProvider);
-      // Registration → visit = ONE lead (PDF p9): a video call for the
-      // customer just registered updates that registration's lead (interest,
-      // date, time and notes, in India time) instead of creating a second
-      // lead for the same person. A different customer gets their own lead.
-      final leadId = _registeredLeadId;
-      final sameCustomer =
-          leadId != null &&
-          leadId.isNotEmpty &&
-          _registeredPhoneDigits != null &&
-          _registeredPhoneDigits!.isNotEmpty &&
-          _phoneDigits(_clientPhone.text) == _registeredPhoneDigits;
-      final res = sameCustomer
-          ? await api.updateLead(leadId, {
-              'interest': _visitType,
-              'visitDate': istDate(_videoCallDt!),
-              'visitTime': istTime(_videoCallDt!),
-              'notes': 'Video call booking • $notesStaff',
-            })
-          : await api.submitLead({
-        'name': _clientName.text.trim(),
-        'phone': _clientPhone.text.trim(),
-        'email': _clientEmail.text.trim(),
-        // Only ever send a real ObjectId — a slug here made the API reject the
-        // whole lead with a CastToObjectId/BSONError.
-        if (effectiveProjectId.length == 24) 'projectId': effectiveProjectId,
-        'project': effectiveProjectTitle,
-        'interest': _visitType,
-        // Enum is UPPERCASE ('new' was rejected). Valid: NEW | INTERESTED | …
-        'status': 'NEW',
-        'source': 'cp',
-        'message':
-            'CP video call • Employee: $employeeName • ${(p['title'] ?? '').toString()}',
-        'notes': 'Video call booking • $notesStaff',
-        // India time, the same fields the registration PATCH uses.
-        'visitDate': istDate(_videoCallDt!),
+      // POST /api/cp/visits, the same as the Book Visit screen: it books the
+      // video call (or site visit), makes the partner's lead and shows in
+      // Visit Tracking. A partner may no longer change a lead's date (PATCH
+      // /api/leads gives 403), so a client just registered above is booked
+      // the same way.
+      final res = await api.createCpVisit({
+        'projectId': effectiveProjectId,
+        // A picked team member by id, else the typed name (never both).
+        if (hasPick) 'employeeId': _employeeId else 'employeeName': typedEmp,
+        'clientName': _clientName.text.trim(),
+        'clientPhone': _phoneDigits(_clientPhone.text),
+        'clientEmail': _clientEmail.text.trim(),
+        'visitType': _visitType,
+        // India time, the same fields the Book Visit screen sends.
+        'visitDate': istIsoTimestamp(_videoCallDt!),
         'visitTime': istTime(_videoCallDt!),
-        if (sourceId != null && sourceId.length == 24) 'sourceId': sourceId,
-        if (hasPick && (_employeeId?.length ?? 0) == 24)
-          'assignedTo': _employeeId,
+        'notes': 'Video call booking • $notesStaff',
       });
       if (!mounted) return;
       final ok = res.data is Map ? (res.data as Map)['status'] == true : false;
@@ -1269,8 +1279,7 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
                                 LucideIcons.eye,
                                 scheme,
                                 onTap: () => context.push(
-                                  '/cp/booking/site-visit?projectId=${widget.projectId}'
-                                  '${_registeredLeadId != null ? '&leadId=$_registeredLeadId' : ''}',
+                                  '/cp/booking/site-visit?projectId=${widget.projectId}',
                                 ),
                               ),
                             ),

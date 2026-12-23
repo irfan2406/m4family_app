@@ -11,6 +11,7 @@ import 'package:m4_mobile/presentation/providers/investor_shell_provider.dart';
 import 'package:m4_mobile/core/utils/support_handlers.dart';
 import 'package:m4_mobile/presentation/screens/investor/investor_relations_screen.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_dialogs.dart';
+import 'package:m4_mobile/presentation/widgets/menu_navigation.dart';
 
 /// Investor drawer — mirrors [CpSidebarMenu] with gold accent and investor menu items.
 /// Home/Projects/Support switch shell tabs; the rest route via `context.push`.
@@ -30,7 +31,9 @@ class _InvestorSidebarMenuState extends ConsumerState<InvestorSidebarMenu> {
 
   void _setTab(int i) {
     ref.read(investorNavigationIndexProvider.notifier).state = i;
-    _close();
+    // Also closes a page the menu was opened on (Communities, Media…), or
+    // the tab would change out of sight under it.
+    closeMenuAndPagesAbove(context);
   }
 
   void _go(String path) {
@@ -375,7 +378,7 @@ class _InvestorSidebarMenuState extends ConsumerState<InvestorSidebarMenu> {
                                   investorInquiryScrollTriggerProvider.notifier,
                                 )
                                 .state++;
-                            _close();
+                            closeMenuAndPagesAbove(context);
                           },
                         ),
                         const _SidebarItem(

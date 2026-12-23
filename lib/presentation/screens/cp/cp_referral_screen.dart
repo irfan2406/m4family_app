@@ -785,9 +785,12 @@ class _CpReferralScreenState extends ConsumerState<CpReferralScreen> {
                             try {
                               final api = ref.read(apiClientProvider);
                               final res = await api.createCpReferral({
-                                // POST /api/cp/referrals saves a lead, which
-                                // requires `name` and `phone`; without them
-                                // every referral was refused with a 400.
+                                // The fields the server names for a partner's
+                                // referral (API spec, 23 Dec 2026).
+                                'clientName': nameCtrl.text.trim(),
+                                'clientPhone': phoneCtrl.text.trim(),
+                                // Kept as before: POST /api/cp/referrals once
+                                // refused a referral without `name`/`phone`.
                                 'name': nameCtrl.text.trim(),
                                 'phone': phoneCtrl.text.trim(),
                                 'referralName': nameCtrl.text.trim(),

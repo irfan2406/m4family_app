@@ -85,6 +85,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   AuthNotifier(this._apiClient) : super(AuthState()) {
     _apiClient.onSessionExpired = _sessionExpired;
+    _apiClient.onPasswordChangeRequired = _passwordChangeRequired;
     _checkToken();
   }
 
@@ -95,9 +96,36 @@ class AuthNotifier extends StateNotifier<AuthState> {
   /// the app was open. SessionExpiredScope opens that portal's login page.
   Stream<String> get sessionExpired => _expired.stream;
 
+  /// Why the last session ended, when it was not simply an expired sign-in
+  /// (SessionExpiredScope shows it once).
+  String? _endMessage;
+
+  /// The message for the session that just ended, once; null for a plain
+  /// expired sign-in.
+  String? takeEndMessage() {
+    final message = _endMessage;
+    _endMessage = null;
+    return message;
+  }
+
+  /// A 403 `PASSWORD_CHANGE_REQUIRED` to a saved session: the investor must
+  /// set a password first (an admin gave a temporary key). Signing in again
+  /// with that key opens the set-password page, so the session ends as for a
+  /// 401, with the server's words.
+  Future<void> _passwordChangeRequired(String sentToken, String? message) {
+    final text = message?.trim() ?? '';
+    return _sessionExpired(
+      sentToken,
+      message: text.isNotEmpty
+          ? text
+          : 'Please set a new password first. Sign in with the temporary '
+                'key from M4 Family.',
+    );
+  }
+
   /// The server said 401 to a signed request. Only the token still saved on
   /// the phone counts: a late answer to an older sign-in changes nothing.
-  Future<void> _sessionExpired(String sentToken) async {
+  Future<void> _sessionExpired(String sentToken, {String? message}) async {
     if (!mounted || _expiring || state.status != AuthStatus.authenticated) {
       return;
     }
@@ -111,6 +139,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         .toString()
         .toLowerCase();
     state = AuthState(status: AuthStatus.initial, bootstrapped: true);
+    _endMessage = message;
     if (!_expired.isClosed) _expired.add(role);
     try {
       await _forgetSession();
@@ -123,6 +152,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
   void dispose() {
     if (_apiClient.onSessionExpired == _sessionExpired) {
       _apiClient.onSessionExpired = null;
+    }
+    if (_apiClient.onPasswordChangeRequired == _passwordChangeRequired) {
+      _apiClient.onPasswordChangeRequired = null;
     }
     _expired.close();
     super.dispose();

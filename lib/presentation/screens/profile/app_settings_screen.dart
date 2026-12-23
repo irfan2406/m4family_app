@@ -278,7 +278,7 @@ class _AppSettingsScreenState extends ConsumerState<AppSettingsScreen> {
         ? Colors.white.withValues(alpha: 0.08)
         : Colors.black.withValues(alpha: 0.06);
     final iconBg = isDark
-        ? M4Theme.premiumBlue.withValues(alpha: 0.08)
+        ? M4Theme.loaderGreen(context).withValues(alpha: 0.08)
         : Colors.black.withValues(alpha: 0.05);
     final iconColor = isDark ? Colors.white : const Color(0xFF0C312B);
     final textPrimary = isDark ? Colors.white : const Color(0xFF0C312B);

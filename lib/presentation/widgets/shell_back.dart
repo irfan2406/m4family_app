@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:m4_mobile/core/utils/toast_timing.dart';
 
 /// What the phone's Back button does on a portal's tab pages — the same in
 /// all four portals (guest, customer, partner, investor).
@@ -43,8 +44,8 @@ class ShellBackScope extends ConsumerStatefulWidget {
   final Widget child;
 
   /// How long the "Press back again to exit" message waits for the second
-  /// press.
-  static const exitWindow = Duration(seconds: 2);
+  /// press. It is on screen for that time, like every toast in the app (1.5 s).
+  static const exitWindow = kToastDuration;
 
   static const exitMessage = 'Press back again to exit';
 

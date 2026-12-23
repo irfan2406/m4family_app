@@ -19,6 +19,12 @@ class ApiClient {
   /// 503s and network errors never reach this: they are not 401s.
   void Function(String sentToken)? onSessionExpired;
 
+  /// Called on a 403 with code `PASSWORD_CHANGE_REQUIRED` to a signed request
+  /// (not the sign-in or set-password calls): an investor must set a password
+  /// first, and the server refuses everything else until then. Gets the token
+  /// that was sent and the server's message.
+  void Function(String sentToken, String? message)? onPasswordChangeRequired;
+
   /// Calls where a 401 means a wrong password or code, not a dead session,
   /// plus the push-device calls made while signing out.
   static final RegExp _signInCall = RegExp(
@@ -80,6 +86,20 @@ class ApiClient {
                 sent.startsWith('Bearer ') &&
                 isExpiredSession(e.requestOptions.path)) {
               onSessionExpired?.call(sent.substring(7));
+            }
+          }
+          final body = e.response?.data;
+          if (e.response?.statusCode == 403 &&
+              body is Map &&
+              body['code'] == 'PASSWORD_CHANGE_REQUIRED') {
+            final sent = e.requestOptions.headers['Authorization']?.toString();
+            if (sent != null &&
+                sent.startsWith('Bearer ') &&
+                isExpiredSession(e.requestOptions.path)) {
+              onPasswordChangeRequired?.call(
+                sent.substring(7),
+                body['message']?.toString(),
+              );
             }
           }
           return handler.next(e);
@@ -567,49 +587,11 @@ class ApiClient {
     return dio.get('/api/tickets');
   }
 
+  /// Raise a support ticket. POST /api/tickets reads JSON only (it has no
+  /// multipart parser: a multipart body left `req.body` undefined and the
+  /// ticket could not be raised). A file goes up first with POST /api/upload
+  /// and its `data.fileUrl` is sent as `attachment` (one file).
   Future<Response> createTicket(Map<String, dynamic> data) async {
-    final rawAttachments = data['attachments'];
-    final attachmentList = rawAttachments is List
-        ? List<String>.from(rawAttachments)
-        : const <String>[];
-
-    /// Already on the server: an absolute URL, or the API's own upload path.
-    /// Those are values to post, not files to read off the device.
-    bool isUploaded(String v) =>
-        v.startsWith('http://') ||
-        v.startsWith('https://') ||
-        v.startsWith('/uploads');
-
-    // POST /api/tickets is JSON-only — it has no multipart parser, so a
-    // multipart body leaves `req.body` undefined and the server answers
-    // "Cannot destructure property 'subject' of 'req.body'". When the caller
-    // has already uploaded its files and is passing URLs, post plain JSON.
-    if (attachmentList.isNotEmpty && attachmentList.every(isUploaded)) {
-      return dio.post('/api/tickets', data: data);
-    }
-
-    if (attachmentList.isNotEmpty) {
-      final List<String> filePaths = attachmentList;
-      final Map<String, dynamic> formDataMap = Map<String, dynamic>.from(data);
-
-      final List<MultipartFile> multipartFiles = [];
-      for (final path in filePaths) {
-        final fileName = path.split('/').last;
-        multipartFiles.add(
-          await MultipartFile.fromFile(path, filename: fileName),
-        );
-      }
-
-      formDataMap['attachments'] = multipartFiles;
-      final formData = FormData.fromMap(formDataMap);
-
-      return dio.post(
-        '/api/tickets',
-        data: formData,
-        options: Options(headers: {'Content-Type': 'multipart/form-data'}),
-      );
-    }
-
     return dio.post('/api/tickets', data: data);
   }
 
@@ -818,6 +800,18 @@ class ApiClient {
   /// Redemption catalog shown on the web's "REDEEM REWARDS" page.
   Future<Response> getRewardsCatalog() async {
     return dio.get('/api/rewards/catalog');
+  }
+
+  // Favourite properties (the heart on a property page)
+  /// The signed-in person's favourite properties: `data` = their ids.
+  Future<Response> getFavorites() async {
+    return dio.get('/api/user/favorites');
+  }
+
+  /// Adds [projectId] to the favourites, or removes it when it is one. The
+  /// answer's `data` is the new list of ids.
+  Future<Response> toggleFavorite(String projectId) async {
+    return dio.post('/api/user/favorites', data: {'projectId': projectId});
   }
 
   // Bookings

@@ -16,6 +16,7 @@ import 'package:m4_mobile/presentation/widgets/portal_bottom_nav.dart';
 import 'package:m4_mobile/presentation/widgets/nav_auto_hide.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_sheets.dart';
 import 'package:m4_mobile/presentation/widgets/min_tap_area.dart';
+import 'package:m4_mobile/core/utils/ist_time.dart';
 
 class ScheduleVisitScreen extends ConsumerStatefulWidget {
   const ScheduleVisitScreen({super.key});
@@ -217,6 +218,10 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
         if ((_selectedProjectId?.length ?? 0) == 24)
           'projectId': _selectedProjectId,
         'message': visitDetails,
+        // The visit's own date and time (India), the fields POST /api/leads
+        // takes for a Site Visit, so the M4 team sees them on the lead.
+        'visitDate': istDate(_scheduledAt!),
+        'visitTime': istTime(_scheduledAt!),
         // Server-side enum: source = online | cp | walk-in | referral | other.
         'source': 'online',
       });

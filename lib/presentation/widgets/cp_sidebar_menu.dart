@@ -10,6 +10,7 @@ import 'package:m4_mobile/presentation/widgets/notification_badge.dart';
 import 'package:m4_mobile/presentation/providers/custom_views_provider.dart';
 import 'package:m4_mobile/presentation/providers/cp_shell_provider.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_dialogs.dart';
+import 'package:m4_mobile/presentation/widgets/menu_navigation.dart';
 
 class CpSidebarMenu extends ConsumerStatefulWidget {
   const CpSidebarMenu({super.key});
@@ -23,7 +24,9 @@ class _CpSidebarMenuState extends ConsumerState<CpSidebarMenu> {
 
   void _setTab(int i) {
     ref.read(cpNavigationIndexProvider.notifier).state = i;
-    _close();
+    // Also closes a page the menu was opened on (Blog, Bookings…), or the
+    // tab would change out of sight under it.
+    closeMenuAndPagesAbove(context);
   }
 
   void _go(String path) {
@@ -227,12 +230,14 @@ class _CpSidebarMenuState extends ConsumerState<CpSidebarMenu> {
                     child: ListView(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       children: [
-                        // Web parity (CPSidebar.tsx menuItems order): Dashboard,
-                        // Profile, Notifications, Properties, Custom Views,
-                        // Content Hub, Communities, Bookings, Support Hub.
+                        // Web parity (CPSidebar.tsx menuItems order): Home
+                        // (the web's "Dashboard", called Home like in every
+                        // other portal), Profile, Notifications, Properties,
+                        // Custom Views, Content Hub, Communities, Bookings,
+                        // Support Hub.
                         _SidebarItem(
                           icon: LucideIcons.home,
-                          label: 'Dashboard',
+                          label: 'Home',
                           isActive: idx == 0,
                           onTap: () => _setTab(0),
                         ),

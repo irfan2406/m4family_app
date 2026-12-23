@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:m4_mobile/presentation/providers/amenity_catalog.dart';
+import 'package:m4_mobile/core/utils/favorites.dart';
 import 'package:m4_mobile/presentation/widgets/hero_actions_top.dart';
 import 'package:m4_mobile/presentation/widgets/youtube_embed.dart';
 import 'package:m4_mobile/presentation/widgets/project_status_badge.dart';
@@ -16,6 +17,7 @@ import 'package:flutter/material.dart';
 import 'package:m4_mobile/core/utils/external_link.dart';
 import 'package:flutter/services.dart';
 import 'package:m4_mobile/core/utils/validators.dart';
+import 'package:m4_mobile/core/utils/toast_timing.dart';
 import 'package:m4_mobile/presentation/widgets/project_registration_form.dart';
 import 'package:m4_mobile/core/theme/app_theme.dart';
 import 'package:m4_mobile/core/network/api_client.dart';
@@ -89,17 +91,41 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen>
   bool _showFullOverviewDesc = false;
   bool _showFullProgressDesc = false;
 
+  /// The heart, kept on the server like the website's (GET/POST
+  /// /api/user/favorites).
+  final FavoriteHeart _favorite = FavoriteHeart();
+
+  /// The real id of this property (the route may carry a slug).
+  String? get _favoriteId => favoriteProjectId([
+    _fullProject is Map ? _fullProject['_id'] : null,
+    widget.projectId,
+  ]);
+
   @override
   void initState() {
     super.initState();
+    _loadFavorite();
     _fetchProjectData();
+  }
+
+  /// Fills the heart when this property is one of the favourites.
+  Future<void> _loadFavorite() async {
+    final fav = await _favorite.load(ref.read(apiClientProvider), _favoriteId);
+    if (fav != null && mounted) setState(() => _isFavorited = fav);
   }
 
   // Flip the wishlist heart + show an instant Saved/Removed toast (parity with
   // the CP detail screen). Clears any prior toast so rapid taps don't stack.
+  // The server then keeps it; its answer says the real state (a failed save
+  // goes back, as on the website).
   void _toggleFavorite() {
     final next = !_isFavorited;
     setState(() => _isFavorited = next);
+    _favorite.tap(ref.read(apiClientProvider), _favoriteId, next).then((real) {
+      if (real != null && real != _isFavorited && mounted) {
+        setState(() => _isFavorited = real);
+      }
+    });
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
       ..showSnackBar(
@@ -139,6 +165,8 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen>
           }
           _isLoading = false;
         });
+        // The route may have carried a slug: now the real id is known.
+        _loadFavorite();
         AmenityCatalog.remember(_fullProject?['amenities'] as List?);
         // Download AND decode the amenity icons now, so the Amenities grid
         // draws them all in its first frame instead of popping them in.
@@ -354,62 +382,55 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen>
   /// pushed it to the very bottom of the screen, below the form.
   void _showMessage(String message, {bool success = false}) {
     if (!mounted) return;
-    final overlay = Overlay.of(context, rootOverlay: true);
-    late final OverlayEntry entry;
-    entry = OverlayEntry(
-      builder: (ctx) => Positioned(
+    // On screen for 1.5 s, fading in and out (see toast_timing.dart).
+    showOverlayToast(
+      context,
+      place: (ctx, child) => Positioned(
         // Above the submit button; lifts with the keyboard when it's open.
         bottom: MediaQuery.of(ctx).viewInsets.bottom + 120,
         left: 16,
         right: 16,
-        child: IgnorePointer(
-          child: Material(
-            color: Colors.transparent,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              decoration: BoxDecoration(
-                color: success
-                    ? const Color(0xFF163A2C)
-                    : const Color(0xFFC65B46),
-                borderRadius: BorderRadius.circular(14),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.25),
-                    blurRadius: 20,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
+        child: child,
+      ),
+      card: Material(
+        color: Colors.transparent,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            color: success ? const Color(0xFF163A2C) : const Color(0xFFC65B46),
+            borderRadius: BorderRadius.circular(14),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.25),
+                blurRadius: 20,
+                offset: const Offset(0, 8),
               ),
-              child: Row(
-                children: [
-                  Icon(
-                    success ? LucideIcons.checkCircle : LucideIcons.alertCircle,
+            ],
+          ),
+          child: Row(
+            children: [
+              Icon(
+                success ? LucideIcons.checkCircle : LucideIcons.alertCircle,
+                color: Colors.white,
+                size: 18,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  message,
+                  style: GoogleFonts.inter(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
                     color: Colors.white,
-                    size: 18,
+                    height: 1.35,
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      message,
-                      style: GoogleFonts.inter(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.white,
-                        height: 1.35,
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
         ),
       ),
     );
-    overlay.insert(entry);
-    Future.delayed(const Duration(seconds: 3), () {
-      if (entry.mounted) entry.remove();
-    });
   }
 
   @override

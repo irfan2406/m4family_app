@@ -4,6 +4,7 @@ import 'package:m4_mobile/presentation/widgets/image_loading_shimmer.dart';
 import 'package:m4_mobile/core/utils/image_variants.dart';
 import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 import 'package:m4_mobile/presentation/widgets/conditional_drawer.dart';
+import 'package:m4_mobile/presentation/widgets/menu_navigation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:m4_mobile/presentation/providers/live_sync_provider.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -62,7 +63,9 @@ class _CommunityListScreenState extends ConsumerState<CommunityListScreen> {
       background: Theme.of(context).scaffoldBackgroundColor,
       child: Scaffold(
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        drawer: const ConditionalDrawer(),
+        // As the customer Communities tab, the main screen's menu opens
+        // (full height, over the bottom bar).
+        drawer: menuUnlessTab(context, const ConditionalDrawer()),
         extendBody: true,
         bottomNavigationBar: isCp
             ? CpBottomNav(

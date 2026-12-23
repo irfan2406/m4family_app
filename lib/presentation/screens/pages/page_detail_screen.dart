@@ -8,8 +8,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:intl/intl.dart';
 import 'package:m4_mobile/core/network/api_client.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
-import 'package:m4_mobile/presentation/widgets/sidebar_menu.dart';
-import 'package:m4_mobile/presentation/widgets/guest_sidebar_menu.dart';
+import 'package:m4_mobile/presentation/widgets/conditional_drawer.dart';
 
 class PageDetailScreen extends ConsumerStatefulWidget {
   final String slug;
@@ -57,12 +56,9 @@ class _PageDetailScreenState extends ConsumerState<PageDetailScreen> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final colorScheme = Theme.of(context).colorScheme;
-    final authState = ref.watch(authProvider);
-
     return Scaffold(
-      drawer: authState.status == AuthStatus.authenticated
-          ? const SidebarMenu()
-          : const GuestSidebarMenu(),
+      // Each portal's own menu (partners and investors got the customer one).
+      drawer: const ConditionalDrawer(),
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       extendBodyBehindAppBar: true,
       appBar: AppBar(

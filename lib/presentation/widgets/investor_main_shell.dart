@@ -52,7 +52,7 @@ class _InvestorMainShellState extends ConsumerState<InvestorMainShell> {
 
     final screens = [
       showcase(const InvestorHomeScreen()),
-      showcase(const ProjectListScreen()),
+      showcase(const ProjectListScreen(embedded: true)),
       const SupportScreen(),
       const InvestorProfileScreen(),
       AboutScreen(

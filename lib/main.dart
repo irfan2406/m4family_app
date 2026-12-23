@@ -10,6 +10,7 @@ import 'package:m4_mobile/presentation/providers/amenity_catalog.dart';
 import 'package:m4_mobile/presentation/widgets/photo_prewarm_scope.dart';
 import 'package:m4_mobile/core/theme/app_theme.dart';
 import 'package:m4_mobile/core/utils/app_toast.dart';
+import 'package:m4_mobile/core/utils/toast_timing.dart';
 import 'package:m4_mobile/core/utils/image_variants.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons/lucide_icons.dart';
@@ -161,7 +162,12 @@ void main() async {
       statusBarColor: Colors.transparent,
       systemNavigationBarColor: Colors.transparent,
       systemNavigationBarDividerColor: Colors.transparent,
-      systemNavigationBarContrastEnforced: false,
+      // Phones with the three buttons (‹ ○ |||): Android lays a see-through
+      // dark strip behind them, so the page no longer runs straight under
+      // the buttons and they stay easy to see on any page. The gesture line
+      // gets no strip. (Android 10 and newer; older phones never draw the
+      // page behind their buttons.)
+      systemNavigationBarContrastEnforced: true,
     ),
   );
 
@@ -200,7 +206,6 @@ class M4FamilyApp extends ConsumerWidget {
     return MaterialApp.router(
       title: 'M4 Family',
       debugShowCheckedModeBanner: false,
-      scaffoldMessengerKey: rootScaffoldMessengerKey,
       theme: M4Theme.lightTheme,
       themeMode: ThemeMode.light,
       themeAnimationDuration: Duration.zero,
@@ -229,32 +234,39 @@ class M4FamilyApp extends ConsumerWidget {
         // was drawn. The floor follows Android's own smallest setting rather
         // than 1.0, so a phone set to small text actually gets it.
         final scale = media.textScaler.scale(1).clamp(0.85, 1.5);
-        return MediaQuery(
-          data: media.copyWith(textScaler: TextScaler.linear(scale)),
-          // Keeps admin edits flowing in while the app is open (see
-          // LiveSyncScope): projects, config, content and communities.
-          child: LiveSyncScope(
-            // Amenity catalogue + icons, loaded once at start so every
-            // project's Amenities grid shows its real icons immediately.
-            child: AmenityCatalogScope(
-              // Project photos downloaded from app start, so property
-              // cards show them at once instead of after 5–15 s.
-              child: PhotoPrewarmScope(
-                // Phone pop-ups: registers this phone after sign-in and
-                // opens the right page when one is tapped.
-                child: PushNotificationsScope(
-                  router: _router,
-                  // The floating bottom bar hides while its page scrolls
-                  // down, on every page that shows it.
-                  child: NavAutoHideRoot(
-                    // A session the server ends while the app is open (401)
-                    // lands on that portal's login page.
-                    child: SessionExpiredScope(
-                      router: _router,
-                      // Tablets and iPads: a phone-width column in the middle
-                      // of the screen (phones unchanged).
-                      child: TabletFrame(
-                        child: child ?? const SizedBox.shrink(),
+        // Every toast (SnackBar) in the app goes through this messenger, so
+        // each one is on screen for 1.5 s and then goes away by itself (see
+        // toast_timing.dart). It holds the root messenger key, and sits above
+        // the scopes below so their messages go through it too.
+        return M4ScaffoldMessenger(
+          key: rootScaffoldMessengerKey,
+          child: MediaQuery(
+            data: media.copyWith(textScaler: TextScaler.linear(scale)),
+            // Keeps admin edits flowing in while the app is open (see
+            // LiveSyncScope): projects, config, content and communities.
+            child: LiveSyncScope(
+              // Amenity catalogue + icons, loaded once at start so every
+              // project's Amenities grid shows its real icons immediately.
+              child: AmenityCatalogScope(
+                // Project photos downloaded from app start, so property
+                // cards show them at once instead of after 5–15 s.
+                child: PhotoPrewarmScope(
+                  // Phone pop-ups: registers this phone after sign-in and
+                  // opens the right page when one is tapped.
+                  child: PushNotificationsScope(
+                    router: _router,
+                    // The floating bottom bar hides while its page scrolls
+                    // down, on every page that shows it.
+                    child: NavAutoHideRoot(
+                      // A session the server ends while the app is open (401)
+                      // lands on that portal's login page.
+                      child: SessionExpiredScope(
+                        router: _router,
+                        // Tablets and iPads: a phone-width column in the middle
+                        // of the screen (phones unchanged).
+                        child: TabletFrame(
+                          child: child ?? const SizedBox.shrink(),
+                        ),
                       ),
                     ),
                   ),

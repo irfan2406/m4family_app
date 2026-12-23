@@ -64,6 +64,26 @@ class _FakeApiClient extends ApiClient {
     leads.add(data);
     return _ok('/api/leads');
   }
+
+  /// What the server answers a partner who changes a lead's date now.
+  final leadEdits = <String>[];
+  @override
+  Future<Response> updateLead(String id, Map<String, dynamic> data) async {
+    leadEdits.add(id);
+    final options = RequestOptions(path: '/api/leads/$id');
+    throw DioException(
+      requestOptions: options,
+      type: DioExceptionType.badResponse,
+      response: Response(
+        requestOptions: options,
+        statusCode: 403,
+        data: {
+          'status': false,
+          'message': "Only an admin can change a lead's date.",
+        },
+      ),
+    );
+  }
 }
 
 class _FixedAuth extends AuthNotifier {
@@ -203,6 +223,37 @@ void main() {
       await settle(t, 15); // let the confirmation message time out
     });
 
+    testWidgets('opened with a registration lead id: the visit only, no lead '
+        'edit and no "lead update failed"', (t) async {
+      // The partner property page used to open Book Visit with ?leadId=, and
+      // the form then changed that lead's date, which the server now refuses.
+      // POST /api/cp/visits makes the partner's lead itself.
+      final api = await pumpRouter(t, role: 'cp');
+      GoRouter.of(
+        t.element(find.byType(SupportScreen)),
+      ).push('$cpScheduleVisitPath?leadId=64b0c0ffee0000000000aaaa');
+      await settle(t);
+      expect(find.byType(CpSiteVisitScreen), findsOneWidget);
+
+      await type(t, 'Enter Full Name', 'Asha Mehta');
+      await type(t, 'Enter Mobile Number', '9876543210');
+      await tapText(t, 'CHOOSE PROPERTY');
+      await tapText(t, 'AURA HEIGHTS');
+      await tapText(t, 'SELECT EMPLOYEE');
+      await tapText(t, 'RAVI');
+      await tapText(t, 'SELECT DATE & TIME');
+      await tapText(t, 'CONFIRM');
+      await tapText(t, 'SECURE BOOKING');
+      expect(t.takeException(), isNull);
+
+      // No lead edit, so no "Visit scheduled, but the lead update failed".
+      expect(api.leadEdits, isEmpty);
+      expect(api.visits, hasLength(1));
+      expect(api.visits.single['clientName'], 'Asha Mehta');
+      expect(find.byType(CpSiteVisitScreen), findsNothing);
+      await settle(t, 15);
+    });
+
     testWidgets('the old /support/schedule-visit address goes there too', (
       t,
     ) async {
@@ -233,7 +284,8 @@ void main() {
         expect(find.byType(CpSiteVisitScreen), findsNothing);
       });
 
-      testWidgets('$role: the request is the same as before', (t) async {
+      testWidgets('$role: the request is the same as before, with the visit '
+          'date and time', (t) async {
         final api = await pumpRouter(t, role: role);
         await tapText(t, 'Schedule Visit');
         await tapText(t, 'CHOOSE PROPERTY');
@@ -251,6 +303,8 @@ void main() {
           'interest',
           'projectId',
           'message',
+          'visitDate',
+          'visitTime',
           'source',
         });
         expect(sent['name'], 'Deepak');
@@ -258,6 +312,9 @@ void main() {
         expect(sent['interest'], 'Site Visit');
         expect(sent['projectId'], _projectId);
         expect(sent['source'], 'online');
+        // POST /api/leads: visitDate YYYY-MM-DD, visitTime "11:00 AM" (India).
+        expect(sent['visitDate'], matches(RegExp(r'^\d{4}-\d{2}-\d{2}$')));
+        expect(sent['visitTime'], matches(RegExp(r'^\d{1,2}:\d{2} (AM|PM)$')));
         expect(
           sent['message'],
           matches(

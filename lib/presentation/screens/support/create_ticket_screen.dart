@@ -64,7 +64,10 @@ class _CreateTicketScreenState extends ConsumerState<CreateTicketScreen> {
           category: _selectedCategory,
           message: _messageController.text.trim(),
           priority: _selectedPriority,
-          attachments: _selectedFilePaths,
+          // A ticket takes one file.
+          attachment: _selectedFilePaths.isEmpty
+              ? null
+              : _selectedFilePaths.first,
         );
 
     if (mounted) {
@@ -244,7 +247,15 @@ class _CreateTicketScreenState extends ConsumerState<CreateTicketScreen> {
                     (v ?? '').trim().isEmpty ? 'Please enter a message' : null,
               ),
 
-              const SizedBox(height: 8),
+              const SizedBox(height: 32),
+
+              // Web parity: one file (a picture or a PDF), uploaded first and
+              // sent as the ticket's `attachment`.
+              _buildLabel('ATTACHMENTS', isDark),
+              const SizedBox(height: 12),
+              _buildAttachmentSection(isDark),
+
+              const SizedBox(height: 24),
 
               // Info Banner (at bottom like web)
               Container(
@@ -581,20 +592,17 @@ class _CreateTicketScreenState extends ConsumerState<CreateTicketScreen> {
     );
   }
 
+  /// One file: a ticket carries a single `attachment`. Picking again
+  /// replaces it.
   Future<void> _pickFiles() async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
-      allowMultiple: true,
     );
 
-    if (result != null) {
-      setState(() {
-        _selectedFilePaths = [
-          ..._selectedFilePaths,
-          ...result.paths.whereType<String>(),
-        ];
-      });
+    final path = result?.paths.whereType<String>().firstOrNull;
+    if (path != null) {
+      setState(() => _selectedFilePaths = [path]);
     }
   }
 

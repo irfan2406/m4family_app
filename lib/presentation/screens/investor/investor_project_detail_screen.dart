@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:m4_mobile/presentation/providers/amenity_catalog.dart';
+import 'package:m4_mobile/core/utils/favorites.dart';
 import 'package:m4_mobile/core/utils/external_link.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -98,7 +99,22 @@ class _InvestorProjectDetailScreenState
       _project = Map<String, dynamic>.from(widget.projectData!);
       _isLoading = false;
     }
+    _loadFavorite();
     _fetchProject();
+  }
+
+  /// The heart, kept on the server like the website's (GET/POST
+  /// /api/user/favorites).
+  final FavoriteHeart _favorite = FavoriteHeart();
+
+  /// The real id of this property (the route may carry a slug).
+  String? get _favoriteId =>
+      favoriteProjectId([_project?['_id'], _project?['id'], widget.projectId]);
+
+  /// Fills the heart when this property is one of the favourites.
+  Future<void> _loadFavorite() async {
+    final fav = await _favorite.load(ref.read(apiClientProvider), _favoriteId);
+    if (fav != null && mounted) setState(() => _isFavorited = fav);
   }
 
   @override
@@ -166,6 +182,8 @@ class _InvestorProjectDetailScreenState
         _isLoading = false;
         _hasError = _project == null;
       });
+      // The route may have carried a slug: now the real id is known.
+      _loadFavorite();
       AmenityCatalog.remember(_project?['amenities'] as List?);
       // Download AND decode the amenity icons now, so the Amenities grid
       // draws them all in its first frame instead of popping them in.
@@ -251,10 +269,16 @@ class _InvestorProjectDetailScreenState
 
   // Flip the wishlist heart + show an instant Saved/Removed toast (parity with
   // the CP and customer detail screens). Clears any prior toast so rapid taps
-  // don't stack.
+  // don't stack. The server then keeps it; its answer says the real state (a
+  // failed save goes back, as on the website).
   void _toggleFavorite() {
     final next = !_isFavorited;
     setState(() => _isFavorited = next);
+    _favorite.tap(ref.read(apiClientProvider), _favoriteId, next).then((real) {
+      if (real != null && real != _isFavorited && mounted) {
+        setState(() => _isFavorited = real);
+      }
+    });
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
       ..showSnackBar(

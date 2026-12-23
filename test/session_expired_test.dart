@@ -48,6 +48,36 @@ class _Adapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+/// Answers every request with [status] and [body] (the server's 403
+/// `PASSWORD_CHANGE_REQUIRED` for an investor who must set a password).
+class _BodyAdapter implements HttpClientAdapter {
+  _BodyAdapter(this.status, this.body);
+  final int status;
+  final Map<String, dynamic> body;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async => ResponseBody.fromString(
+    jsonEncode(body),
+    status,
+    headers: {
+      Headers.contentTypeHeader: [Headers.jsonContentType],
+    },
+  );
+
+  @override
+  void close({bool force = false}) {}
+}
+
+const _mustSetPassword = {
+  'status': false,
+  'code': 'PASSWORD_CHANGE_REQUIRED',
+  'message': 'Please set a new password to continue.',
+};
+
 /// An AuthNotifier already signed in as [role], without network.
 class _SignedIn extends AuthNotifier {
   _SignedIn(super.api, String role) {
@@ -211,6 +241,128 @@ void main() {
       expect(roles, ['customer']);
       await sub.cancel();
     });
+  });
+
+  group('an investor who must set a password first (403 '
+      'PASSWORD_CHANGE_REQUIRED)', () {
+    late List<(String, String?)> told;
+    late List<String> expired;
+
+    ApiClient apiAnswering(int status, Map<String, dynamic> body) {
+      final api = ApiClient(baseUrl: 'http://api.example.com')
+        ..dio.httpClientAdapter = _BodyAdapter(status, body);
+      told = [];
+      expired = [];
+      api.onPasswordChangeRequired = (t, m) => told.add((t, m));
+      api.onSessionExpired = expired.add;
+      return api;
+    }
+
+    Future<void> call(ApiClient api, String path) async {
+      try {
+        await api.dio.get(path);
+      } on DioException catch (_) {}
+    }
+
+    setUp(() => store['jwt_token'] = 'tok-1');
+
+    test('told, with the token sent and the server message', () async {
+      final api = apiAnswering(403, _mustSetPassword);
+      await call(api, '/api/investor/holdings');
+      expect(told, [('tok-1', 'Please set a new password to continue.')]);
+      expect(expired, isEmpty);
+    });
+
+    test('not on setting the password itself, nor any other 403', () async {
+      var api = apiAnswering(403, _mustSetPassword);
+      await call(api, '/api/investor/change-password');
+      expect(told, isEmpty);
+      api = apiAnswering(403, {'status': false, 'message': 'Access denied'});
+      await call(api, '/api/investor/holdings');
+      expect(told, isEmpty);
+    });
+
+    test('the session ends, with the server words, once', () async {
+      store['jwt_token'] = 'tok-1';
+      final api = ApiClient(baseUrl: 'http://api.example.com')
+        ..dio.httpClientAdapter = _Adapter(401);
+      final auth = _SignedIn(api, 'investor');
+      final roles = <String>[];
+      final sub = auth.sessionExpired.listen(roles.add);
+
+      api.onPasswordChangeRequired!('tok-1', 'Set your password.');
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(auth.state.status, AuthStatus.initial);
+      expect(roles, ['investor']);
+      expect(store.containsKey('jwt_token'), isFalse);
+      expect(auth.takeEndMessage(), 'Set your password.');
+      expect(auth.takeEndMessage(), isNull);
+      await sub.cancel();
+    });
+
+    test('the set-password page token (never saved) changes nothing', () async {
+      store['jwt_token'] = 'tok-saved';
+      final api = ApiClient(baseUrl: 'http://api.example.com');
+      final auth = _SignedIn(api, 'investor');
+      api.onPasswordChangeRequired!('tok-in-memory', 'Set your password.');
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(auth.state.status, AuthStatus.authenticated);
+      expect(auth.takeEndMessage(), isNull);
+    });
+
+    for (final c in const [
+      ('Set your password.', 'Set your password.'),
+      (
+        null,
+        'Please set a new password first. Sign in with the temporary key '
+            'from M4 Family.',
+      ),
+    ]) {
+      testWidgets('opens the investor login and says "${c.$2}"', (
+        tester,
+      ) async {
+        store['jwt_token'] = 'tok-1';
+        final api = ApiClient(baseUrl: 'http://api.example.com')
+          ..dio.httpClientAdapter = _Adapter(401);
+        final router = GoRouter(
+          initialLocation: '/home',
+          routes: [
+            for (final p in const ['/home', '/investor/login'])
+              GoRoute(
+                path: p,
+                builder: (_, _) => Scaffold(body: Text('page $p')),
+              ),
+          ],
+        );
+        addTearDown(router.dispose);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              apiClientProvider.overrideWithValue(api),
+              authProvider.overrideWith((ref) => _SignedIn(api, 'investor')),
+            ],
+            child: MaterialApp.router(
+              routerConfig: router,
+              builder: (context, child) =>
+                  SessionExpiredScope(router: router, child: child!),
+            ),
+          ),
+        );
+        await tester.runAsync(() async {
+          api.onPasswordChangeRequired!('tok-1', c.$1);
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        });
+        await tester.pumpAndSettle();
+
+        expect(find.text('page /investor/login'), findsOneWidget);
+        expect(find.text(c.$2), findsOneWidget);
+        expect(
+          find.text('Your session has expired. Please sign in again.'),
+          findsNothing,
+        );
+      });
+    }
   });
 
   group('login page per portal', () {

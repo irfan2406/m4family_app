@@ -238,8 +238,18 @@ class _GuestSidebarMenuState extends ConsumerState<GuestSidebarMenu> {
                           _MenuItem(
                             label: 'Home',
                             icon: LucideIcons.home,
-                            isActive: currentPath == '/home',
-                            onTap: () => context.go('/home'),
+                            isActive:
+                                currentPath == '/home' &&
+                                ref.watch(guestNavigationProvider) == 0,
+                            // Close the menu and show the Home tab from
+                            // anywhere: go('/home') alone left the menu open
+                            // and stayed on the tab that was showing.
+                            onTap: () {
+                              Navigator.of(context).pop();
+                              ref.read(guestNavigationProvider.notifier).state =
+                                  0;
+                              context.go('/home');
+                            },
                           ),
                           _MenuItem(
                             label: 'Community',

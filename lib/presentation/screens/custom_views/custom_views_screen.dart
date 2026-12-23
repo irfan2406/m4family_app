@@ -17,6 +17,7 @@ import 'package:m4_mobile/presentation/widgets/flat_locked_dialog.dart';
 import 'package:m4_mobile/presentation/widgets/side_menu_button.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:m4_mobile/presentation/widgets/conditional_drawer.dart';
+import 'package:m4_mobile/presentation/widgets/menu_navigation.dart';
 import 'package:m4_mobile/presentation/widgets/main_shell.dart';
 import 'package:m4_mobile/presentation/widgets/guest_main_shell.dart';
 import 'package:go_router/go_router.dart';
@@ -324,7 +325,9 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      drawer: const ConditionalDrawer(),
+      // As the customer Custom Views tab, the main screen's menu opens
+      // (full height, over the bottom bar).
+      drawer: menuUnlessTab(context, const ConditionalDrawer()),
       body: SafeArea(
         // Edge-to-edge: content runs under the gesture bar so scrolling fills
         // the screen. Trailing padding keeps the last item reachable.

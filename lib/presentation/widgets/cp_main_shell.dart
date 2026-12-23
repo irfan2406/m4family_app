@@ -54,7 +54,7 @@ class _CpMainShellState extends ConsumerState<CpMainShell> {
     final screens = [
       showcase(const CpHomeScreen()),
       const CpTrackerScreen(embeddedInShell: true),
-      showcase(const ProjectListScreen(cpCatalogMode: true)),
+      showcase(const ProjectListScreen(cpCatalogMode: true, embedded: true)),
       const SupportScreen(),
       const CpProfileScreen(),
       AboutScreen(

@@ -119,7 +119,8 @@ class _RaiseTicketScreenState extends ConsumerState<RaiseTicketScreen> {
         // ticket model carries the field too — this form was the only path
         // leaving it out of the body.
         'priority': 'Medium',
-        if (uploaded.isNotEmpty) 'attachments': uploaded,
+        // POST /api/tickets takes one file, as `attachment`.
+        if (uploaded.isNotEmpty) 'attachment': uploaded.first,
       });
       if (!mounted) return;
       final ok = res.data is Map && (res.data['status'] == true);
