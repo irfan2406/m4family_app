@@ -1201,11 +1201,18 @@ class _CpHubScreenState extends ConsumerState<CpHubScreen> {
                       ),
                     ),
                     const Spacer(),
-                    Text(
-                      title,
-                      style: GoogleFonts.gelasio(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w700,
+                    // One line, shrunk to fit: the card's height is fixed, so
+                    // a long name at large text wrapped out of the card.
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        style: GoogleFonts.gelasio(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 4),

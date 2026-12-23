@@ -35,6 +35,19 @@ class _FakeApiClient extends ApiClient {
       'data': rows,
     },
   );
+
+  /// The Media tab: the admin's media library (empty here). The page waits
+  /// for it with the communities, so it must answer too.
+  @override
+  Future<Response> getContent(
+    String type, {
+    String role = 'guest',
+    String? projectId,
+  }) async => Response(
+    requestOptions: RequestOptions(path: '/api/content'),
+    statusCode: 200,
+    data: {'status': true, 'data': const []},
+  );
 }
 
 void main() {
@@ -100,6 +113,7 @@ void main() {
     expect(tester.takeException(), isNull);
     // The guard against "fixed" by always drawing the empty state.
     expect(find.text('NO COMMUNITIES YET'), findsNothing);
-    expect(find.text('TEST COMMUNITY'), findsOneWidget);
+    // The shared home card shows the name as the admin wrote it.
+    expect(find.text('Test Community'), findsOneWidget);
   });
 }

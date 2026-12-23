@@ -212,8 +212,9 @@ class _CpPaymentDetailScreenState extends ConsumerState<CpPaymentDetailScreen> {
   }
 
   Widget _errorState(Color textPrimary, Color muted) {
+    // Scrolls when the screen is too short for it (a phone on its side).
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,

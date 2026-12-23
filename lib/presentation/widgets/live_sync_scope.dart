@@ -174,6 +174,8 @@ class _LiveSyncScopeState extends ConsumerState<LiveSyncScope>
       // copy fetched just before the change.
       forgetCatalogMemo();
       ref.invalidate(projectsProvider);
+      // REFINE SEARCH choices and each property's flats.
+      ref.invalidate(projectFiltersProvider);
     }
     if (changed.contains(SyncTopic.config)) {
       ref.invalidate(heroSliderProvider);

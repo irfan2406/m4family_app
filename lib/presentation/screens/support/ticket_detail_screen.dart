@@ -360,10 +360,12 @@ class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen> {
   }
 
   Widget _buildError(Color textPrimary, Color muted) {
+    // Scrolls when the screen is too short for it (a phone on its side).
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(40),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(LucideIcons.alertTriangle, size: 40, color: muted),

@@ -234,6 +234,11 @@ void main() {
     });
   });
 
+  // The wizard shows the admin's text (customization_description) and banner
+  // (customization_hero_image). The words drawn over the banner (PERSONALISE,
+  // the admin title, the subtitle) were taken off on the user's request on
+  // Oct 24 (commit d4ebeab), so the banner is a clean picture; the admin text
+  // is what shows each re-read.
   group('wizard (customer)', () {
     Future<void> settle(WidgetTester tester) async {
       for (var i = 0; i < 5; i++) {
@@ -266,7 +271,7 @@ void main() {
       await settle(tester);
     }
 
-    testWidgets('shows the admin title, text and banner', (tester) async {
+    testWidgets('shows the admin text and banner', (tester) async {
       final api = _FakeApi();
       await pump(tester, api);
 
@@ -275,12 +280,14 @@ void main() {
       // Options are only ever asked for the chosen project.
       expect(api.optionProjects, everyElement('p1'));
 
+      expect(find.text('Experience the pinnacle of luxury.'), findsOneWidget);
+      expect(find.textContaining('Your home is a reflection'), findsNothing);
+      // A clean picture: no title over the banner (Oct 24).
       expect(
         find.text('EXQUISITE SELECTION ONLY FOR DISCERNING FEW'),
-        findsOneWidget,
+        findsNothing,
       );
-      expect(find.text('YOUR LEGACY'), findsNothing);
-      expect(find.text('Experience the pinnacle of luxury.'), findsOneWidget);
+      expect(find.text('PERSONALISE'), findsNothing);
       final banner = tester.widget<CachedNetworkImage>(
         find.byType(CachedNetworkImage).first,
       );
@@ -293,7 +300,6 @@ void main() {
     ) async {
       await pump(tester, _FakeApi()..config = <String, dynamic>{});
 
-      expect(find.text('YOUR LEGACY'), findsOneWidget);
       expect(find.textContaining('Your home is a reflection'), findsOneWidget);
       expect(find.byType(CachedNetworkImage), findsNothing);
       expect(
@@ -319,13 +325,13 @@ void main() {
       final before = (api.configCalls, api.optionCalls);
 
       // The admin edits the page while the app is open.
-      api.config = {...api.config, 'customization_hero_title': 'New Title'};
+      api.config = {...api.config, 'customization_description': 'New text.'};
       container.read(navigationProvider.notifier).state = 6;
       await settle(tester);
 
       expect(api.configCalls, greaterThan(before.$1));
       expect(api.optionCalls, greaterThan(before.$2));
-      expect(find.text('NEW TITLE'), findsOneWidget);
+      expect(find.text('New text.'), findsOneWidget);
     });
 
     testWidgets('opening the screen again re-reads, not the session copy', (
@@ -335,14 +341,14 @@ void main() {
       await pump(tester, api);
       final calls = api.configCalls;
 
-      api.config = {...api.config, 'customization_hero_title': 'Reopened'};
+      api.config = {...api.config, 'customization_description': 'Reopened.'};
       Navigator.of(
         tester.element(find.byType(CustomViewsScreen)),
       ).push(MaterialPageRoute(builder: (_) => const CustomViewsScreen()));
       await settle(tester);
 
       expect(api.configCalls, greaterThan(calls));
-      expect(find.text('REOPENED'), findsOneWidget);
+      expect(find.text('Reopened.'), findsOneWidget);
     });
 
     testWidgets('pull to refresh re-reads the admin data', (tester) async {
@@ -350,7 +356,7 @@ void main() {
       await pump(tester, api);
       final before = (api.configCalls, api.optionCalls);
 
-      api.config = {...api.config, 'customization_hero_title': 'Pulled'};
+      api.config = {...api.config, 'customization_description': 'Pulled.'};
       await tester.fling(
         find.byType(SingleChildScrollView).first,
         const Offset(0, 400),
@@ -360,7 +366,7 @@ void main() {
 
       expect(api.configCalls, greaterThan(before.$1));
       expect(api.optionCalls, greaterThan(before.$2));
-      expect(find.text('PULLED'), findsOneWidget);
+      expect(find.text('Pulled.'), findsOneWidget);
     });
 
     testWidgets('option images: placeholder when empty, uploads resolved', (

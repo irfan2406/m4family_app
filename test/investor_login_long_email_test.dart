@@ -12,8 +12,10 @@ import 'package:m4_mobile/presentation/screens/investor/investor_login_screen.da
 /// Investor login > REGISTERED EMAIL.
 ///
 /// A pasted address wider than the box scrolled to the cursor at its end, so
-/// the start of the email was hidden. The text now shrinks to fit, and only an
-/// extremely long one wraps on to a second line.
+/// the start of the email was hidden. The text now shrinks to fit. One too long
+/// even for that stays on one line (it used to wrap onto a second line, seen
+/// on a Redmi Note 4): it scrolls while typed and shows its start again once
+/// the box is left.
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() {
@@ -103,13 +105,27 @@ void main() {
   });
 
   for (final width in [320.0, 360.0, 411.0]) {
-    testWidgets('a very long email wraps, never hidden ($width)', (t) async {
+    testWidgets('a very long email stays on one line ($width)', (t) async {
       await open(t, width: width);
+      final before = t.getSize(email);
       const text = 'a.very.long.firstname.and.surname01@some-company.co.in';
       await t.enterText(email, text);
       await settle(t);
       expect(fontSize(t), 13);
-      expectWholeTextVisible(t, text);
+      final lineTops = editable(t)
+          .getBoxesForSelection(
+            const TextSelection(baseOffset: 0, extentOffset: text.length),
+          )
+          .map((b) => b.top.round())
+          .toSet();
+      expect(lineTops, hasLength(1), reason: 'one line, never two');
+      expect(t.getSize(email), before);
+      // While typing, the end (with the cursor) is in view...
+      expect(editable(t).offset.pixels, greaterThan(0));
+      // ...and leaving the box brings the start back.
+      FocusManager.instance.primaryFocus?.unfocus();
+      await settle(t);
+      expect(editable(t).offset.pixels, 0);
       expect(t.takeException(), isNull);
     });
   }
@@ -142,6 +158,7 @@ void main() {
     await open(t);
     final fields = t.widgetList<TextField>(find.byType(TextField)).toList();
     expect(fields.first.keyboardType, TextInputType.emailAddress);
+    expect(fields.first.maxLines, 1);
     expect(fields.last.obscureText, isTrue);
     expect(fields.last.maxLines, 1);
     expect(t.getSize(email), t.getSize(password));

@@ -11,11 +11,20 @@
   is HTTPS): set base-config cleartextTrafficPermitted="false" and, if a single
   host still needs HTTP, add a <domain-config cleartextTrafficPermitted="true">
   block listing only that host.
+
+  The two raw/isrg_root_* files are Let's Encrypt's roots. Android only
+  trusts them from 7.1.1 on, and the API, picture host and m4group.in all use
+  Let's Encrypt, so without them an Android 7.0 phone (e.g. Redmi Note 4)
+  could not play videos or open web pages from those servers. The phone's own
+  roots ("system") stay trusted as before. Dart's own connections get the same
+  roots from lib/core/network/trusted_roots.dart.
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
+            <certificates src="@raw/isrg_root_x1" />
+            <certificates src="@raw/isrg_root_x2" />
         </trust-anchors>
     </base-config>
 </network-security-config>

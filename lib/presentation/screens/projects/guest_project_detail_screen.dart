@@ -18,6 +18,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:m4_mobile/core/theme/app_theme.dart';
 import 'package:m4_mobile/core/network/api_client.dart';
 import 'package:m4_mobile/core/utils/media_url.dart';
+import 'package:m4_mobile/core/utils/project_map.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -2149,26 +2150,13 @@ class _GuestProjectDetailScreenState
   }
 
   Widget _buildLocation(dynamic project) {
-    final rawLoc =
-        (project?['location'] is Map
-                ? project?['location']?['name']
-                : project?['location'])
-            ?.toString() ??
-        '';
-    const defaultLoc =
-        'NA 604, 6th Floor, M4 Aura Heights, Grant Road, Mumbai - 400007';
-    final invalid =
-        rawLoc.trim().isEmpty ||
-        ['NA', 'N/A', 'NONE'].contains(rawLoc.trim().toUpperCase());
-    final loc = invalid ? defaultLoc : rawLoc;
-
-    // Web parity: embedded Google Map (iframe -> WebView) + View on Maps button.
+    // Web parity: embedded Google Map (iframe -> WebView) + View on Maps
+    // button. Website rule: lat/lng, then address, then area; mapLink opens
+    // first.
     return M4MapView(
-      query: loc,
-      onOpen: () => _launchAction(
-        'Opening Maps...',
-        'https://www.google.com/maps?q=${Uri.encodeComponent(loc)}',
-      ),
+      query: projectMapQuery(project),
+      onOpen: () =>
+          _launchAction('Opening Maps...', projectMapLink(project)),
     );
   }
 

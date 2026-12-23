@@ -73,12 +73,6 @@ void main() {
           '/investor/support/new-ticket',
           '/investor/support/tickets',
           '/investor/support/tickets/x1',
-          '/investor/booking/start',
-          '/investor/booking/inquiry',
-          '/investor/booking/site-visit',
-          '/investor/booking/payment-plan',
-          '/investor/booking/token-payment',
-          '/investor/booking/confirmation',
           '/investor/booking/my-bookings',
         ],
       );

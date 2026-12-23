@@ -75,9 +75,9 @@ class _ContactSupportScreenState extends ConsumerState<ContactSupportScreen> {
             ),
           ],
         ),
-        backgroundColor: Theme.of(
-          context,
-        ).scaffoldBackgroundColor.withOpacity(0.8),
+        // Solid: at 80% the page showed through it, and behind the phone's
+        // time and battery icons, while scrolling.
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         flexibleSpace: ClipRRect(
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),

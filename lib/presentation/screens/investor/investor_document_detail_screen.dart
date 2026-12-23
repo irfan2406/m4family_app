@@ -198,7 +198,8 @@ class _InvestorDocumentDetailScreenState
     final muted = (isDark ? Colors.white : const Color(0xFF0C312B)).withValues(
       alpha: 0.5,
     );
-    return Padding(
+    // Scrolls when the screen is too short for it (a phone on its side).
+    return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 48),
       child: Column(
         mainAxisSize: MainAxisSize.min,

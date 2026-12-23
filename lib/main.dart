@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:m4_mobile/core/network/old_android_links.dart';
+import 'package:m4_mobile/core/network/trusted_roots.dart';
 import 'package:m4_mobile/core/services/push_notifications.dart';
 import 'package:m4_mobile/presentation/providers/amenity_catalog.dart';
 import 'package:m4_mobile/presentation/widgets/photo_prewarm_scope.dart';
@@ -30,16 +32,9 @@ import 'package:m4_mobile/presentation/screens/support/schedule_visit_screen.dar
 import 'package:m4_mobile/presentation/screens/support/support_logs_screen.dart';
 import 'package:m4_mobile/presentation/screens/support/support_screen.dart';
 import 'package:m4_mobile/presentation/screens/support/help_center_screen.dart';
-import 'package:m4_mobile/presentation/screens/support/support_tickets_screen.dart';
 import 'package:m4_mobile/presentation/screens/support/create_ticket_screen.dart';
 import 'package:m4_mobile/presentation/screens/support/contact_support_screen.dart';
 import 'package:m4_mobile/presentation/screens/profile/my_property_screen.dart';
-import 'package:m4_mobile/presentation/screens/booking/booking_start_screen.dart';
-import 'package:m4_mobile/presentation/screens/booking/inquiry_screen.dart';
-import 'package:m4_mobile/presentation/screens/booking/site_visit_screen.dart';
-import 'package:m4_mobile/presentation/screens/booking/payment_plan_screen.dart';
-import 'package:m4_mobile/presentation/screens/booking/token_payment_screen.dart';
-import 'package:m4_mobile/presentation/screens/booking/booking_confirmation_screen.dart';
 import 'package:m4_mobile/presentation/screens/profile/legal_vault_screen.dart';
 import 'package:m4_mobile/presentation/screens/profile/deactivate_account_screen.dart';
 import 'package:m4_mobile/presentation/widgets/main_shell.dart';
@@ -87,10 +82,8 @@ import 'package:m4_mobile/presentation/screens/custom_views/guest_custom_views_s
 import 'package:m4_mobile/presentation/screens/support/contact_screen.dart';
 import 'package:m4_mobile/presentation/screens/content_hub/content_hub_screen.dart';
 import 'package:m4_mobile/core/utils/cp_home_redirect.dart';
-import 'package:m4_mobile/presentation/screens/cp/cp_booking_start_screen.dart';
-import 'package:m4_mobile/presentation/screens/cp/cp_payment_plan_screen.dart';
-import 'package:m4_mobile/presentation/screens/cp/cp_booking_confirmation_screen.dart';
-import 'package:m4_mobile/presentation/screens/cp/cp_token_payment_screen.dart';
+import 'package:m4_mobile/core/utils/schedule_visit_route.dart';
+import 'package:m4_mobile/presentation/widgets/session_expired_scope.dart';
 import 'package:m4_mobile/presentation/screens/profile/referral_redeem_screen.dart';
 import 'package:m4_mobile/presentation/screens/cp/cp_referral_redeem_screen.dart';
 import 'package:m4_mobile/presentation/screens/cp/cp_payment_detail_screen.dart';
@@ -130,6 +123,7 @@ import 'package:m4_mobile/presentation/widgets/navigation_pill.dart';
 import 'package:m4_mobile/presentation/widgets/live_sync_scope.dart';
 import 'package:m4_mobile/presentation/widgets/push_notifications_scope.dart';
 import 'package:m4_mobile/presentation/widgets/nav_auto_hide.dart';
+import 'package:m4_mobile/presentation/widgets/tablet_frame.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -143,6 +137,13 @@ void main() async {
   debugRepaintRainbowEnabled = false;
 
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Before any request: Android 7.0 does not trust our servers' certificates
+  // on its own (no properties, pictures or sign-in there without this).
+  TrustedRoots.install();
+  // Same phones: their browser refuses our servers, so links to them (e.g. a
+  // brochure) stay inside the app there.
+  unawaited(OldAndroidLinks.install());
 
   // Image cache budget: the backend serves large photos, so the 100MB default
   // evicts decoded images quickly and they re-decode on every scroll/revisit —
@@ -246,7 +247,16 @@ class M4FamilyApp extends ConsumerWidget {
                   // The floating bottom bar hides while its page scrolls
                   // down, on every page that shows it.
                   child: NavAutoHideRoot(
-                    child: child ?? const SizedBox.shrink(),
+                    // A session the server ends while the app is open (401)
+                    // lands on that portal's login page.
+                    child: SessionExpiredScope(
+                      router: _router,
+                      // Tablets and iPads: a phone-width column in the middle
+                      // of the screen (phones unchanged).
+                      child: TabletFrame(
+                        child: child ?? const SizedBox.shrink(),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -374,32 +384,6 @@ final GoRouter _router = GoRouter(
       builder: (context, state) => const CpResidentialConnectScreen(),
     ),
     GoRoute(
-      path: '/cp/booking/start',
-      builder: (context, state) => const CpBookingStartScreen(),
-    ),
-    GoRoute(
-      path: '/cp/booking/payment-plan',
-      builder: (context, state) => CpPaymentPlanScreen(
-        projectId: state.uri.queryParameters['projectId'] ?? '',
-        project: state.extra,
-      ),
-    ),
-    GoRoute(
-      path: '/cp/booking/confirmation',
-      builder: (context, state) => CpBookingConfirmationScreen(
-        projectId: state.uri.queryParameters['projectId'] ?? '',
-        bookingId: state.uri.queryParameters['bookingId'],
-        amount: state.uri.queryParameters['amount'],
-        project: state.extra as Map<String, dynamic>?,
-      ),
-    ),
-    GoRoute(
-      path: '/cp/booking/token-payment',
-      builder: (context, state) => CpTokenPaymentScreen(
-        projectId: state.uri.queryParameters['projectId'] ?? '',
-      ),
-    ),
-    GoRoute(
       path: '/cp/referral/redeem',
       builder: (context, state) => const CpReferralRedeemScreen(),
     ),
@@ -470,7 +454,7 @@ final GoRouter _router = GoRouter(
     ),
     GoRoute(
       path: '/cp/support/tickets',
-      builder: (context, state) => const SupportTicketsScreen(),
+      builder: (context, state) => const SupportLogsScreen(),
     ),
     GoRoute(
       path: '/cp/support/tickets/:id',
@@ -898,58 +882,13 @@ final GoRouter _router = GoRouter(
     ),
     GoRoute(
       path: '/investor/support/tickets',
-      builder: (context, state) => const SupportTicketsScreen(),
+      builder: (context, state) => const SupportLogsScreen(),
     ),
     GoRoute(
       path: '/investor/support/tickets/:id',
       builder: (context, state) => TicketDetailScreen(
         ticketId: state.pathParameters['id']!,
         initialTicket: state.extra as Map<String, dynamic>?,
-      ),
-    ),
-    // Investor booking flow (reuse user booking screens, projectId via query)
-    GoRoute(
-      path: '/investor/booking/start',
-      builder: (context, state) => BookingStartScreen(
-        projectId: state.uri.queryParameters['projectId'] ?? '',
-        project: state.extra,
-      ),
-    ),
-    GoRoute(
-      path: '/investor/booking/inquiry',
-      builder: (context, state) => InquiryScreen(
-        projectId: state.uri.queryParameters['projectId'] ?? '',
-        project: state.extra,
-      ),
-    ),
-    GoRoute(
-      path: '/investor/booking/site-visit',
-      builder: (context, state) => SiteVisitScreen(
-        projectId: state.uri.queryParameters['projectId'] ?? '',
-        project: state.extra,
-      ),
-    ),
-    GoRoute(
-      path: '/investor/booking/payment-plan',
-      builder: (context, state) => PaymentPlanScreen(
-        projectId: state.uri.queryParameters['projectId'] ?? '',
-        project: state.extra,
-      ),
-    ),
-    GoRoute(
-      path: '/investor/booking/token-payment',
-      builder: (context, state) => TokenPaymentScreen(
-        projectId: state.uri.queryParameters['projectId'] ?? '',
-        project: state.extra,
-      ),
-    ),
-    GoRoute(
-      path: '/investor/booking/confirmation',
-      builder: (context, state) => BookingConfirmationScreen(
-        projectId: state.uri.queryParameters['projectId'] ?? '',
-        project: state.extra,
-        bookingId: state.uri.queryParameters['bookingId'],
-        amount: state.uri.queryParameters['amount'],
       ),
     ),
     GoRoute(
@@ -1055,6 +994,8 @@ final GoRouter _router = GoRouter(
     ),
     GoRoute(
       path: '/support/schedule-visit',
+      // A partner gets the Book Visit form (POST /api/cp/visits) instead.
+      redirect: scheduleVisitRedirect,
       builder: (context, state) => const ScheduleVisitScreen(),
     ),
     GoRoute(

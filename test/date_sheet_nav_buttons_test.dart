@@ -116,7 +116,8 @@ void main() {
         .where((f) => f.path.endsWith('.dart'))
         .where((f) => f.readAsStringSync().contains('showM4Sheet<DateTime>('))
         .toList();
-    expect(sheets.length, 6);
+    // 5 since the unused booking/site_visit_screen.dart was deleted (Dec 23).
+    expect(sheets.length, 5);
     for (final f in sheets) {
       final src = f.readAsStringSync();
       final starts = RegExp(

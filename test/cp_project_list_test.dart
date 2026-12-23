@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:m4_mobile/core/network/api_client.dart';
+import 'package:m4_mobile/data/models/project_filters.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/providers/project_provider.dart';
 import 'package:m4_mobile/presentation/screens/projects/project_list_screen.dart';
@@ -31,6 +32,57 @@ const _cledor = {
   'createdAt': '2025-08-29T10:00:00.000Z',
 };
 
+/// GET /api/catalog/project-filters, shaped like the live answer, with an
+/// extra location and type so a filter can hide Clédor.
+final _filters = ProjectFilters.fromJson({
+  'status': true,
+  'data': {
+    'groups': [
+      {
+        'key': 'location',
+        'label': 'Location',
+        'options': [
+          {'id': 'mazgaon', 'name': 'Mazgaon'},
+          {'id': 'worli', 'name': 'Worli'},
+        ],
+      },
+      {
+        'key': 'configuration',
+        'label': 'Configuration',
+        'options': [
+          {'id': '1 bhk', 'name': '1 BHK'},
+          {'id': '2 bhk', 'name': '2 BHK'},
+        ],
+      },
+      {
+        'key': 'area',
+        'label': 'Area (Sq Ft)',
+        'options': [
+          {'id': '0-1000', 'name': '< 1000'},
+          {'id': '1000-2000', 'name': '1000 - 2000'},
+        ],
+      },
+      {
+        'key': 'type',
+        'label': 'Property Type',
+        'options': [
+          {'id': 'residential', 'name': 'Residential'},
+          {'id': 'commercial', 'name': 'Commercial'},
+        ],
+      },
+    ],
+    'projects': {
+      '68b1a0f1c2d3e4f5a6b7c8d9': {
+        'location': 'mazgaon',
+        'type': 'residential',
+        'flats': [
+          {'configuration': '1 bhk', 'area': '0-1000'},
+        ],
+      },
+    },
+  },
+});
+
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() {
@@ -55,6 +107,7 @@ void main() {
         overrides: [
           apiClientProvider.overrideWithValue(_FakeApiClient()),
           projectsProvider.overrideWith((ref) async => catalog),
+          projectFiltersProvider.overrideWith((ref) async => _filters),
         ],
         child: MaterialApp(home: ProjectListScreen(cpCatalogMode: cpMode)),
       ),
@@ -108,8 +161,13 @@ void main() {
         overrides: [
           apiClientProvider.overrideWithValue(_FakeApiClient()),
           projectsProvider.overrideWith((ref) async => const [_cledor]),
+          projectFiltersProvider.overrideWith((ref) async => _filters),
           // Clédor is in Mazgaon, so this hides it.
-          selectedLocationsProvider.overrideWith((ref) => ['WORLI']),
+          selectedProjectFiltersProvider.overrideWith(
+            (ref) => const {
+              'location': ['worli'],
+            },
+          ),
         ],
         child: Consumer(
           builder: (context, ref, _) {
@@ -139,7 +197,7 @@ void main() {
 
     // The property comes back, and the filter state really was reset.
     expect(find.text('NO ARCHITECTURAL MATCHES'), findsNothing);
-    expect(captured.read(selectedLocationsProvider), isEmpty);
+    expect(captured.read(selectedProjectFiltersProvider), isEmpty);
   });
 
   testWidgets('an empty catalog keeps the original wording, no clear button', (
@@ -219,7 +277,9 @@ void main() {
     expect(container.read(filteredProjectsProvider), hasLength(1));
     await tester.tap(find.text('COMMERCIAL'));
     await tester.pump(const Duration(milliseconds: 300));
-    expect(container.read(selectedTypesProvider), ['COMMERCIAL']);
+    expect(container.read(selectedProjectFiltersProvider), {
+      'type': ['commercial'],
+    });
     expect(container.read(filteredProjectsProvider), isEmpty);
 
     await tester.tap(find.text('APPLY SEARCH MATRIX'));
@@ -249,20 +309,23 @@ void main() {
     expect(enabled(), isFalse, reason: 'nothing selected yet');
 
     await tester.tap(find.text('1 BHK'));
-    container.read(selectedLocationsProvider.notifier).state = ['MAZGAON'];
-    container.read(selectedAreasProvider.notifier).state = ['< 1000'];
-    container.read(selectedTypesProvider.notifier).state = ['COMMERCIAL'];
     await tester.pump(const Duration(milliseconds: 300));
-    expect(container.read(selectedConfigsProvider), ['1 BHK']);
+    expect(container.read(selectedProjectFiltersProvider), {
+      'configuration': ['1 bhk'],
+    });
+    container.read(selectedProjectFiltersProvider.notifier).state = {
+      ...container.read(selectedProjectFiltersProvider),
+      'location': ['mazgaon'],
+      'area': ['0-1000'],
+      'type': ['commercial'],
+    };
+    await tester.pump(const Duration(milliseconds: 300));
     expect(container.read(filteredProjectsProvider), isEmpty);
     expect(enabled(), isTrue);
 
     await tester.tap(clear);
     await tester.pump(const Duration(milliseconds: 300));
-    expect(container.read(selectedLocationsProvider), isEmpty);
-    expect(container.read(selectedConfigsProvider), isEmpty);
-    expect(container.read(selectedAreasProvider), isEmpty);
-    expect(container.read(selectedTypesProvider), isEmpty);
+    expect(container.read(selectedProjectFiltersProvider), isEmpty);
     // The property is back, the status tab is untouched, the sheet is open.
     expect(container.read(filteredProjectsProvider), hasLength(1));
     expect(container.read(projectFilterProvider), status);
@@ -272,7 +335,9 @@ void main() {
     // A filter can be picked again straight away.
     await tester.tap(find.text('1 BHK'));
     await tester.pump(const Duration(milliseconds: 300));
-    expect(container.read(selectedConfigsProvider), ['1 BHK']);
+    expect(container.read(selectedProjectFiltersProvider), {
+      'configuration': ['1 bhk'],
+    });
     expect(tester.takeException(), isNull);
   });
 }

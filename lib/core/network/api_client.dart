@@ -13,6 +13,21 @@ class ApiClient {
   final String baseUrl;
   final FlutterSecureStorage storage = const FlutterSecureStorage();
 
+  /// Told when the server answers 401 to a request that carried a token
+  /// ("Invalid or expired token"), with the token that was sent. The sign-in
+  /// state listens (see AuthNotifier) and sends the user to the login page.
+  /// 503s and network errors never reach this: they are not 401s.
+  void Function(String sentToken)? onSessionExpired;
+
+  /// Calls where a 401 means a wrong password or code, not a dead session,
+  /// plus the push-device calls made while signing out.
+  static final RegExp _signInCall = RegExp(
+    r'password|/login|otp|/register|/logout|/api/devices',
+  );
+
+  /// True when a 401 on [path], sent with a token, means the session is over.
+  static bool isExpiredSession(String path) => !_signInCall.hasMatch(path);
+
   ApiClient({required this.baseUrl})
     : dio = Dio(
         BaseOptions(
@@ -60,7 +75,12 @@ class ApiClient {
         },
         onError: (DioException e, handler) {
           if (e.response?.statusCode == 401) {
-            // Handle Logout or Refresh Token logic here
+            final sent = e.requestOptions.headers['Authorization']?.toString();
+            if (sent != null &&
+                sent.startsWith('Bearer ') &&
+                isExpiredSession(e.requestOptions.path)) {
+              onSessionExpired?.call(sent.substring(7));
+            }
           }
           return handler.next(e);
         },
@@ -401,6 +421,12 @@ class ApiClient {
     );
   }
 
+  /// REFINE SEARCH choices ("groups") and each property's location, type
+  /// and flats ("projects").
+  Future<Response> getProjectFilters() async {
+    return dio.get('/api/catalog/project-filters');
+  }
+
   Future<Response> getCommunities() async {
     return dio.get('/api/catalog/communities');
   }
@@ -432,6 +458,13 @@ class ApiClient {
 
   Future<Response> getMyUnits() async {
     return dio.get('/api/customization/my-units');
+  }
+
+  /// The customer has used every allowed change of a flat's Custom Views
+  /// selections and wants another. The server answers `canChange` (edit may
+  /// go ahead) and `told` (M4 Family has been told), with a `message`.
+  Future<Response> wantCustomViewChange(String customizationId) async {
+    return dio.post('/api/custom-views/$customizationId/want-change', data: {});
   }
 
   // Lead Generation
@@ -782,23 +815,12 @@ class ApiClient {
     return dio.post('/api/user/referrals/redeem', data: data);
   }
 
-  /// Operational / audit logs behind the web's "Full Audit History" page.
-  /// Scoped server-side by the caller's token, so each portal gets its own
-  /// records rather than one shared set.
-  Future<Response> getOperationalLogs() async {
-    return dio.get('/api/logs');
-  }
-
   /// Redemption catalog shown on the web's "REDEEM REWARDS" page.
   Future<Response> getRewardsCatalog() async {
     return dio.get('/api/rewards/catalog');
   }
 
-  // Site Visits & Bookings
-  Future<Response> scheduleSiteVisit(Map<String, dynamic> data) async {
-    return dio.post('/api/user/site-visit', data: data);
-  }
-
+  // Bookings
   Future<Response> getUserBookings() async {
     return dio.get('/api/user/bookings');
   }

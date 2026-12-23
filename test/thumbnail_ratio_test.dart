@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -35,11 +37,40 @@ class _FakeApiClient extends ApiClient {
     statusCode: 200,
     data: {'status': true, 'message': 'ok', 'data': communities},
   );
+
+  /// The MEDIA tab is the admin's media library (GET /api/content); the CP
+  /// home waits for it with the communities.
+  @override
+  Future<Response> getContent(
+    String type, {
+    String role = 'guest',
+    String? projectId,
+  }) async => Response(
+    requestOptions: RequestOptions(path: '/api/content'),
+    statusCode: 200,
+    data: {
+      'status': true,
+      'data': communities.isEmpty ? const [] : const [_media],
+    },
+  );
+}
+
+/// A temp folder of this test file's own. The homes keep a saved copy of
+/// their lists in the system temp folder (m4_guest_home_cache.json), and other
+/// tests leave one there; when one exists a page parses it in an isolate that
+/// the test clock never drives, and never gets to asking for its lists. So
+/// each run starts as a fresh install: nothing saved.
+final class _OwnTempFolder extends IOOverrides {
+  _OwnTempFolder(this.folder);
+
+  final Directory folder;
+
+  @override
+  Directory getSystemTempDirectory() => folder;
 }
 
 /// Deliberately long: a title that wraps is what used to overflow a 16:9 tile.
 const _title = 'Mazgaon Harbour Residences';
-const _titleCaps = 'MAZGAON HARBOUR RESIDENCES';
 
 const _community = {
   '_id': 'c1',
@@ -51,6 +82,8 @@ const _community = {
   'image': '',
 };
 
+const _media = {'_id': 'm1', 'title': _title, 'image': ''};
+
 const _project = {
   '_id': 'p1',
   'title': _title,
@@ -59,19 +92,17 @@ const _project = {
   'location': {'name': 'Mazgaon'},
   'heroImage': '',
   'thumbnail': '',
+  // FEATURED PROPERTY shows only a project the admin flags as featured.
+  'featured': true,
 };
 
 /// The card is the nearest [Stack] around the title: the layer stack whose
 /// size is the thumbnail frame, and so the ratio the user actually sees.
 /// (Its own clip is a ClipRRect on some cards and clipBehavior on others.)
-void expectSixteenByNine(
-  WidgetTester tester,
-  String label, {
-  // Communities and Media upper-case the name; the Properties card prints it
-  // as it comes from the backend.
-  String text = _titleCaps,
-}) {
-  final title = find.text(text);
+void expectSixteenByNine(WidgetTester tester, String label) {
+  // Every card prints the name as it comes from the backend (the shared
+  // HomeImageCard no longer upper-cases it).
+  final title = find.text(_title);
   expect(title, findsWidgets, reason: '$label: card did not render');
 
   // HomeImageCard: the 16:9 picture is the clipped card minus its name panel
@@ -135,7 +166,16 @@ void expectEveryFrameIsSixteenByNine(WidgetTester tester, String label) {
 }
 
 void main() {
-  setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
+  setUpAll(() {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    // Each test file runs on its own, so this only touches this file.
+    final folder = Directory.systemTemp.createTempSync('m4_thumbnail_ratio_');
+    IOOverrides.global = _OwnTempFolder(folder);
+    addTearDown(() {
+      IOOverrides.global = null;
+      folder.deleteSync(recursive: true);
+    });
+  });
 
   Future<void> pump(WidgetTester tester, Widget screen, double dp) async {
     tester.view.devicePixelRatio = 1.0;
@@ -194,11 +234,7 @@ void main() {
         expectSixteenByNine(tester, '${portal.key}/media @ $at');
 
         await openTab(tester, 'PROPERTIES');
-        expectSixteenByNine(
-          tester,
-          '${portal.key}/properties @ $at',
-          text: _title,
-        );
+        expectSixteenByNine(tester, '${portal.key}/properties @ $at');
 
         // Hero carousel, Featured Property card and every other frame the page
         // declares.
@@ -236,8 +272,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 300));
       }
 
-      // The card prints the name as it comes from the backend.
-      expectSixteenByNine(tester, 'properties list @ $at', text: _title);
+      expectSixteenByNine(tester, 'properties list @ $at');
       expect(tester.takeException(), isNull);
     });
   }

@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -29,6 +29,66 @@ const sweepSizes = <Size>[
 
 /// Phone text sizes: normal and the largest the app allows (main.dart caps 1.5).
 const sweepTextScales = <double>[1.0, 1.5];
+
+/// One screen to check: its size in dp, the system bars / notch / home bar
+/// around it, and whether it is an iPhone or iPad.
+class SweepScreen {
+  const SweepScreen(this.size, this.padding, {this.ios = false});
+  final Size size;
+  final FakeViewPadding padding;
+  final bool ios;
+}
+
+const _androidBars = FakeViewPadding(top: 24, bottom: 48);
+// Sideways, Android puts the status bar on top and the 3-button bar beside
+// the screen.
+const _androidSideways = FakeViewPadding(top: 24, right: 48);
+const _iPhoneSE = FakeViewPadding(top: 20);
+const _iPhoneNotch = FakeViewPadding(top: 50, bottom: 34);
+const _iPhoneIsland = FakeViewPadding(top: 59, bottom: 34);
+const _iPhoneSideways = FakeViewPadding(left: 59, right: 59, bottom: 21);
+const _iPad = FakeViewPadding(top: 24, bottom: 20);
+
+/// The device sets a run can check. Pick one with the SWEEP environment
+/// variable (phone when unset), e.g. `SWEEP=ios flutter test test/sweep/`.
+final sweepProfiles = <String, List<SweepScreen>>{
+  'phone': [for (final s in sweepSizes) SweepScreen(s, _androidBars)],
+  // The same six phones turned sideways.
+  'landscape': [
+    for (final s in sweepSizes)
+      SweepScreen(Size(s.height, s.width), _androidSideways),
+  ],
+  // 7" and 10" tablets both ways, and a Galaxy Fold-class phone opened.
+  'tablet': const [
+    SweepScreen(Size(600, 960), _androidBars),
+    SweepScreen(Size(960, 600), _androidBars),
+    SweepScreen(Size(800, 1280), _androidBars),
+    SweepScreen(Size(1280, 800), _androidBars),
+    SweepScreen(Size(673, 841), _androidBars),
+    SweepScreen(Size(841, 673), _androidBars),
+  ],
+  // iPhone SE, 13 mini, 15, 15 Pro Max; two iPhones sideways; iPad mini,
+  // Air and 12.9" Pro, upright and sideways.
+  'ios': const [
+    SweepScreen(Size(375, 667), _iPhoneSE, ios: true),
+    SweepScreen(Size(375, 812), _iPhoneNotch, ios: true),
+    SweepScreen(Size(393, 852), _iPhoneIsland, ios: true),
+    SweepScreen(Size(430, 932), _iPhoneIsland, ios: true),
+    SweepScreen(Size(667, 375), FakeViewPadding(), ios: true),
+    SweepScreen(Size(932, 430), _iPhoneSideways, ios: true),
+    SweepScreen(Size(744, 1133), _iPad, ios: true),
+    SweepScreen(Size(820, 1180), _iPad, ios: true),
+    SweepScreen(Size(1180, 820), _iPad, ios: true),
+    SweepScreen(Size(1024, 1366), _iPad, ios: true),
+    SweepScreen(Size(1366, 1024), _iPad, ios: true),
+  ],
+};
+
+/// The device set this run checks (see [sweepProfiles]).
+String get sweepProfile => Platform.environment['SWEEP'] ?? 'phone';
+List<SweepScreen> get sweepScreens =>
+    sweepProfiles[sweepProfile] ??
+    (throw ArgumentError('Unknown SWEEP=$sweepProfile'));
 
 const _user = {
   '_id': 'u1',
@@ -273,9 +333,22 @@ Future<List<SweepFault>> sweepRoutes(
   mockSweepPlugins();
   final faults = <SweepFault>[];
   final seen = <String>{};
+  final screens = sweepScreens;
   var route = '';
-  var size = sweepSizes.first;
+  var size = screens.first.size;
   var scale = 1.0;
+
+  void useScreen(SweepScreen screen) {
+    size = screen.size;
+    tester.view.physicalSize = screen.size;
+    tester.view.padding = screen.padding;
+    tester.view.viewPadding = screen.padding;
+  }
+
+  // iPhone / iPad runs draw the app's iOS look (M4Platform.isIOS).
+  final ios = screens.first.ios;
+  if (ios) debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+  addTearDown(() => debugDefaultTargetPlatformOverride = null);
   final oldOnError = FlutterError.onError;
   FlutterError.onError = (d) {
     final text = d.toString();
@@ -288,9 +361,7 @@ Future<List<SweepFault>> sweepRoutes(
   };
 
   tester.view.devicePixelRatio = 1;
-  tester.view.padding = const FakeViewPadding(top: 24, bottom: 48);
-  tester.view.viewPadding = const FakeViewPadding(top: 24, bottom: 48);
-  tester.view.physicalSize = sweepSizes.first;
+  useScreen(screens.first);
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
@@ -305,10 +376,9 @@ Future<List<SweepFault>> sweepRoutes(
 
   Future<void> checkAllSizes() async {
     for (final s in sweepTextScales) {
-      for (final z in sweepSizes) {
-        size = z;
+      for (final z in screens) {
+        useScreen(z);
         scale = s;
-        tester.view.physicalSize = z;
         tester.platformDispatcher.textScaleFactorTestValue = s;
         await sweepFrames(tester, 2);
       }
@@ -321,9 +391,8 @@ Future<List<SweepFault>> sweepRoutes(
     for (var i = 0; i < tabCount; i++) {
       route = 'tab $i';
       onRoute?.call(route);
-      size = sweepSizes.first;
+      useScreen(screens.first);
       scale = 1.0;
-      tester.view.physicalSize = size;
       tester.platformDispatcher.textScaleFactorTestValue = 1.0;
       container.read(tabs.notifier).state = i;
       await sweepFrames(tester, 8);
@@ -334,9 +403,8 @@ Future<List<SweepFault>> sweepRoutes(
   for (final r in routes) {
     route = r;
     onRoute?.call(r);
-    size = sweepSizes.first;
+    useScreen(screens.first);
     scale = 1.0;
-    tester.view.physicalSize = size;
     tester.platformDispatcher.textScaleFactorTestValue = 1.0;
     router.go(r);
     await sweepFrames(tester, 8);
@@ -346,6 +414,8 @@ Future<List<SweepFault>> sweepRoutes(
   await tester.pumpWidget(const SizedBox());
   await sweepFrames(tester, 30);
   FlutterError.onError = oldOnError;
+  // Reset before the test ends: flutter_test checks it is unset by then.
+  debugDefaultTargetPlatformOverride = null;
   return faults;
 }
 

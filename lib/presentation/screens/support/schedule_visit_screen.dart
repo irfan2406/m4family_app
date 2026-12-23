@@ -27,17 +27,10 @@ class ScheduleVisitScreen extends ConsumerStatefulWidget {
 
 class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
   final _notesController = TextEditingController();
-  // CP parity: the partner's version of this form also captures who is
-  // visiting and which of the partner's employees is handling it. Both stay
-  // hidden for a customer / investor account, whose web page does not ask.
-  final _nameController = TextEditingController();
+  // Asked for only when the account has no phone number saved (_needsPhone).
+  // A partner never sees this form: Support › Schedule Visit opens their Book
+  // Visit form instead (schedule_visit_route.dart).
   final _phoneController = TextEditingController();
-  bool _prefilled = false;
-  bool _isCp = false;
-  List<Map<String, dynamic>> _employees = [];
-  String? _employeeId;
-  bool _isEmployeeDropdownOpen = false;
-  String? _nameError;
   String? _phoneError;
 
   String? _selectedProjectId;
@@ -45,61 +38,16 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
   bool _isProjectDropdownOpen = false;
   bool _isSubmitting = false;
 
-  /// Reads the signed-in account once. The role decides which version of the
-  /// form is drawn, and a logged-in partner does not retype what we know.
-  void _prefillFromAccount() {
-    if (_prefilled) return;
-    final u = ref.read(authProvider).user;
-    if (u == null) return;
-    _prefilled = true;
-    _isCp = u['role']?.toString().toLowerCase() == 'cp';
-    if (_isCp) {
-      _nameController.text = (u['fullName'] ?? u['username'] ?? '').toString();
-      _phoneController.text = (u['phone'] ?? '').toString();
-      _fetchEmployees();
-    }
-  }
-
-  /// GET /api/cp/employees is CP-scoped, so it is only called for a CP
-  /// account. A failure leaves the field empty rather than blocking booking.
-  Future<void> _fetchEmployees() async {
-    try {
-      final res = await ref.read(apiClientProvider).getCpEmployees();
-      final body = res.data;
-      if (body is Map && body['data'] is List && mounted) {
-        setState(() {
-          _employees = (body['data'] as List)
-              .whereType<Map>()
-              .map((e) => Map<String, dynamic>.from(e))
-              .toList();
-        });
-      }
-    } catch (_) {
-      // Non-fatal: the field stays empty rather than blocking the booking.
-    }
-  }
-
   /// A customer / investor account with no phone number saved. The visit
   /// request needs one, so the form asks for it in that case only.
   bool get _needsPhone {
-    if (_isCp) return false;
     final phone = ref.read(authProvider).user?['phone']?.toString().trim();
     return phone == null || phone.isEmpty;
-  }
-
-  String get _employeeName {
-    for (final e in _employees) {
-      if (e['_id']?.toString() == _employeeId) {
-        return (e['name'] ?? '').toString();
-      }
-    }
-    return '';
   }
 
   @override
   void dispose() {
     _notesController.dispose();
-    _nameController.dispose();
     _phoneController.dispose();
     super.dispose();
   }
@@ -234,20 +182,6 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
       setState(() => _phoneError = phoneErr);
       if (phoneErr != null) return;
     }
-    // The CP form asks for the visitor's name and number, so those are checked
-    // with the same rules the app's other forms use, on the field itself.
-    if (_isCp) {
-      final nameErr = Validators.nameError(
-        _nameController.text,
-        field: 'full name',
-      );
-      final phoneErr = Validators.phoneError(_phoneController.text);
-      setState(() {
-        _nameError = nameErr;
-        _phoneError = phoneErr;
-      });
-      if (nameErr != null || phoneErr != null) return;
-    }
     // Customer / investor: only Property + Schedule are required; their client
     // details come from the logged-in account, as on their web page.
     if (_selectedProjectId == null || _scheduledAt == null) {
@@ -265,27 +199,19 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
       final apiClient = ref.read(apiClientProvider);
       final authUser = ref.read(authProvider).user;
 
-      // /api/leads has no employee column, so the handler is also written
-      // into the message — that way the assignment reaches the CRM as text
-      // even if the id below is dropped by the schema.
-      final handler = _employeeName.isNotEmpty
-          ? ' Handled by: $_employeeName.'
-          : '';
       final String visitDetails =
-          "Date: ${DateFormat('yyyy-MM-dd').format(_scheduledAt!)}, Time: ${DateFormat('hh:mm a').format(_scheduledAt!)}.$handler Notes: ${_notesController.text}";
+          "Date: ${DateFormat('yyyy-MM-dd').format(_scheduledAt!)}, Time: ${DateFormat('hh:mm a').format(_scheduledAt!)}. Notes: ${_notesController.text}";
 
       final response = await apiClient.submitLead({
-        // Whatever the partner typed wins; the account is the fallback for the
-        // shorter customer / investor form, which has no such fields.
-        'name': _nameController.text.trim().isNotEmpty
-            ? _nameController.text.trim()
-            : (authUser?['fullName']?.toString() ??
-                  authUser?['username']?.toString() ??
-                  'App User'),
+        // The client is the signed-in customer / investor.
+        'name':
+            authUser?['fullName']?.toString() ??
+            authUser?['username']?.toString() ??
+            'App User',
+        // The number typed above when the account has none, else the account's.
         'phone': _phoneController.text.trim().isNotEmpty
             ? _phoneController.text.trim()
             : (authUser?['phone']?.toString() ?? ''),
-        if (_employeeId != null) 'employeeId': _employeeId,
         'interest': 'Site Visit',
         // Only ever send a real ObjectId (CastToObjectId/BSONError otherwise).
         if ((_selectedProjectId?.length ?? 0) == 24)
@@ -337,7 +263,6 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
 
   @override
   Widget build(BuildContext context) {
-    _prefillFromAccount();
     final projectsAsync = ref.watch(projectsProvider);
 
     return NavAutoHideScope(
@@ -385,8 +310,7 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
           title: Column(
             children: [
               Text(
-                // The CP web page titles this SITE VISIT / PROTOCOL VERIFICATION.
-                _isCp ? 'SITE VISIT' : 'SCHEDULE VISIT',
+                'SCHEDULE VISIT',
                 style: GoogleFonts.inter(
                   fontSize: 16,
                   fontWeight: FontWeight.w600,
@@ -444,9 +368,7 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
                     const SizedBox(width: 16),
                     Expanded(
                       child: Text(
-                        _isCp
-                            ? 'NOTE: OUR MANAGER WILL CONTACT YOU WITHIN 2 HOURS TO CONFIRM YOUR SCHEDULE.'
-                            : 'NOTE: OUR RELATIONSHIP MANAGER WILL CONTACT YOU WITHIN 2 HOURS TO CONFIRM YOUR SCHEDULE.',
+                        'NOTE: OUR RELATIONSHIP MANAGER WILL CONTACT YOU WITHIN 2 HOURS TO CONFIRM YOUR SCHEDULE.',
                         style: GoogleFonts.inter(
                           fontSize: 10,
                           fontWeight: FontWeight.w500,
@@ -463,31 +385,8 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
               ).animate().fadeIn().slideY(begin: -0.1),
               const SizedBox(height: 32),
 
-              // Customer / investor start at Select Property, matching their
-              // own web page. CP gets the longer web form.
-              if (_isCp) ...[
-                _buildLabel('FULL NAME'),
-                const SizedBox(height: 12),
-                _buildTextField(
-                  controller: _nameController,
-                  hint: 'Enter Name',
-                  icon: LucideIcons.user,
-                  inputFormatters: Validators.nameFormatters,
-                  errorText: _nameError,
-                ),
-                const SizedBox(height: 24),
-                _buildLabel('PHONE NUMBER'),
-                const SizedBox(height: 12),
-                _buildTextField(
-                  controller: _phoneController,
-                  hint: '+91 XXXXX XXXXX',
-                  icon: LucideIcons.phone,
-                  keyboardType: TextInputType.phone,
-                  inputFormatters: Validators.phoneFormatters,
-                  errorText: _phoneError,
-                ),
-                const SizedBox(height: 24),
-              ],
+              // Starts at Select Property, matching the customer / investor
+              // web page.
               // Customer / investor whose account has no phone saved: the API
               // needs one, so ask for it here (the visit used to fail with an
               // error instead).
@@ -517,13 +416,6 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
                 ),
               ),
               const SizedBox(height: 24),
-
-              if (_isCp) ...[
-                _buildLabel('HANDLED BY (EMPLOYEE)'),
-                const SizedBox(height: 12),
-                _buildEmployeeDropdown(),
-                const SizedBox(height: 24),
-              ],
 
               _buildLabel('SCHEDULE'),
               const SizedBox(height: 12),
@@ -677,134 +569,6 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
             ),
           ),
         ),
-      ],
-    );
-  }
-
-  /// HANDLED BY (EMPLOYEE). Same expanding panel as the project select, so the
-  /// two read as one form rather than two different controls.
-  Widget _buildEmployeeDropdown() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final Color ink = isDark ? Colors.white : const Color(0xFF0C312B);
-    final selectedName = _employeeName;
-
-    return Column(
-      children: [
-        GestureDetector(
-          onTap: _employees.isEmpty
-              ? null
-              : () => setState(
-                  () => _isEmployeeDropdownOpen = !_isEmployeeDropdownOpen,
-                ),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF141B3A) : const Color(0xFFF4EFE3),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: _isEmployeeDropdownOpen
-                    ? ink.withOpacity(0.2)
-                    : ink.withOpacity(0.06),
-              ),
-              boxShadow: isDark
-                  ? null
-                  : [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.06),
-                        blurRadius: 24,
-                        offset: const Offset(0, 10),
-                      ),
-                    ],
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Text(
-                    selectedName.isNotEmpty
-                        ? selectedName.toUpperCase()
-                        : (_employees.isEmpty
-                              ? 'NO EMPLOYEES ADDED'
-                              : 'SELECT EMPLOYEE'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.inter(
-                      color: selectedName.isNotEmpty
-                          ? ink
-                          : ink.withOpacity(0.68),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1,
-                    ),
-                  ),
-                ),
-                Icon(
-                  _isEmployeeDropdownOpen
-                      ? LucideIcons.chevronUp
-                      : LucideIcons.chevronDown,
-                  color: ink.withOpacity(0.6),
-                  size: 18,
-                ),
-              ],
-            ),
-          ),
-        ),
-        if (_isEmployeeDropdownOpen && _employees.isNotEmpty)
-          Container(
-            margin: const EdgeInsets.only(top: 8),
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF141B3A) : const Color(0xFFF4EFE3),
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: isDark
-                  ? null
-                  : [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.05),
-                        blurRadius: 20,
-                        offset: const Offset(0, 10),
-                      ),
-                    ],
-              border: Border.all(color: ink.withOpacity(0.05)),
-            ),
-            child: Column(
-              children: _employees.map((emp) {
-                final isSelected = _employeeId == emp['_id']?.toString();
-                return InkWell(
-                  onTap: () {
-                    setState(() {
-                      _employeeId = emp['_id']?.toString();
-                      _isEmployeeDropdownOpen = false;
-                    });
-                  },
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 14,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? ink.withOpacity(0.05)
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      (emp['name'] ?? '').toString().toUpperCase(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.inter(
-                        color: isDark && !isSelected ? Colors.white70 : ink,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 1,
-                      ),
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-          ).animate().fadeIn(duration: 200.ms).slideY(begin: -0.05, end: 0),
       ],
     );
   }

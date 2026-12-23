@@ -27,6 +27,45 @@ final customizationOptionsProvider = FutureProvider<List<dynamic>>((ref) async {
 ///
 /// Empty fields mean "nothing set": the screens then keep their built-in copy
 /// and banner rather than showing a blank.
+/// The admin's Custom Views limits, as the website reads them from
+/// GET /api/config: `customization_revision_limit` (how many times sent
+/// selections may be sent, when a flat carries no `submissionsAllowed` of its
+/// own) and `customization_window_days` (for how many days after allotment).
+/// A missing or invalid value falls back to the website's 2 and 30.
+class CustomViewsLimits {
+  const CustomViewsLimits({
+    this.maxSubmissions = defaultMaxSubmissions,
+    this.windowDays = defaultWindowDays,
+  });
+
+  static const int defaultMaxSubmissions = 2;
+  static const int defaultWindowDays = 30;
+
+  final int maxSubmissions;
+  final int windowDays;
+
+  static int _positive(dynamic value, int fallback) {
+    final n = num.tryParse('${value ?? ''}');
+    return n != null && n.isFinite && n > 0 ? n.toInt() : fallback;
+  }
+
+  /// Reads the /api/config body (`{status, data: {...}}`) or its data.
+  factory CustomViewsLimits.fromConfig(dynamic body) {
+    final data = body is Map && body['data'] is Map ? body['data'] : body;
+    if (data is! Map) return const CustomViewsLimits();
+    return CustomViewsLimits(
+      maxSubmissions: _positive(
+        data['customization_revision_limit'],
+        defaultMaxSubmissions,
+      ),
+      windowDays: _positive(
+        data['customization_window_days'],
+        defaultWindowDays,
+      ),
+    );
+  }
+}
+
 class CustomizationPageContent {
   final String title;
   final String subtitle;
@@ -42,6 +81,9 @@ class CustomizationPageContent {
   final bool allowInvestorAccess;
   final bool isVisible;
 
+  /// Revision limit and days window (see [CustomViewsLimits]).
+  final CustomViewsLimits limits;
+
   const CustomizationPageContent({
     this.title = '',
     this.subtitle = '',
@@ -53,6 +95,7 @@ class CustomizationPageContent {
     this.allowCpAccess = true,
     this.allowInvestorAccess = true,
     this.isVisible = true,
+    this.limits = const CustomViewsLimits(),
   });
 
   static const empty = CustomizationPageContent();
@@ -95,6 +138,7 @@ CustomizationPageContent parseCustomizationPage(
     allowCpAccess: sw('customization_allow_cp_access'),
     allowInvestorAccess: sw('customization_allow_investor_access'),
     isVisible: sw('customization_is_visible'),
+    limits: CustomViewsLimits.fromConfig(data),
   );
 }
 

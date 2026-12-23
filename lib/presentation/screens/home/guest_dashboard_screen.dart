@@ -570,14 +570,14 @@ class _GuestDashboardScreenState extends ConsumerState<GuestDashboardScreen> {
       child: CustomScrollView(
         controller: _scrollController,
         slivers: [
-          // ⭐️ HEADER (web parity: scrolls away with content — pinning it
-          // made scrolled content bleed through the translucent bar)
+          // ⭐️ FIXED HEADER: stays at the top with the M4 logo, as in the
+          // customer, partner and investor portals. Solid, and it covers the
+          // phone's status bar: scrolling away (and at 90%) it let the page
+          // show behind the logo and behind the time and battery icons.
           SliverAppBar(
-            pinned: false,
+            pinned: true,
             toolbarHeight: 120,
-            backgroundColor: Theme.of(
-              context,
-            ).scaffoldBackgroundColor.withOpacity(0.9),
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
             automaticallyImplyLeading: false,
             elevation: 0,
             titleSpacing: 0,

@@ -93,6 +93,8 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen>
       // Show the last-loaded visits instantly, then refresh in the background —
       // so reopening the screen feels fast even when the backend is slow.
       await _loadCachedVisits();
+      // Left the screen while the saved list was read: nothing to load.
+      if (!mounted) return;
       _load();
       _loadBookings();
     });
@@ -128,6 +130,8 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen>
   }
 
   Future<void> _load({int page = 1, bool retried = false}) async {
+    // The screen may have closed while a retry was waiting.
+    if (!mounted) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -219,6 +223,7 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen>
 
   Future<void> _loadBookings() async {
     final version = ++_bookingsVersion;
+    if (!mounted) return;
     setState(() => _bookingsLoading = true);
     final next = await _fetchBookings(
       onFirstPage: (bookings) {
@@ -812,6 +817,9 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen>
     // New fields from GET /api/cp/visits.
     final visitType = (v['visitType'] ?? '').toString().trim();
     final visitTime = (v['visitTime'] ?? '').toString().trim();
+    // The 3-month rule: a lead whose status does not change for 3 months
+    // becomes an M4 lead, which the partner can no longer change.
+    final m4Lead = v is Map && v['m4Lead'] == true;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 18),
@@ -883,9 +891,22 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen>
                   ],
                 ),
               ),
-              _statusChip(scheme, status),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  _statusChip(scheme, status),
+                  if (m4Lead) ...[
+                    const SizedBox(height: 4),
+                    _m4LeadChip(scheme),
+                  ],
+                ],
+              ),
             ],
           ),
+          if (_ownershipNote(scheme, v, m4Lead) case final note?) ...[
+            const SizedBox(height: 14),
+            note,
+          ],
           const SizedBox(height: 16),
           // 2x2 detail grid
           Container(
@@ -1120,7 +1141,10 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen>
                   ),
                 ],
               ),
-              if (status == 'CLOSED')
+              // An M4 lead is the M4 team's now: no status change, no booking.
+              if (m4Lead)
+                const SizedBox.shrink()
+              else if (status == 'CLOSED')
                 FilledButton(
                   onPressed: () => context.push('/cp/booking/my-bookings'),
                   style: FilledButton.styleFrom(
@@ -1158,6 +1182,84 @@ class _CpVisitsScreenState extends ConsumerState<CpVisitsScreen>
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  /// Website: "M4 lead since <date>: ..." on an M4 lead, else
+  /// "Yours until <date>. ..." when the server sends partnerUntil.
+  Widget? _ownershipNote(ColorScheme scheme, dynamic v, bool m4Lead) {
+    String? date(dynamic raw) {
+      final dt = raw == null ? null : DateTime.tryParse(raw.toString());
+      return dt == null ? null : DateFormat('d MMM yyyy').format(dt.toLocal());
+    }
+
+    final String text;
+    if (m4Lead) {
+      final since = date(v['m4LeadSince']);
+      text =
+          '${since == null ? 'M4 lead' : 'M4 lead since $since'}: its status '
+          "didn't change for 3 months, so the M4 team handles this client "
+          'now. It stays in your history.';
+    } else if (date(v['partnerUntil']) case final until?) {
+      text =
+          'Yours until $until. If its status doesn\'t change by then, it '
+          'becomes an M4 lead.';
+    } else {
+      return null;
+    }
+    final isDark = scheme.brightness == Brightness.dark;
+    final ink = m4Lead
+        ? (isDark ? Color.lerp(_m4Orange, Colors.white, 0.28)! : _m4Orange)
+        : scheme.onSurfaceVariant;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: m4Lead
+            ? _m4Orange.withValues(alpha: isDark ? 0.14 : 0.06)
+            : scheme.onSurface.withValues(alpha: 0.03),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: m4Lead
+              ? _m4Orange.withValues(alpha: isDark ? 0.40 : 0.22)
+              : scheme.outlineVariant.withValues(alpha: 0.45),
+        ),
+      ),
+      child: Text(
+        text,
+        style: GoogleFonts.inter(
+          fontSize: 9,
+          fontWeight: FontWeight.w600,
+          height: 1.45,
+          color: ink,
+        ),
+      ),
+    );
+  }
+
+  static const _m4Orange = Color(0xFFEA580C);
+
+  Widget _m4LeadChip(ColorScheme scheme) {
+    final isDark = scheme.brightness == Brightness.dark;
+    final fg = isDark ? Color.lerp(_m4Orange, Colors.white, 0.28)! : _m4Orange;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: _m4Orange.withValues(alpha: isDark ? 0.20 : 0.10),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: _m4Orange.withValues(alpha: isDark ? 0.45 : 0.30),
+        ),
+      ),
+      child: Text(
+        'M4 LEAD',
+        style: GoogleFonts.inter(
+          fontSize: 7,
+          fontWeight: FontWeight.w600,
+          color: fg,
+          letterSpacing: 0.5,
+        ),
       ),
     );
   }

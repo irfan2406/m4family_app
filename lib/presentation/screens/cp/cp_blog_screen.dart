@@ -78,7 +78,9 @@ class _CpBlogScreenState extends ConsumerState<CpBlogScreen> {
             pinned: true,
             floating: true,
             elevation: 0,
-            backgroundColor: scheme.surface.withOpacity(0.8),
+            // Solid: at 80% the page showed through it, and behind the phone's
+            // time and battery icons, while scrolling.
+            backgroundColor: scheme.surface,
             leadingWidth: 76,
             leading: Padding(
               padding: const EdgeInsets.only(left: 20),
@@ -191,7 +193,10 @@ class _CpBlogScreenState extends ConsumerState<CpBlogScreen> {
               child: Center(child: CircularProgressIndicator.adaptive()),
             )
           else if (_items.isEmpty)
+            // Fills the space below the header, or scrolls when the screen
+            // is too short for it (a phone on its side).
             SliverFillRemaining(
+              hasScrollBody: false,
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [

@@ -19,7 +19,9 @@ import 'package:m4_mobile/core/utils/validators.dart';
 import 'package:m4_mobile/presentation/widgets/project_registration_form.dart';
 import 'package:m4_mobile/core/theme/app_theme.dart';
 import 'package:m4_mobile/core/network/api_client.dart';
+import 'package:m4_mobile/core/network/trusted_roots.dart';
 import 'package:m4_mobile/core/utils/media_url.dart';
+import 'package:m4_mobile/core/utils/project_map.dart';
 import 'package:m4_mobile/core/utils/api_error.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -36,7 +38,6 @@ import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:m4_mobile/presentation/screens/booking/booking_start_screen.dart';
 import 'package:m4_mobile/presentation/widgets/luxury_amenity_icon.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_dialogs.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_sheets.dart';
@@ -178,7 +179,16 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen>
     if (_downloading.contains(url)) return;
     _downloading.add(url);
 
-    if (Platform.isAndroid) {
+    // Android 7.0's system downloader cannot open our servers (see
+    // TrustedRoots), so there the app downloads the file itself, below.
+    final useSystemDownloader =
+        Platform.isAndroid && await TrustedRoots.systemTrustsOurServers();
+    if (!mounted) {
+      _downloading.remove(url);
+      return;
+    }
+
+    if (useSystemDownloader) {
       try {
         await _downloadChannel.invokeMethod<Object?>('enqueue', {
           'url': url,
@@ -2562,22 +2572,14 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen>
   }
 
   Widget _buildLocation(dynamic project) {
-    final locName =
-        (project?['location'] is Map
-                ? project?['location']?['name']
-                : project?['location'])
-            ?.toString() ??
-        'Mazgaon, Mumbai';
-
+    // Website rule: lat/lng, then address, then area; mapLink opens first.
     // Returned bare, as the guest page returns it: the section is already
     // inside the page's horizontal 24 padding, and wrapping it again made the
     // card 48 a side while the CONTACT card above it stayed at 24.
     return M4MapView(
-      query: locName,
-      onOpen: () => _launchAction(
-        'Opening Maps...',
-        'https://www.google.com/maps?q=${Uri.encodeComponent(locName)}',
-      ),
+      query: projectMapQuery(project),
+      onOpen: () =>
+          _launchAction('Opening Maps...', projectMapLink(project)),
     );
   }
 
@@ -2641,83 +2643,6 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen>
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
       child: child,
-    );
-  }
-
-  Widget _buildBottomActions(dynamic project) {
-    return Positioned(
-      bottom: 40,
-      left: 20,
-      right: 20,
-      child: Container(
-        height: 80,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        decoration: BoxDecoration(
-          color: const Color(0xFFF4EFE3),
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.2),
-              blurRadius: 40,
-              offset: const Offset(0, 20),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            _BottomIconAction(
-              icon: LucideIcons.phone,
-              onTap: () => SupportHandlers.launchCall(
-                project?['phone'] ?? project?['contactPhone'],
-              ),
-            ),
-            const SizedBox(width: 12),
-            _BottomIconAction(
-              icon: LucideIcons.messageSquare,
-              onTap: () => SupportHandlers.launchWhatsApp(
-                project?['whatsapp'] ??
-                    project?['phone'] ??
-                    project?['contactPhone'],
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _ScaleButton(
-                onTap: () =>
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => BookingStartScreen(
-                          projectId: widget.projectId,
-                          project: project,
-                        ),
-                      ),
-                    ).then((_) {
-                      // If they came back from a 'Send Inquiry' action (if we implement that bridge)
-                    }),
-                child: Container(
-                  height: 56,
-                  decoration: BoxDecoration(
-                    color: Colors.black,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Center(
-                    child: Text(
-                      'BOOK NOW',
-                      style: GoogleFonts.gelasio(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13,
-                        letterSpacing: 2,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -3063,31 +2988,6 @@ class _OverviewPremiumCard extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _BottomIconAction extends StatelessWidget {
-  final IconData icon;
-  final VoidCallback onTap;
-  const _BottomIconAction({required this.icon, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return _ScaleButton(
-      onTap: onTap,
-      child: Container(
-        width: 56,
-        height: 56,
-        decoration: BoxDecoration(
-          color: Colors.black.withOpacity(0.05),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: Colors.black.withOpacity(0.05)),
-        ),
-        child: Center(
-          child: Icon(icon, color: const Color(0xFF0C312B), size: 20),
-        ),
       ),
     );
   }

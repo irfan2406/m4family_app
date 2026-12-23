@@ -46,9 +46,10 @@ class _DeactivateAccountScreenState
 
     try {
       final apiClient = ref.read(apiClientProvider);
+      // DELETE /api/auth/me (the old '/auth/me' had no /api and always 404'd).
       final response = await PushNotifications.deleteAccount(
         apiClient,
-        () => apiClient.dio.delete('/auth/me'),
+        apiClient.deleteMe,
       );
 
       if (response.data['status'] == true) {

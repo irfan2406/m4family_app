@@ -84,7 +84,48 @@ class AuthNotifier extends StateNotifier<AuthState> {
   final FlutterSecureStorage _storage = const FlutterSecureStorage();
 
   AuthNotifier(this._apiClient) : super(AuthState()) {
+    _apiClient.onSessionExpired = _sessionExpired;
     _checkToken();
+  }
+
+  final StreamController<String> _expired = StreamController.broadcast();
+  bool _expiring = false;
+
+  /// The role (cp, investor, customer...) of a session the server ended while
+  /// the app was open. SessionExpiredScope opens that portal's login page.
+  Stream<String> get sessionExpired => _expired.stream;
+
+  /// The server said 401 to a signed request. Only the token still saved on
+  /// the phone counts: a late answer to an older sign-in changes nothing.
+  Future<void> _sessionExpired(String sentToken) async {
+    if (!mounted || _expiring || state.status != AuthStatus.authenticated) {
+      return;
+    }
+    final saved = await _storage.read(key: 'jwt_token');
+    if (saved == null || saved != sentToken) return;
+    if (!mounted || _expiring || state.status != AuthStatus.authenticated) {
+      return;
+    }
+    _expiring = true;
+    final role = (state.user?['role'] ?? state.role ?? '')
+        .toString()
+        .toLowerCase();
+    state = AuthState(status: AuthStatus.initial, bootstrapped: true);
+    if (!_expired.isClosed) _expired.add(role);
+    try {
+      await _forgetSession();
+    } finally {
+      _expiring = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_apiClient.onSessionExpired == _sessionExpired) {
+      _apiClient.onSessionExpired = null;
+    }
+    _expired.close();
+    super.dispose();
   }
 
   Future<void> _checkToken() async {

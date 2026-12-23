@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:lucide_icons/lucide_icons.dart';
 import 'package:m4_mobile/core/network/api_client.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/providers/project_provider.dart';
@@ -104,7 +105,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a community with no image still falls back to stock', (
+  // Since Oct 7 every portal is backend-driven: a missing picture shows the
+  // plain M4 placeholder (a picture icon), never a stock photo.
+  testWidgets('a community with no image shows the placeholder, not stock', (
     tester,
   ) async {
     final urls = await pumpAndCollectUrls(tester, const [
@@ -118,9 +121,12 @@ void main() {
     );
     expect(
       urls.where((u) => u.contains('images.unsplash.com')),
-      isNotEmpty,
-      reason: 'the card still needs something to draw',
+      isEmpty,
+      reason: 'no stock photo stands in for a missing picture',
     );
+    // The card is still there: its name, and the placeholder for the picture.
+    expect(find.text('Mazgaon'), findsWidgets);
+    expect(find.byIcon(LucideIcons.image), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 }

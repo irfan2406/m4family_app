@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:m4_mobile/presentation/widgets/side_menu_button.dart';
 import 'package:m4_mobile/presentation/widgets/content_hub_card.dart';
+import 'package:m4_mobile/presentation/widgets/short_screen_scroll.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:intl/intl.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
@@ -165,8 +166,10 @@ class _GuestContentHubScreenState extends ConsumerState<GuestContentHubScreen> {
           // Edge-to-edge: content runs under the gesture bar so scrolling fills
           // the screen. Trailing padding keeps the last item reachable.
           bottom: false,
-          child: Column(
-            children: [
+          // Sideways on a phone the header and intro scroll away with the
+          // list (too short to keep them fixed); everywhere else they stay.
+          child: ShortScreenScroll(
+            top: [
               // 🏷️ STANDARDIZED HEADER (Web Parity)
               Padding(
                 padding: const EdgeInsets.symmetric(
@@ -260,26 +263,23 @@ class _GuestContentHubScreenState extends ConsumerState<GuestContentHubScreen> {
                   ],
                 ),
               ),
-
-              Expanded(
-                child: _isLoading
-                    ? Center(
-                        child: CircularProgressIndicator.adaptive(
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            scheme.onSurface,
-                          ),
-                        ),
-                      )
-                    : _items.isEmpty
-                    ? _buildEmptyState()
-                    : ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(20, 20, 20, 100),
-                        itemCount: _items.length,
-                        itemBuilder: (context, index) =>
-                            _buildContentCard(_items[index], index),
-                      ),
-              ),
             ],
+            body: _isLoading
+                ? Center(
+                    child: CircularProgressIndicator.adaptive(
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        scheme.onSurface,
+                      ),
+                    ),
+                  )
+                : _items.isEmpty
+                ? _buildEmptyState()
+                : ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 100),
+                    itemCount: _items.length,
+                    itemBuilder: (context, index) =>
+                        _buildContentCard(_items[index], index),
+                  ),
           ),
         ),
       ),

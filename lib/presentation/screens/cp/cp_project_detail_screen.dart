@@ -1,4 +1,5 @@
 import 'package:m4_mobile/core/utils/ist_time.dart';
+import 'package:m4_mobile/core/network/trusted_roots.dart';
 import 'package:m4_mobile/presentation/providers/amenity_catalog.dart';
 import 'package:m4_mobile/presentation/widgets/hero_actions_top.dart';
 import 'package:m4_mobile/presentation/widgets/youtube_embed.dart';
@@ -13,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:m4_mobile/core/utils/api_error.dart';
 import 'package:m4_mobile/core/utils/media_url.dart';
+import 'package:m4_mobile/core/utils/project_map.dart';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/cupertino.dart';
@@ -1654,7 +1656,16 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
     if (_downloading.contains(url)) return;
     _downloading.add(url);
 
-    if (Platform.isAndroid) {
+    // Android 7.0's system downloader cannot open our servers (see
+    // TrustedRoots), so there the app downloads the file itself, below.
+    final useSystemDownloader =
+        Platform.isAndroid && await TrustedRoots.systemTrustsOurServers();
+    if (!mounted) {
+      _downloading.remove(url);
+      return;
+    }
+
+    if (useSystemDownloader) {
       try {
         await _downloadChannel.invokeMethod<Object?>('enqueue', {
           'url': url,
@@ -2448,21 +2459,10 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
   }
 
   Widget _locationCard(Map<String, dynamic> p, ColorScheme scheme) {
-    const defaultLoc =
-        'NA 604, 6th Floor, M4 Aura Heights, Grant Road, Mumbai - 400007';
-    bool invalid(String s) =>
-        s.isEmpty ||
-        ['NA', 'N/A', 'na', 'n/a', 'None', 'none'].contains(s.trim());
-    final raw = p['location'];
-    final loc = raw is String
-        ? raw
-        : (raw is Map ? (raw['name'] ?? '').toString() : '');
-    final effective = invalid(loc) ? defaultLoc : loc;
+    // Website rule: lat/lng, then address, then area; mapLink opens first.
     return M4MapView(
-      query: effective,
-      onOpen: () => _openUrl(
-        'https://www.google.com/maps?q=${Uri.encodeComponent(effective)}',
-      ),
+      query: projectMapQuery(p),
+      onOpen: () => _openUrl(projectMapLink(p)),
     );
   }
 

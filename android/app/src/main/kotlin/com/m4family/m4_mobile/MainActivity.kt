@@ -3,12 +3,15 @@ package com.m4family.m4_mobile
 import android.app.DownloadManager
 import android.app.PictureInPictureParams
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 class MainActivity : FlutterActivity() {
     private val pipChannel = "m4/pip"
@@ -64,6 +67,29 @@ class MainActivity : FlutterActivity() {
                             result.success(manager.enqueue(request))
                         } catch (e: Exception) {
                             result.error("enqueue_failed", e.message, null)
+                        }
+                    }
+                    // Hands a file the app downloaded itself (cache/m4_open,
+                    // see OldAndroidLinks) to the phone's viewer for its type.
+                    // False when the phone has no such viewer.
+                    "open" -> {
+                        val path = call.argument<String>("path")
+                        if (path.isNullOrBlank()) {
+                            result.success(false)
+                            return@setMethodCallHandler
+                        }
+                        val mime = call.argument<String>("mime") ?: "*/*"
+                        try {
+                            val uri = FileProvider.getUriForFile(
+                                this, "$packageName.m4files", File(path)
+                            )
+                            val intent = Intent(Intent.ACTION_VIEW)
+                                .setDataAndType(uri, mime)
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            startActivity(intent)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.success(false)
                         }
                     }
                     else -> result.notImplemented()

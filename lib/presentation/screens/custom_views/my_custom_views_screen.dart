@@ -6,6 +6,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:m4_mobile/presentation/widgets/main_shell.dart';
 import 'package:m4_mobile/presentation/providers/allotted_units_provider.dart';
+import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/providers/custom_views_provider.dart';
 import 'package:m4_mobile/presentation/providers/my_custom_views_provider.dart';
 import 'package:m4_mobile/presentation/widgets/flat_locked_dialog.dart';
@@ -28,6 +29,10 @@ class MyCustomViewsScreen extends ConsumerStatefulWidget {
       _MyCustomViewsScreenState();
 }
 
+/// Flats (or records) whose want-change answer is on its way, so quick
+/// repeated taps ask the server once.
+final Set<String> _checking = {};
+
 class _MyCustomViewsScreenState extends ConsumerState<MyCustomViewsScreen> {
   int _activeTab = 0; // 0 for Selection, 1 for History
   String _historyQuery = ''; // Web parity: history search-by-project-or-id
@@ -42,6 +47,8 @@ class _MyCustomViewsScreenState extends ConsumerState<MyCustomViewsScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(myCustomViewsProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    // The admin's Custom Views limits, loaded ahead of a tap.
+    ref.listen(customViewsLimitsProvider, (_, _) {});
 
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surface,
@@ -72,7 +79,9 @@ class _MyCustomViewsScreenState extends ConsumerState<MyCustomViewsScreen> {
       // Web parity: header is left-aligned (title right after the back button).
       centerTitle: false,
       titleSpacing: 8,
-      backgroundColor: Theme.of(context).colorScheme.surface.withOpacity(0.8),
+      // Solid: at 80% the page showed through it, and behind the phone's
+      // time and battery icons, while scrolling.
+      backgroundColor: Theme.of(context).colorScheme.surface,
       surfaceTintColor: Colors.transparent,
       leadingWidth: 60,
       // A 48dp tap area round the same 40dp box (the slot is 60 wide).
@@ -652,13 +661,30 @@ class _UnitCard extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
             child: InkWell(
-              onTap: () {
-                final lock = allottedUnitLock(unit as Map);
-                if (lock != null) {
+              onTap: () async {
+                // The website's rule: with every allowed change used, ask the
+                // server (want-change); then the admin's days window.
+                final key = allottedUnitId(unit as Map) ?? '';
+                if (!_checking.add(key)) return;
+                final limits = currentCustomViewsLimits(ref);
+                final AllottedUnitCheck check;
+                try {
+                  check = await checkAllottedUnit(
+                    ref.read(apiClientProvider),
+                    unit,
+                    limits,
+                  );
+                } finally {
+                  _checking.remove(key);
+                }
+                if (!context.mounted) return;
+                if (check.lock != null) {
                   showFlatLockedDialog(
                     context,
                     unit: unit,
-                    lock: lock,
+                    lock: check.lock!,
+                    limits: limits,
+                    message: check.message,
                     onViewHistory: onViewHistory,
                   );
                   return;
@@ -1162,41 +1188,55 @@ class _DetailDialog {
                                 ].contains(req['status'])))
                                   Expanded(
                                     child: GestureDetector(
-                                      onTap: () {
-                                        const int modificationLimit = 2;
-                                        const int daysLimit = 30;
-                                        final int modCount =
-                                            req['modificationCount'] ?? 0;
-                                        final String? allotmentDate =
-                                            req['allotmentDate'];
-
-                                        bool isBreachedCount =
-                                            modCount >= modificationLimit;
-                                        bool isBreachedTime = false;
-                                        if (allotmentDate != null) {
-                                          final allotment = DateTime.tryParse(
-                                            allotmentDate,
-                                          );
-                                          if (allotment != null) {
-                                            final daysPassed = DateTime.now()
-                                                .difference(allotment)
-                                                .inDays;
-                                            if (daysPassed > daysLimit)
-                                              isBreachedTime = true;
+                                      onTap: () async {
+                                        // The website's rule, with the
+                                        // server deciding: when no change is
+                                        // left or the days have passed, ask
+                                        // the server (want-change) and go on
+                                        // only if it says yes.
+                                        final limits = currentCustomViewsLimits(
+                                          ref,
+                                        );
+                                        final record = req as Map;
+                                        final recordId = (record['_id'] ?? '')
+                                            .toString();
+                                        // The flat this record is for: its
+                                        // windowExpired when the record has
+                                        // none.
+                                        final bookingRef = record['bookingId'];
+                                        final bookingKey = (bookingRef is Map)
+                                            ? bookingRef['_id']
+                                            : bookingRef;
+                                        Map? flat;
+                                        for (final u in units) {
+                                          if (u is Map &&
+                                              bookingKey != null &&
+                                              u['bookingId'] == bookingKey) {
+                                            flat = u;
+                                            break;
                                           }
                                         }
-
-                                        if (isBreachedCount) {
-                                          setState(() {
-                                            errorMessage =
-                                                'LIMIT REACHED: YOU HAVE ALREADY USED YOUR 2 REVISION ATTEMPTS.';
-                                          });
-                                          return;
+                                        if (!_checking.add(recordId)) return;
+                                        final AllottedUnitCheck check;
+                                        try {
+                                          check = await checkCustomViewsChange(
+                                            ref.read(apiClientProvider),
+                                            record,
+                                            limits,
+                                            customizationId: recordId,
+                                            windowExpired:
+                                                record['windowExpired'] ??
+                                                flat?['windowExpired'],
+                                          );
+                                        } finally {
+                                          _checking.remove(recordId);
                                         }
-                                        if (isBreachedTime) {
+                                        if (!context.mounted) return;
+                                        if (check.lock != null) {
                                           setState(() {
                                             errorMessage =
-                                                'THE 30-DAY MODIFICATION WINDOW FOR YOUR UNIT HAS EXPIRED.';
+                                                check.message ??
+                                                windowExpiredMessage(limits);
                                           });
                                           return;
                                         }

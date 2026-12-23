@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -44,8 +46,31 @@ class _FakeApiClient extends ApiClient {
   }) async => _ok('/api/content', const []);
 }
 
+/// A temp folder of this test file's own. The home keeps a saved copy of its
+/// lists in the system temp folder (m4_guest_home_cache.json), and other tests
+/// leave one there; when one exists the page parses it in an isolate that the
+/// test clock never drives, and never gets to asking for the communities. So
+/// each run starts as a fresh install: nothing saved.
+final class _OwnTempFolder extends IOOverrides {
+  _OwnTempFolder(this.folder);
+
+  final Directory folder;
+
+  @override
+  Directory getSystemTempDirectory() => folder;
+}
+
 void main() {
-  setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
+  setUpAll(() {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    // Each test file runs on its own, so this only touches this file.
+    final folder = Directory.systemTemp.createTempSync('m4_investor_home_');
+    IOOverrides.global = _OwnTempFolder(folder);
+    addTearDown(() {
+      IOOverrides.global = null;
+      folder.deleteSync(recursive: true);
+    });
+  });
 
   Future<void> pumpAt(
     WidgetTester tester,
@@ -119,5 +144,7 @@ void main() {
     expect(find.text('COMMUNITIES'), findsOneWidget);
     // The guard against "fixed" by always drawing the empty state.
     expect(find.text('NO COMMUNITIES YET'), findsNothing);
+    // The shared home card shows the name as the admin wrote it.
+    expect(find.text('Test Community'), findsOneWidget);
   });
 }

@@ -12,18 +12,22 @@ import 'package:m4_mobile/presentation/widgets/ios/ios_dialogs.dart';
 final Expando<bool> _open = Expando<bool>();
 
 /// Explains why [unit]'s Custom Views selections cannot be changed.
+/// [limits] are the admin's; [message] is the server's answer to want-change
+/// (or the website's words) when no change is left.
 /// [onViewHistory] adds a button that leads to the selections already sent.
 Future<void> showFlatLockedDialog(
   BuildContext context, {
   required Map unit,
   required AllottedUnitLock lock,
+  CustomViewsLimits limits = const CustomViewsLimits(),
+  String? message,
   VoidCallback? onViewHistory,
 }) async {
   final navigator = Navigator.of(context, rootNavigator: true);
   if (_open[navigator] == true) return;
   _open[navigator] = true;
   try {
-    final copy = _LockCopy.of(unit, lock);
+    final copy = _LockCopy.of(unit, lock, limits, message);
     final viewHistory = await showM4Dialog<bool>(
       context: context,
       iosAlert: (dialogContext) => _IgnoreTapBurst(
@@ -118,7 +122,12 @@ class _IgnoreTapBurstState extends State<_IgnoreTapBurst> {
 class _LockCopy {
   const _LockCopy(this.icon, this.title, this.message, this.rows);
 
-  factory _LockCopy.of(Map unit, AllottedUnitLock lock) {
+  factory _LockCopy.of(
+    Map unit,
+    AllottedUnitLock lock,
+    CustomViewsLimits limits,
+    String? serverMessage,
+  ) {
     String? text(String key) {
       final value = unit[key]?.toString().trim() ?? '';
       return value.isEmpty || value.toUpperCase() == 'N/A' ? null : value;
@@ -126,23 +135,23 @@ class _LockCopy {
 
     final allotted = DateTime.tryParse(text('allotmentDate') ?? '')?.toLocal();
     final date = DateFormat('d MMM yyyy');
-    const limit = allottedUnitRevisionLimit;
-    const days = allottedUnitDaysLimit;
+    final limit = submissionsAllowed(unit, limits);
+    final days = limits.windowDays;
 
     final (icon, title, message) = switch (lock) {
       AllottedUnitLock.revisionsUsed => (
         LucideIcons.lock,
         'Revision Limit Reached',
-        'All $limit revisions allowed for this flat have been used, so its '
-            'selections can no longer be changed in the app. If you need '
-            'help, please contact M4 Support.',
+        serverMessage ?? noChangesLeftMessage(limit),
       ),
       AllottedUnitLock.windowExpired => (
         LucideIcons.calendarX,
         'Modification Period Ended',
-        'Selections can be changed for $days days after the flat is allotted. '
-            'That period has ended, so they can no longer be changed in the '
-            'app. If you need help, please contact M4 Support.',
+        serverMessage ??
+            'Selections can be changed for $days days after the flat is '
+                'allotted. That period has ended, so they can no longer be '
+                'changed in the app. If you need help, please contact M4 '
+                'Support.',
       ),
       AllottedUnitLock.unavailable => (
         LucideIcons.alertCircle,
@@ -155,11 +164,11 @@ class _LockCopy {
       if (text('unitNumber') case final number?) ('Unit No.', number),
       if (text('config') case final config?) ('Config', config),
       if (lock == AllottedUnitLock.revisionsUsed)
-        ('Revisions used', '$limit of $limit'),
-      if (lock == AllottedUnitLock.windowExpired && allotted != null) ...[
+        ('Revisions used', '${submissionsUsed(unit)} of $limit'),
+      // The app does not work out an end date: an admin can allow a change
+      // after the days.
+      if (lock == AllottedUnitLock.windowExpired && allotted != null)
         ('Allotted on', date.format(allotted)),
-        ('Period ended', date.format(allotted.add(const Duration(days: days)))),
-      ],
     ]);
   }
 

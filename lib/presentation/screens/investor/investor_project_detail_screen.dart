@@ -17,6 +17,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:m4_mobile/core/theme/app_theme.dart';
 import 'package:m4_mobile/core/utils/media_url.dart';
+import 'package:m4_mobile/core/utils/project_map.dart';
 import 'package:m4_mobile/core/utils/support_handlers.dart';
 import 'package:m4_mobile/core/utils/validators.dart';
 import 'package:m4_mobile/core/utils/api_error.dart';
@@ -30,6 +31,7 @@ import 'package:m4_mobile/presentation/widgets/construction_updates.dart';
 import 'package:m4_mobile/presentation/widgets/phase_progress_rings.dart';
 import 'package:m4_mobile/presentation/widgets/article_text.dart';
 import 'package:m4_mobile/presentation/widgets/gallery_prefetcher.dart';
+import 'package:m4_mobile/core/utils/file_kind.dart';
 import 'package:m4_mobile/core/utils/image_variants.dart';
 import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 import 'package:m4_mobile/presentation/widgets/luxury_amenity_icon.dart';
@@ -182,6 +184,47 @@ class _InvestorProjectDetailScreenState
         });
       }
     }
+  }
+
+  /// Opens a floor plan stored as a PDF, the way the customer page does.
+  Future<void> _openPlanFile(String url) async {
+    final resolved = ref.read(apiClientProvider).resolveUrl(url);
+    final uri = Uri.tryParse(resolved);
+    try {
+      if (uri == null ||
+          !await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+        _toast('Could not open the floor plan');
+      }
+    } catch (_) {
+      _toast('Could not open the floor plan');
+    }
+  }
+
+  /// The card picture for a PDF plan: a document mark, not a broken image.
+  Widget _pdfPlanTile(bool isDark) {
+    final ink = isDark ? Colors.white : const Color(0xFF0C312B);
+    return Container(
+      width: double.infinity,
+      color: isDark
+          ? Colors.white.withValues(alpha: 0.04)
+          : const Color(0xFFF4EFE3),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(LucideIcons.fileText, color: ink, size: 28),
+          const SizedBox(height: 6),
+          Text(
+            'PDF',
+            style: GoogleFonts.inter(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1.5,
+              color: ink.withValues(alpha: 0.7),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   void _toast(String message) {
@@ -1541,9 +1584,17 @@ class _InvestorProjectDetailScreenState
                   'PLAN';
               final config = plan is Map ? plan['config']?.toString() : null;
               final area = plan is Map ? plan['area']?.toString() : null;
+              // A plan's "image" may be a PDF: it opens as a file (as on the
+              // customer page) instead of in the picture viewer.
+              final isPdf = img != null && isPdfUrl(img);
               return GestureDetector(
                 onTap: () {
-                  if (img != null && img.isNotEmpty) _openGallery([img]);
+                  if (img == null || img.isEmpty) return;
+                  if (isPdf) {
+                    _openPlanFile(img);
+                  } else {
+                    _openGallery([img]);
+                  }
                 },
                 child: Container(
                   decoration: BoxDecoration(
@@ -1562,7 +1613,9 @@ class _InvestorProjectDetailScreenState
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
-                        child: img != null && img.isNotEmpty
+                        child: isPdf
+                            ? _pdfPlanTile(isDark)
+                            : img != null && img.isNotEmpty
                             ? CachedNetworkImage(
                                 fadeInDuration: Duration.zero,
                                 fadeOutDuration: Duration.zero,
@@ -2267,11 +2320,7 @@ class _InvestorProjectDetailScreenState
     // The live map, as in the other portals (shared M4MapView). This page
     // used to show only a drawn map icon with a VIEW ON MAPS pill, so no map
     // ever loaded here.
-    final label = _locationLabel(project).trim();
-    const notGiven = {'', 'na', 'n/a', 'none'};
-    final locName = notGiven.contains(label.toLowerCase())
-        ? 'Mazgaon, Mumbai'
-        : label;
+    // Website rule: lat/lng, then address, then area; mapLink opens first.
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24),
       child: Column(
@@ -2280,10 +2329,8 @@ class _InvestorProjectDetailScreenState
           _sectionHeader('Location', isDark),
           const SizedBox(height: 24),
           M4MapView(
-            query: locName,
-            onOpen: () => _openUrl(
-              'https://www.google.com/maps?q=${Uri.encodeComponent(locName)}',
-            ),
+            query: projectMapQuery(project),
+            onOpen: () => _openUrl(projectMapLink(project)),
           ),
         ],
       ),

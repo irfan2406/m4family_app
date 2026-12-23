@@ -495,9 +495,10 @@ class _Field extends StatelessWidget {
   final List<TextInputFormatter>? inputFormatters;
   final Widget? suffix;
 
-  /// Keeps the whole text in view: it shrinks to fit the box, and one too long
-  /// even for that wraps. A one-line field scrolls to the cursor instead, which
-  /// hid the start of a pasted email. Not for a password (always one line).
+  /// Keeps as much of the text in view as one line can: it shrinks to fit the
+  /// box. Text too long even for that scrolls inside the box (it used to wrap
+  /// onto a second line), and shows from its start again once you leave the
+  /// box. Not for a password.
   final bool showWhole;
 
   const _Field({
@@ -554,17 +555,20 @@ class _Field extends StatelessWidget {
   Widget _buildWholeTextInput(BuildContext context) {
     // The style a TextField lays its text out in.
     final base = Theme.of(context).textTheme.bodyLarge!.merge(_textStyle);
-    return LayoutBuilder(
-      builder: (context, box) => ValueListenableBuilder<TextEditingValue>(
-        valueListenable: controller,
-        builder: (context, value, _) => _buildInput(
-          style: _textStyle.copyWith(
-            fontSize: _fitSize(context, value.text, base, box.maxWidth),
+    return _StartInViewWhenLeft(
+      builder: (focusNode, scrollController) => LayoutBuilder(
+        builder: (context, box) => ValueListenableBuilder<TextEditingValue>(
+          valueListenable: controller,
+          builder: (context, value, _) => _buildInput(
+            style: _textStyle.copyWith(
+              fontSize: _fitSize(context, value.text, base, box.maxWidth),
+            ),
+            // The line keeps its full height, so the box never changes size
+            // while the text shrinks.
+            strutStyle: StrutStyle.fromTextStyle(base, forceStrutHeight: true),
+            focusNode: focusNode,
+            scrollController: scrollController,
           ),
-          // The line keeps its full height, so the box never changes size
-          // while the text shrinks.
-          strutStyle: StrutStyle.fromTextStyle(base, forceStrutHeight: true),
-          maxLines: null,
         ),
       ),
     );
@@ -593,10 +597,13 @@ class _Field extends StatelessWidget {
   Widget _buildInput({
     TextStyle style = _textStyle,
     StrutStyle? strutStyle,
-    int? maxLines = 1,
+    FocusNode? focusNode,
+    ScrollController? scrollController,
   }) {
     return TextField(
       controller: controller,
+      focusNode: focusNode,
+      scrollController: scrollController,
       obscureText: obscure,
       keyboardType: keyboardType,
       inputFormatters: inputFormatters,
@@ -607,7 +614,8 @@ class _Field extends StatelessWidget {
       cursorRadius: const Radius.circular(2),
       style: style,
       strutStyle: strutStyle,
-      maxLines: maxLines,
+      // Always one line (the password too).
+      maxLines: 1,
       decoration: InputDecoration(
         hintText: hint,
         hintMaxLines: 1,
@@ -634,4 +642,50 @@ class _Field extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Owns the email box's focus and scroll position so that, once you leave the
+/// box, a long email shows from its start again: a one-line box otherwise
+/// stays scrolled to wherever the cursor was, hiding the start.
+class _StartInViewWhenLeft extends StatefulWidget {
+  const _StartInViewWhenLeft({required this.builder});
+
+  final Widget Function(FocusNode focusNode, ScrollController scrollController)
+  builder;
+
+  @override
+  State<_StartInViewWhenLeft> createState() => _StartInViewWhenLeftState();
+}
+
+class _StartInViewWhenLeftState extends State<_StartInViewWhenLeft> {
+  final _focusNode = FocusNode();
+  final _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _focusNode.addListener(_onFocusChange);
+  }
+
+  void _onFocusChange() {
+    if (_focusNode.hasFocus) return;
+    // After the box has handled losing focus, which can scroll it itself.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_focusNode.hasFocus && _scrollController.hasClients) {
+        _scrollController.jumpTo(0);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _focusNode.removeListener(_onFocusChange);
+    _focusNode.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      widget.builder(_focusNode, _scrollController);
 }

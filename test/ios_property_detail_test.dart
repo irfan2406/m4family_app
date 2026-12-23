@@ -121,15 +121,36 @@ void main() {
       ) async {
         await runOnPlatform(TargetPlatform.android, () async {
           await openDetail(tester, entry.value);
-          final cell = tester.widget<Container>(
-            find
-                .ancestor(
-                  of: find.text('lobby'),
-                  matching: find.byType(Container),
-                )
-                .first,
+          // The cell is everything between the amenity's name and the grid
+          // (a Wrap). The guest cell is a filled box; the customer cell is
+          // now bare (icon and name only, no box). In neither may any box
+          // draw an outline.
+          final label = find.text('lobby');
+          expect(label, findsOneWidget);
+          expect(
+            find.ancestor(of: label, matching: find.byType(Wrap)),
+            findsWidgets,
           );
-          expect((cell.decoration! as BoxDecoration).border, isNull);
+          final cell = find
+              .ancestor(
+                of: label,
+                matching: find.byWidgetPredicate((_) => true),
+              )
+              .evaluate()
+              .map((e) => e.widget)
+              .takeWhile((w) => w is! Wrap)
+              .toList();
+          expect(cell, isNotEmpty);
+          for (final w in cell) {
+            final decoration = switch (w) {
+              Container(:final decoration) => decoration,
+              DecoratedBox(:final decoration) => decoration,
+              _ => null,
+            };
+            if (decoration is BoxDecoration) {
+              expect(decoration.border, isNull, reason: '$w');
+            }
+          }
         });
       }, variant: android);
     }

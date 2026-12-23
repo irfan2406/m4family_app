@@ -8,9 +8,10 @@ import 'package:m4_mobile/presentation/providers/support_provider.dart';
 import 'package:go_router/go_router.dart';
 import 'package:m4_mobile/presentation/screens/support/schedule_visit_screen.dart';
 import 'package:m4_mobile/presentation/screens/support/help_center_screen.dart';
-import 'package:m4_mobile/presentation/screens/support/support_tickets_screen.dart';
+import 'package:m4_mobile/presentation/screens/support/support_logs_screen.dart';
 import 'package:m4_mobile/presentation/screens/support/create_ticket_screen.dart';
 import 'package:m4_mobile/core/utils/support_handlers.dart';
+import 'package:m4_mobile/core/utils/schedule_visit_route.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 
 import 'package:flutter_animate/flutter_animate.dart';
@@ -267,6 +268,12 @@ class _SupportScreenState extends ConsumerState<SupportScreen> {
                   subtitle: 'Book a site tour',
                   color: scheme.onSurface,
                   onTap: () {
+                    // Partner: the Book Visit form (POST /api/cp/visits), as
+                    // on the website, so the visit is saved under them.
+                    if (isPartnerAccount(ref.read(authProvider))) {
+                      context.push(cpScheduleVisitPath);
+                      return;
+                    }
                     Navigator.push(
                       context,
                       MaterialPageRoute(
@@ -342,7 +349,10 @@ class _SupportScreenState extends ConsumerState<SupportScreen> {
             Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (context) => const SupportTicketsScreen(),
+                // The user's own tickets (GET /api/tickets). /api/logs is
+                // admin-only, so the old Operational Logs page only ever
+                // showed made-up entries.
+                builder: (context) => const SupportLogsScreen(),
               ),
             );
           },

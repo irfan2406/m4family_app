@@ -10,6 +10,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:m4_mobile/core/theme/app_theme.dart';
+import 'package:m4_mobile/data/models/project_filters.dart';
 import 'package:m4_mobile/presentation/providers/project_provider.dart';
 import 'package:m4_mobile/presentation/providers/cp_shell_provider.dart';
 import 'package:m4_mobile/presentation/providers/investor_shell_provider.dart';
@@ -92,17 +93,24 @@ Widget _projListImage(
 const List<String> _projectFilters = ['Ongoing', 'Upcoming', 'Completed'];
 
 /// True when any REFINE SEARCH filter is selected (the status tab is not one).
-bool _refineFiltersOn(WidgetRef ref) =>
-    ref.watch(selectedLocationsProvider).isNotEmpty ||
-    ref.watch(selectedTypesProvider).isNotEmpty ||
-    ref.watch(selectedConfigsProvider).isNotEmpty ||
-    ref.watch(selectedAreasProvider).isNotEmpty;
+bool _refineFiltersOn(WidgetRef ref) => ref
+    .watch(selectedProjectFiltersProvider)
+    .values
+    .any((ids) => ids.isNotEmpty);
 
 void _clearRefineFilters(WidgetRef ref) {
-  ref.read(selectedLocationsProvider.notifier).state = [];
-  ref.read(selectedTypesProvider.notifier).state = [];
-  ref.read(selectedConfigsProvider.notifier).state = [];
-  ref.read(selectedAreasProvider.notifier).state = [];
+  ref.read(selectedProjectFiltersProvider.notifier).state = const {};
+}
+
+/// Ticks or unticks choice [id] of REFINE SEARCH group [key].
+void _toggleRefineFilter(WidgetRef ref, String key, String id) {
+  final current = ref.read(selectedProjectFiltersProvider);
+  final ids = List<String>.from(current[key] ?? const <String>[]);
+  if (!ids.remove(id)) ids.add(id);
+  ref.read(selectedProjectFiltersProvider.notifier).state = {
+    ...current,
+    key: ids,
+  };
 }
 
 /// Channel Partner catalog: set [cpCatalogMode] so back + detail routes match web `/cp/projects`.
@@ -130,26 +138,8 @@ class ProjectListScreen extends ConsumerWidget {
   // parity (screenshot has only the grid/list toggle and the "..." menu).
   // ignore: unused_element
   void _showFilterBottomSheet(BuildContext context, WidgetRef ref) {
-    // From the catalog, so a chip always corresponds to a real property.
-    final catalogLocations = ref
-        .read(projectLocationsProvider)
-        .map((l) => l.toUpperCase())
-        .where((l) => l.isNotEmpty)
-        .toList();
-    final locationOptions = catalogLocations.isNotEmpty
-        ? catalogLocations
-        : const ["SOUTH MUMBAI", "WORLI", "BANDRA", "JUHU", "POWAI"];
-    final configOptions = [
-      "1 BHK",
-      "2 BHK",
-      "3 BHK",
-      "4 BHK",
-      "5 BHK",
-      "DUPLEX",
-      "PENTHOUSE",
-    ];
-    final areaOptions = ["< 1000", "1000 - 2000", "2000 - 4000", "4000 +"];
-
+    // The choices come from GET /api/catalog/project-filters (the admin can
+    // change them), never a list written into the app.
     showM4Sheet(
       context: context,
       isScrollControlled: true,
@@ -235,18 +225,29 @@ class ProjectListScreen extends ConsumerWidget {
                         Expanded(
                           child: Consumer(
                             builder: (context, ref, child) {
-                              final selectedLocs = ref.watch(
-                                selectedLocationsProvider,
+                              final chosen = ref.watch(
+                                selectedProjectFiltersProvider,
                               );
-                              final selectedConfigs = ref.watch(
-                                selectedConfigsProvider,
+                              final filtersAsync = ref.watch(
+                                projectFiltersProvider,
                               );
-                              final selectedAreas = ref.watch(
-                                selectedAreasProvider,
-                              );
-                              final selectedTypes = ref.watch(
-                                selectedTypesProvider,
-                              );
+                              final groups = filtersAsync.valueOrNull?.groups
+                                  .where((g) => g.options.isNotEmpty)
+                                  .toList();
+                              // The website's wording for each state.
+                              final failed =
+                                  groups == null && filtersAsync.hasError;
+                              final String? note = groups == null
+                                  ? (failed
+                                        ? "The filters couldn't be loaded. "
+                                              'Please try again in a moment.'
+                                        : 'Loading filters…')
+                                  : groups.isEmpty
+                                  ? 'There is nothing to filter by yet.'
+                                  : null;
+                              final ink = Theme.of(
+                                context,
+                              ).colorScheme.onSurface;
 
                               return ListView(
                                 padding: const EdgeInsets.fromLTRB(
@@ -256,94 +257,54 @@ class ProjectListScreen extends ConsumerWidget {
                                   8,
                                 ),
                                 children: [
-                                  _FilterSection(
-                                    title: 'LOCATION',
-                                    options: locationOptions,
-                                    selectedOptions: selectedLocs,
-                                    onToggle: (val) {
-                                      final current = List<String>.from(
-                                        ref.read(selectedLocationsProvider),
-                                      );
-                                      if (current.contains(val))
-                                        current.remove(val);
-                                      else
-                                        current.add(val);
-                                      ref
-                                              .read(
-                                                selectedLocationsProvider
-                                                    .notifier,
-                                              )
-                                              .state =
-                                          current;
-                                    },
-                                  ),
-                                  const SizedBox(height: 32),
-                                  _FilterSection(
-                                    title: 'CONFIGURATION',
-                                    options: configOptions,
-                                    selectedOptions: selectedConfigs,
-                                    onToggle: (val) {
-                                      final current = List<String>.from(
-                                        ref.read(selectedConfigsProvider),
-                                      );
-                                      if (current.contains(val))
-                                        current.remove(val);
-                                      else
-                                        current.add(val);
-                                      ref
-                                              .read(
-                                                selectedConfigsProvider
-                                                    .notifier,
-                                              )
-                                              .state =
-                                          current;
-                                    },
-                                  ),
-                                  const SizedBox(height: 32),
-                                  _FilterSection(
-                                    title: 'AREA (SQ FT)',
-                                    options: areaOptions,
-                                    selectedOptions: selectedAreas,
-                                    onToggle: (val) {
-                                      final current = List<String>.from(
-                                        ref.read(selectedAreasProvider),
-                                      );
-                                      if (current.contains(val))
-                                        current.remove(val);
-                                      else
-                                        current.add(val);
-                                      ref
-                                              .read(
-                                                selectedAreasProvider.notifier,
-                                              )
-                                              .state =
-                                          current;
-                                    },
-                                  ),
-                                  const SizedBox(height: 32),
-                                  _FilterSection(
-                                    title: 'PROPERTY TYPE',
-                                    options: const [
-                                      "RESIDENTIAL",
-                                      "COMMERCIAL",
-                                    ],
-                                    selectedOptions: selectedTypes,
-                                    onToggle: (val) {
-                                      final current = List<String>.from(
-                                        ref.read(selectedTypesProvider),
-                                      );
-                                      if (current.contains(val))
-                                        current.remove(val);
-                                      else
-                                        current.add(val);
-                                      ref
-                                              .read(
-                                                selectedTypesProvider.notifier,
-                                              )
-                                              .state =
-                                          current;
-                                    },
-                                  ),
+                                  if (note != null)
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 24,
+                                      ),
+                                      child: Text(
+                                        note,
+                                        textAlign: TextAlign.center,
+                                        style: GoogleFonts.inter(
+                                          fontSize: 13,
+                                          color: ink.withValues(alpha: 0.65),
+                                        ),
+                                      ),
+                                    ),
+                                  if (failed)
+                                    Center(
+                                      child: TextButton(
+                                        onPressed: () => ref.invalidate(
+                                          projectFiltersProvider,
+                                        ),
+                                        child: Text(
+                                          'TRY AGAIN',
+                                          style: GoogleFonts.inter(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: 1.5,
+                                            color: ink,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  for (final (i, group)
+                                      in (groups ??
+                                              const <ProjectFilterGroup>[])
+                                          .indexed) ...[
+                                    if (i > 0) const SizedBox(height: 32),
+                                    _FilterSection(
+                                      title: group.label.toUpperCase(),
+                                      options: group.options,
+                                      selectedIds:
+                                          chosen[group.key] ?? const [],
+                                      onToggle: (id) => _toggleRefineFilter(
+                                        ref,
+                                        group.key,
+                                        id,
+                                      ),
+                                    ),
+                                  ],
                                   const SizedBox(height: 8),
                                 ],
                               );
@@ -510,6 +471,8 @@ class ProjectListScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    // Fetch the REFINE SEARCH choices ahead of the sheet (guests have none).
+    if (!guestMode) ref.listen(projectFiltersProvider, (_, _) {});
     final projectsAsync = ref.watch(projectsProvider);
     final filteredProjects = ref.watch(filteredProjectsProvider);
     final currentFilter = ref.watch(projectFilterProvider);
@@ -1409,14 +1372,18 @@ class _ClearFiltersButton extends ConsumerWidget {
 
 class _FilterSection extends StatelessWidget {
   final String title;
-  final List<String> options;
-  final List<String> selectedOptions;
-  final Function(String) onToggle;
+  final List<ProjectFilterOption> options;
+
+  /// Ticked option ids.
+  final List<String> selectedIds;
+
+  /// Called with the tapped option's id.
+  final void Function(String id) onToggle;
 
   const _FilterSection({
     required this.title,
     required this.options,
-    required this.selectedOptions,
+    required this.selectedIds,
     required this.onToggle,
   });
 
@@ -1439,11 +1406,11 @@ class _FilterSection extends StatelessWidget {
           spacing: 12,
           runSpacing: 12,
           children: options.map((opt) {
-            final isSelected = selectedOptions.contains(opt);
+            final isSelected = selectedIds.contains(opt.id);
             final isDarkMode = Theme.of(context).brightness == Brightness.dark;
             final onSurface = Theme.of(context).colorScheme.onSurface;
             return GestureDetector(
-              onTap: () => onToggle(opt),
+              onTap: () => onToggle(opt.id),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
                 padding: const EdgeInsets.symmetric(
@@ -1475,7 +1442,7 @@ class _FilterSection extends StatelessWidget {
                         ],
                 ),
                 child: Text(
-                  opt.toUpperCase(),
+                  opt.name.toUpperCase(),
                   style: GoogleFonts.inter(
                     fontSize: 9,
                     fontWeight: FontWeight.w600,

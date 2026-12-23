@@ -165,17 +165,21 @@ void main() {
     expect(find.text('NO HISTORY FOUND'), findsOneWidget);
   });
 
-  testWidgets('after 30 days it gives the dates', (tester) async {
+  testWidgets('when the server says the days are over, it gives the '
+      'allotment date', (tester) async {
     await open(tester, {
       ..._unit,
       'modificationCount': 1,
+      'windowExpired': true,
       'allotmentDate': '2026-01-10T12:00:00',
     });
     await tester.tap(button);
     await settle(tester);
     expect(find.text('Modification Period Ended'), findsOneWidget);
     expect(find.text('10 Jan 2026'), findsOneWidget);
-    expect(find.text('9 Feb 2026'), findsOneWidget);
+    // No end date worked out by the app: an admin can allow a change later.
+    expect(find.text('Period ended'), findsNothing);
+    expect(find.text('9 Feb 2026'), findsNothing);
     expect(find.text('Revisions used'), findsNothing);
     expect(find.byType(SnackBar), findsNothing);
   });

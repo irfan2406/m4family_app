@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:m4_mobile/data/models/project_filters.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 
 // The guest home persists the last successful catalog payload to this file. The
@@ -235,10 +236,22 @@ final projectCategoriesProvider = Provider<List<String>>((ref) {
 
 // Filter State Providers
 final projectFilterProvider = StateProvider<String>((ref) => 'Ongoing');
-final selectedLocationsProvider = StateProvider<List<String>>((ref) => []);
-final selectedTypesProvider = StateProvider<List<String>>((ref) => []);
-final selectedConfigsProvider = StateProvider<List<String>>((ref) => []);
-final selectedAreasProvider = StateProvider<List<String>>((ref) => []);
+
+/// REFINE SEARCH choices and facts from GET /api/catalog/project-filters.
+/// Reloaded when the admin changes the catalog (LiveSyncScope).
+final projectFiltersProvider = FutureProvider<ProjectFilters>((ref) async {
+  final response = await ref.watch(apiClientProvider).getProjectFilters();
+  final body = response.data;
+  if (body is Map && body['status'] == false) {
+    throw StateError('project filters unavailable');
+  }
+  return ProjectFilters.fromJson(body);
+});
+
+/// The ticked REFINE SEARCH choices: group key → option ids.
+final selectedProjectFiltersProvider = StateProvider<Map<String, List<String>>>(
+  (ref) => const {},
+);
 
 // Layout provider: true = Grid (Large Cards), false = List (Compact Rows)
 final projectLayoutProvider = StateProvider<bool>((ref) => true);
@@ -246,10 +259,12 @@ final projectLayoutProvider = StateProvider<bool>((ref) => true);
 final filteredProjectsProvider = Provider<List<dynamic>>((ref) {
   final projectsAsync = ref.watch(projectsProvider);
   final statusFilter = ref.watch(projectFilterProvider);
-  final selectedLocs = ref.watch(selectedLocationsProvider);
-  final selectedTypes = ref.watch(selectedTypesProvider);
-  final selectedConfigs = ref.watch(selectedConfigsProvider);
-  final selectedAreas = ref.watch(selectedAreasProvider);
+  final chosen = ref.watch(selectedProjectFiltersProvider);
+  final anyChosen = chosen.values.any((ids) => ids.isNotEmpty);
+  // Only read when something is ticked, which needs the filters loaded.
+  final filters = anyChosen
+      ? ref.watch(projectFiltersProvider).valueOrNull
+      : null;
 
   return projectsAsync.when(
     data: (projects) {
@@ -259,55 +274,14 @@ final filteredProjectsProvider = Provider<List<dynamic>>((ref) {
         final matchesStatus =
             statusFilter == 'All' || status == statusFilter.toLowerCase();
 
-        // 2. Location Filter (Case-insensitive)
-        final projectLoc =
-            p['location']?['name']?.toString().toUpperCase() ?? '';
-        final matchesLoc =
-            selectedLocs.isEmpty ||
-            selectedLocs.any(
-              (loc) =>
-                  projectLoc == loc.toUpperCase() ||
-                  projectLoc.contains(loc.toUpperCase()),
-            );
+        // 2. REFINE SEARCH, with the website's rule (ProjectFilters.matches):
+        // the server's facts per property, never words in the title or
+        // description. Properties carry no pricing, so no budget filter.
+        final matchesRefine =
+            filters == null ||
+            filters.matches((p['_id'] ?? '').toString(), chosen);
 
-        // 3. Configuration Filter (e.g. "2 BHK") - searches in title, description and config fields if any
-        bool matchesConfig = selectedConfigs.isEmpty;
-        if (!matchesConfig) {
-          final title = p['title']?.toString().toUpperCase() ?? '';
-          final desc = p['description']?.toString().toUpperCase() ?? '';
-          matchesConfig = selectedConfigs.any(
-            (c) =>
-                title.contains(c.toUpperCase()) ||
-                desc.contains(c.toUpperCase()),
-          );
-        }
-
-        // 4. Area Filter (e.g. "< 1000") - searches in description
-        bool matchesArea = selectedAreas.isEmpty;
-        if (!matchesArea) {
-          final desc = p['description']?.toString().toUpperCase() ?? '';
-          // Handle simple numeric matching or range matching
-          matchesArea = selectedAreas.any((a) {
-            final firstWord = a.split(' ')[0].toUpperCase();
-            return desc.contains(firstWord) || desc.contains(a.toUpperCase());
-          });
-        }
-
-        // 5. Property Type Filter. Properties carry no pricing, so there is no
-        // budget filter here.
-        final matchesType =
-            selectedTypes.isEmpty ||
-            selectedTypes.any(
-              (t) =>
-                  p['category']?['name']?.toString().toUpperCase() ==
-                  t.toUpperCase(),
-            );
-
-        return matchesStatus &&
-            matchesLoc &&
-            matchesType &&
-            matchesConfig &&
-            matchesArea;
+        return matchesStatus && matchesRefine;
       }).toList();
 
       // Web parity: newest first. The catalog already returns createdAt

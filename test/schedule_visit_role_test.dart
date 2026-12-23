@@ -3,31 +3,67 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:m4_mobile/core/network/api_client.dart';
+import 'package:m4_mobile/core/utils/schedule_visit_route.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/providers/project_provider.dart';
+import 'package:m4_mobile/presentation/screens/cp/cp_site_visit_screen.dart';
 import 'package:m4_mobile/presentation/screens/support/schedule_visit_screen.dart';
+import 'package:m4_mobile/presentation/screens/support/support_screen.dart';
 
-/// Support Hub > Schedule Visit is one screen behind three shells.
+/// Support Hub › Schedule Visit sits in all three signed-in portals.
 ///
-/// The CP web page for this entry is the longer SITE VISIT / PROTOCOL
-/// VERIFICATION form — FULL NAME, PHONE NUMBER, SELECT PROJECT, HANDLED BY
-/// (EMPLOYEE) — while the customer / investor page is the short one that
-/// starts at SELECT PROPERTY. The screen picks by role, so both halves are
-/// pinned here: the CP half is what was asked for, and the non-CP half is the
-/// promise that nothing else moved.
-class _FakeApiClient extends ApiClient {
-  _FakeApiClient(this.employees) : super(baseUrl: 'http://localhost');
+/// Partner: it opens the partner's Book Visit form, as the website's
+/// `/cp/support` page does (`/cp/booking/schedule-visit`), so the visit is
+/// saved with `POST /api/cp/visits` under the partner. It used to open the
+/// customer form, which saved a lead with source "online" and no partner.
+///
+/// Customer / investor: the Schedule Visit form, sending exactly what it sent
+/// before.
+const _projectId = '64b0c0ffee0000000000abcd';
+const _project = {
+  '_id': _projectId,
+  'title': 'Aura Heights',
+  'location': {'name': 'Grant Road'},
+};
 
-  final List<dynamic> employees;
+class _FakeApiClient extends ApiClient {
+  _FakeApiClient() : super(baseUrl: 'http://localhost');
+
+  final visits = <Map<String, dynamic>>[];
+  final leads = <Map<String, dynamic>>[];
+
+  Response _ok(String path, [int code = 200]) => Response(
+    requestOptions: RequestOptions(path: path),
+    statusCode: code,
+    data: {'status': true},
+  );
 
   @override
   Future<Response> getCpEmployees() async => Response(
     requestOptions: RequestOptions(path: '/api/cp/employees'),
     statusCode: 200,
-    data: {'status': true, 'data': employees},
+    data: {
+      'status': true,
+      'data': [
+        {'_id': 'e1', 'name': 'Ravi'},
+      ],
+    },
   );
+
+  @override
+  Future<Response> createCpVisit(Map<String, dynamic> data) async {
+    visits.add(data);
+    return _ok('/api/cp/visits', 201);
+  }
+
+  @override
+  Future<Response> submitLead(Map<String, dynamic> data) async {
+    leads.add(data);
+    return _ok('/api/leads');
+  }
 }
 
 class _FixedAuth extends AuthNotifier {
@@ -48,88 +84,243 @@ void main() {
     );
   });
 
-  Future<void> pumpAs(
-    WidgetTester tester, {
-    required String role,
-    List<dynamic> employees = const [],
-    double dp = 411,
-    double textScale = 1.0,
-  }) async {
-    tester.view.devicePixelRatio = 1.0;
-    tester.view.physicalSize = Size(dp, 1400);
-    tester.platformDispatcher.textScaleFactorTestValue = textScale;
-    addTearDown(() {
-      tester.view.reset();
-      tester.platformDispatcher.clearTextScaleFactorTestValue();
-    });
-
-    final api = _FakeApiClient(employees);
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          apiClientProvider.overrideWithValue(api),
-          authProvider.overrideWith(
-            (ref) => _FixedAuth(api, {
-              'role': role,
-              'fullName': 'Deepak',
-              'phone': '9721591890',
-            }),
-          ),
-          projectsProvider.overrideWith((ref) async => const <dynamic>[]),
-        ],
-        child: const MaterialApp(home: ScheduleVisitScreen()),
-      ),
-    );
-    for (var i = 0; i < 4; i++) {
-      await tester.pump(const Duration(milliseconds: 300));
+  Future<void> settle(WidgetTester t, [int frames = 5]) async {
+    for (var i = 0; i < frames; i++) {
+      await t.pump(const Duration(milliseconds: 300));
     }
   }
 
-  group('CP sees the web form', () {
-    testWidgets('title, extra fields and property wording', (tester) async {
-      await pumpAs(tester, role: 'cp');
-      expect(tester.takeException(), isNull);
+  List<Override> overridesFor(_FakeApiClient api, String role) => [
+    apiClientProvider.overrideWithValue(api),
+    authProvider.overrideWith(
+      (ref) => _FixedAuth(api, {
+        'role': role,
+        'fullName': 'Deepak',
+        'phone': '9721591890',
+      }),
+    ),
+    projectsProvider.overrideWith((ref) async => const <dynamic>[_project]),
+  ];
 
-      expect(find.text('SITE VISIT'), findsOneWidget);
-      // The header kicker under the title was removed app-wide; only the
-      // title itself is drawn now.
-      expect(find.text('PROTOCOL VERIFICATION'), findsNothing);
-      expect(find.text('FULL NAME'), findsOneWidget);
-      expect(find.text('PHONE NUMBER'), findsOneWidget);
-      expect(find.text('HANDLED BY (EMPLOYEE)'), findsOneWidget);
-      // Every portal says PROPERTY, never PROJECT.
-      expect(find.text('SELECT PROPERTY'), findsOneWidget);
-      expect(find.text('CHOOSE PROPERTY'), findsOneWidget);
-      expect(find.text('SELECT PROJECT'), findsNothing);
+  /// The app's own routes for this flow: the Support tab, the partner's Book
+  /// Visit form and the old `/support/schedule-visit` address.
+  Future<_FakeApiClient> pumpRouter(
+    WidgetTester t, {
+    required String role,
+    String location = '/support',
+  }) async {
+    t.view.devicePixelRatio = 1.0;
+    t.view.physicalSize = const Size(411, 914);
+    addTearDown(t.view.reset);
+    final api = _FakeApiClient();
+    final router = GoRouter(
+      initialLocation: location,
+      routes: [
+        GoRoute(path: '/support', builder: (_, _) => const SupportScreen()),
+        GoRoute(
+          path: cpScheduleVisitPath,
+          builder: (_, _) => const CpSiteVisitScreen(),
+        ),
+        GoRoute(
+          path: '/support/schedule-visit',
+          redirect: scheduleVisitRedirect,
+          builder: (_, _) => const ScheduleVisitScreen(),
+        ),
+      ],
+    );
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: overridesFor(api, role),
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await settle(t);
+    return api;
+  }
+
+  Future<void> tapText(WidgetTester t, String text) async {
+    final f = find.text(text).last;
+    await t.ensureVisible(f);
+    await t.pump();
+    await t.tap(f);
+    await settle(t, 3);
+  }
+
+  Future<void> type(WidgetTester t, String hint, String value) async {
+    final field = find.ancestor(
+      of: find.text(hint),
+      matching: find.byType(TextField),
+    );
+    await t.ensureVisible(field);
+    await t.enterText(field, value);
+    await t.pump();
+  }
+
+  group('partner: Support › Schedule Visit is the Book Visit form', () {
+    testWidgets('the tile opens the Book Visit form, not the customer one', (
+      t,
+    ) async {
+      await pumpRouter(t, role: 'cp');
+      await tapText(t, 'Schedule Visit');
+      expect(t.takeException(), isNull);
+      expect(find.byType(CpSiteVisitScreen), findsOneWidget);
+      expect(find.byType(ScheduleVisitScreen), findsNothing);
+      // The client's own details, typed by the partner, not their account's.
+      expect(find.text('Enter Full Name'), findsOneWidget);
+      expect(find.text('Deepak'), findsNothing);
     });
 
-    testWidgets('name and number come pre-filled from the account', (
-      tester,
+    testWidgets('the visit is sent to POST /api/cp/visits, never /api/leads', (
+      t,
     ) async {
-      await pumpAs(tester, role: 'cp');
-      expect(find.text('Deepak'), findsOneWidget);
-      expect(find.text('9721591890'), findsOneWidget);
+      final api = await pumpRouter(t, role: 'cp');
+      await tapText(t, 'Schedule Visit');
+
+      await type(t, 'Enter Full Name', 'Asha Mehta');
+      await type(t, 'Enter Mobile Number', '9876543210');
+      await tapText(t, 'CHOOSE PROPERTY');
+      await tapText(t, 'AURA HEIGHTS');
+      await tapText(t, 'SELECT EMPLOYEE');
+      await tapText(t, 'RAVI');
+      await tapText(t, 'SELECT DATE & TIME');
+      await tapText(t, 'CONFIRM');
+      await tapText(t, 'SECURE BOOKING');
+      expect(t.takeException(), isNull);
+
+      expect(api.leads, isEmpty);
+      expect(api.visits, hasLength(1));
+      final sent = api.visits.single;
+      expect(sent['projectId'], _projectId);
+      expect(sent['employeeId'], 'e1');
+      expect(sent['clientName'], 'Asha Mehta');
+      expect(sent['clientPhone'], '9876543210');
+      expect(sent['visitType'], 'Site Visit');
+      expect(sent['visitDate'], isA<String>());
+      expect(sent['visitTime'], isA<String>());
+      // Back on the Support page once the visit is saved.
+      expect(find.byType(CpSiteVisitScreen), findsNothing);
+      expect(find.text('SUPPORT HUB'), findsOneWidget);
+      await settle(t, 15); // let the confirmation message time out
     });
 
-    testWidgets('the employee list is offered when the partner has staff', (
-      tester,
+    testWidgets('the old /support/schedule-visit address goes there too', (
+      t,
     ) async {
-      await pumpAs(
-        tester,
-        role: 'cp',
-        employees: [
-          {'_id': 'e1', 'name': 'Ravi'},
-        ],
+      await pumpRouter(t, role: 'cp', location: '/support/schedule-visit');
+      expect(t.takeException(), isNull);
+      expect(find.byType(CpSiteVisitScreen), findsOneWidget);
+      expect(find.byType(ScheduleVisitScreen), findsNothing);
+    });
+  });
+
+  group('customer and investor are untouched', () {
+    for (final role in <String>['user', 'investor']) {
+      testWidgets('$role: the tile still opens the Schedule Visit form', (
+        t,
+      ) async {
+        await pumpRouter(t, role: role);
+        await tapText(t, 'Schedule Visit');
+        expect(t.takeException(), isNull);
+        expect(find.byType(ScheduleVisitScreen), findsOneWidget);
+        expect(find.byType(CpSiteVisitScreen), findsNothing);
+      });
+
+      testWidgets('$role: /support/schedule-visit stays on that form', (
+        t,
+      ) async {
+        await pumpRouter(t, role: role, location: '/support/schedule-visit');
+        expect(find.byType(ScheduleVisitScreen), findsOneWidget);
+        expect(find.byType(CpSiteVisitScreen), findsNothing);
+      });
+
+      testWidgets('$role: the request is the same as before', (t) async {
+        final api = await pumpRouter(t, role: role);
+        await tapText(t, 'Schedule Visit');
+        await tapText(t, 'CHOOSE PROPERTY');
+        await tapText(t, 'AURA HEIGHTS - GRANT ROAD');
+        await tapText(t, 'SELECT DATE & TIME');
+        await tapText(t, 'CONFIRM');
+        await tapText(t, 'SECURE BOOKING');
+        expect(t.takeException(), isNull);
+
+        expect(api.visits, isEmpty);
+        final sent = api.leads.single;
+        expect(sent.keys.toSet(), {
+          'name',
+          'phone',
+          'interest',
+          'projectId',
+          'message',
+          'source',
+        });
+        expect(sent['name'], 'Deepak');
+        expect(sent['phone'], '9721591890');
+        expect(sent['interest'], 'Site Visit');
+        expect(sent['projectId'], _projectId);
+        expect(sent['source'], 'online');
+        expect(
+          sent['message'],
+          matches(
+            RegExp(
+              r'^Date: \d{4}-\d{2}-\d{2}, Time: \d{2}:\d{2} (AM|PM)\. '
+              r'Notes: $',
+            ),
+          ),
+        );
+        await settle(t, 15); // let the confirmation message time out
+      });
+    }
+  });
+
+  group('the Schedule Visit form itself', () {
+    Future<void> pumpForm(
+      WidgetTester tester, {
+      required String role,
+      double dp = 411,
+      double textScale = 1.0,
+    }) async {
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.physicalSize = Size(dp, 1400);
+      tester.platformDispatcher.textScaleFactorTestValue = textScale;
+      addTearDown(() {
+        tester.view.reset();
+        tester.platformDispatcher.clearTextScaleFactorTestValue();
+      });
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: overridesFor(_FakeApiClient(), role),
+          child: const MaterialApp(home: ScheduleVisitScreen()),
+        ),
       );
-      expect(find.text('SELECT EMPLOYEE'), findsOneWidget);
-      expect(find.text('NO EMPLOYEES ADDED'), findsNothing);
-    });
+      await settle(tester, 4);
+    }
 
-    testWidgets('an empty roster says so instead of a dead control', (
-      tester,
-    ) async {
-      await pumpAs(tester, role: 'cp');
-      expect(find.text('NO EMPLOYEES ADDED'), findsOneWidget);
+    for (final role in <String>['user', 'investor']) {
+      testWidgets('$role keeps the short form', (tester) async {
+        // The tight case too: a small screen at a large system font.
+        await pumpForm(tester, role: role, dp: 360, textScale: 1.5);
+        expect(tester.takeException(), isNull);
+
+        expect(find.text('SCHEDULE VISIT'), findsOneWidget);
+        // Header kicker removed app-wide.
+        expect(find.text('PREMIUM PROTOCOL'), findsNothing);
+        expect(find.text('SELECT PROPERTY'), findsOneWidget);
+        expect(find.text('CHOOSE PROPERTY'), findsOneWidget);
+        expect(find.text('FULL NAME'), findsNothing);
+        expect(find.text('PHONE NUMBER'), findsNothing);
+        expect(find.text('HANDLED BY (EMPLOYEE)'), findsNothing);
+        expect(find.text('SITE VISIT'), findsNothing);
+      });
+    }
+
+    testWidgets('the partner-only fields are gone from it', (tester) async {
+      await pumpForm(tester, role: 'cp');
+      expect(tester.takeException(), isNull);
+      expect(find.text('SCHEDULE VISIT'), findsOneWidget);
+      expect(find.text('SITE VISIT'), findsNothing);
+      expect(find.text('FULL NAME'), findsNothing);
+      expect(find.text('HANDLED BY (EMPLOYEE)'), findsNothing);
+      expect(find.text('SELECT EMPLOYEE'), findsNothing);
     });
 
     for (final dp in <double>[320, 360, 411]) {
@@ -137,32 +328,24 @@ void main() {
         testWidgets('${dp.toInt()}dp @ ${scale}x lays out without overflow', (
           tester,
         ) async {
-          await pumpAs(tester, role: 'cp', dp: dp, textScale: scale);
+          await pumpForm(tester, role: 'user', dp: dp, textScale: scale);
           expect(tester.takeException(), isNull);
         });
       }
     }
   });
 
-  group('customer and investor are untouched', () {
-    for (final role in <String>['user', 'investor']) {
-      testWidgets('$role keeps the short form', (tester) async {
-        // The tight case too: the short form must survive a small screen at a
-        // large system font just as the CP one does.
-        await pumpAs(tester, role: role, dp: 360, textScale: 1.5);
-        expect(tester.takeException(), isNull);
+  group('isPartnerAccount', () {
+    test('reads the role from the account, any case', () {
+      expect(isPartnerAccount(AuthState(user: {'role': 'cp'})), isTrue);
+      expect(isPartnerAccount(AuthState(user: {'role': 'CP'})), isTrue);
+      expect(isPartnerAccount(AuthState(role: 'cp')), isTrue);
+    });
 
-        expect(find.text('SCHEDULE VISIT'), findsOneWidget);
-        // Header kicker removed app-wide (see the CP case above).
-        expect(find.text('PREMIUM PROTOCOL'), findsNothing);
-        expect(find.text('SELECT PROPERTY'), findsOneWidget);
-        expect(find.text('CHOOSE PROPERTY'), findsOneWidget);
-        // None of the CP-only additions leak into the shorter form.
-        expect(find.text('FULL NAME'), findsNothing);
-        expect(find.text('PHONE NUMBER'), findsNothing);
-        expect(find.text('HANDLED BY (EMPLOYEE)'), findsNothing);
-        expect(find.text('SITE VISIT'), findsNothing);
-      });
-    }
+    test('customers, investors and signed-out users are not partners', () {
+      expect(isPartnerAccount(AuthState(user: {'role': 'user'})), isFalse);
+      expect(isPartnerAccount(AuthState(user: {'role': 'investor'})), isFalse);
+      expect(isPartnerAccount(AuthState()), isFalse);
+    });
   });
 }

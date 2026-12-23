@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Files the app downloads itself and hands to the phone's viewer
+     (FileProvider in AndroidManifest.xml). Only the cache/m4_open folder. -->
+<paths>
+    <cache-path name="m4_open" path="m4_open/" />
+</paths>

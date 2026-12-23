@@ -106,9 +106,15 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
 
       final data = response.data;
       if (data is Map && data['status'] == true) {
+        // Web parity: how many more changes the server now allows.
+        final note = remainingEditsNote(data);
         messenger.showSnackBar(
-          const SnackBar(
-            content: Text('Selections successfully saved!'),
+          SnackBar(
+            content: Text(
+              note == null
+                  ? 'Selections successfully saved!'
+                  : 'Selections successfully saved! $note',
+            ),
             backgroundColor: Colors.green,
           ),
         );
@@ -201,15 +207,36 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
     if (!mounted || ref.read(customViewsIsAllottedProvider)) return;
     final flats = ref.read(allottedUnitsProvider).valueOrNull;
     if (flats == null || flats.length != 1) return;
-    // A locked flat stays on the card, where a tap says why.
-    if (allottedUnitLock(flats.single) != null) return;
+    // A locked flat stays on the card, where a tap says why. Never asks the
+    // server for another change by itself: that request notifies M4 Family.
+    final limits = currentCustomViewsLimits(ref);
+    if (allottedUnitLock(flats.single, limits) != null) return;
     _openFlat(flats.single);
   }
 
+  bool _checkingFlat = false;
+
   Future<void> _openFlat(Map<String, dynamic> flat) async {
-    final lock = allottedUnitLock(flat);
-    if (lock != null) {
-      await showFlatLockedDialog(context, unit: flat, lock: lock);
+    // The website's rule: with every allowed change used, ask the server
+    // (want-change); then the admin's days window.
+    if (_checkingFlat) return;
+    _checkingFlat = true;
+    final limits = currentCustomViewsLimits(ref);
+    final AllottedUnitCheck check;
+    try {
+      check = await checkAllottedUnit(ref.read(apiClientProvider), flat, limits);
+    } finally {
+      _checkingFlat = false;
+    }
+    if (!mounted) return;
+    if (check.lock != null) {
+      await showFlatLockedDialog(
+        context,
+        unit: flat,
+        lock: check.lock!,
+        limits: limits,
+        message: check.message,
+      );
       return;
     }
     openAllottedUnit(ref, flat);
@@ -275,6 +302,8 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // The admin's Custom Views limits, loaded ahead of a tap.
+    ref.listen(customViewsLimitsProvider, (_, _) {});
     final currentStep = ref.watch(customViewsActiveStepProvider);
     final access = ref.watch(customViewsAccessProvider);
     // The page button leads to the user's flats, so it needs at least one.
