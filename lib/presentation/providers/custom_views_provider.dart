@@ -23,7 +23,9 @@ final customizationOptionsProvider = FutureProvider<List<dynamic>>((ref) async {
 /// Admin Panel > Custom Views page copy, read from `GET /api/config`:
 /// `customization_hero_title`, `customization_description` and
 /// `customization_hero_image` (an `/uploads/...` path, resolved against the
-/// API host, which redirects to the media bucket the website uses).
+/// API host, which redirects to the media bucket the website uses), and
+/// `customization_my_views_image`, the picture at the top of My Custom Views
+/// (customer and investor; same kind of path).
 ///
 /// Empty fields mean "nothing set": the screens then keep their built-in copy
 /// and banner rather than showing a blank.
@@ -71,6 +73,10 @@ class CustomizationPageContent {
   final String subtitle;
   final String description;
   final String heroImage;
+
+  /// The picture at the top of My Custom Views (`customization_my_views_image`);
+  /// empty = the app's own picture (assets/custom_view_1.png).
+  final String myViewsImage;
   final String ctaText;
   final String ctaLink;
 
@@ -89,6 +95,7 @@ class CustomizationPageContent {
     this.subtitle = '',
     this.description = '',
     this.heroImage = '',
+    this.myViewsImage = '',
     this.ctaText = '',
     this.ctaLink = '',
     this.isEnabledGlobal = true,
@@ -127,11 +134,13 @@ CustomizationPageContent parseCustomizationPage(
   }
 
   final image = text('customization_hero_image');
+  final myViewsImage = text('customization_my_views_image');
   return CustomizationPageContent(
     title: text('customization_hero_title'),
     subtitle: text('customization_hero_subtitle'),
     description: text('customization_description'),
     heroImage: image.isEmpty ? '' : resolveUrl(image),
+    myViewsImage: myViewsImage.isEmpty ? '' : resolveUrl(myViewsImage),
     ctaText: text('customization_cta_text'),
     ctaLink: text('customization_cta_link'),
     isEnabledGlobal: sw('customization_is_enabled_global'),

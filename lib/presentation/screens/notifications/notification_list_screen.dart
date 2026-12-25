@@ -375,6 +375,13 @@ class _NotificationItem extends ConsumerWidget {
             ref.read(notificationProvider.notifier).markAsRead(notification.id);
           }
           context.push(NotificationModel.referralClosedLocation(_role(ref))!);
+        } else if (notification.isPointsItem &&
+            NotificationModel.pointsHistoryLocation(_role(ref)) != null) {
+          // Points given, or a redemption approved / rejected → POINT HISTORY.
+          if (!notification.read) {
+            ref.read(notificationProvider.notifier).markAsRead(notification.id);
+          }
+          context.push(NotificationModel.pointsHistoryLocation(_role(ref))!);
         } else if (isCp &&
             NotificationModel.isCommissionType(notification.metaType)) {
           // The admin answered a commission request → that booking.

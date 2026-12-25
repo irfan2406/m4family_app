@@ -793,6 +793,8 @@ class ApiClient {
     return dio.post('/api/user/referrals', data: data);
   }
 
+  /// Old redeem address: it only takes the points off, so the admin never
+  /// sees a request. The app now uses [redeemReward]; kept for reference.
   Future<Response> redeemPoints(Map<String, dynamic> data) async {
     return dio.post('/api/user/referrals/redeem', data: data);
   }
@@ -800,6 +802,34 @@ class ApiClient {
   /// Redemption catalog shown on the web's "REDEEM REWARDS" page.
   Future<Response> getRewardsCatalog() async {
     return dio.get('/api/rewards/catalog');
+  }
+
+  /// Redeem a catalog reward, as the website does. The server makes a
+  /// request the admin approves or rejects (pending until then).
+  Future<Response> redeemReward({
+    required String rewardId,
+    required int points,
+  }) async {
+    return post('/api/rewards/redeem', {
+      'rewardId': rewardId,
+      'points': points,
+    });
+  }
+
+  /// Reward wallet; `availablePoints` is what [redeemReward] checks against.
+  Future<Response> getRewardsWallet() async {
+    return get('/api/rewards/wallet');
+  }
+
+  /// My points history (points earned and used).
+  Future<Response> getRewardTransactions() async {
+    return get('/api/rewards/transactions');
+  }
+
+  /// My redemption requests: the reward, points used, status and the
+  /// admin's remarks.
+  Future<Response> getRedemptions() async {
+    return get('/api/rewards/redemptions');
   }
 
   // Favourite properties (the heart on a property page)

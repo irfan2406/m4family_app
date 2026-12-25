@@ -1957,7 +1957,7 @@ class _InvestorProjectDetailScreenState
                           ),
                           const SizedBox(height: 20),
                           Text(
-                            'As the property progresses, significant milestones are reached, showcasing our team\'s dedication and expertise. We are steadily moving closer to our completion goal, ensuring quality and safety at every step.',
+                            'As the property progresses, significant milestones are reached, showcasing our team\'s dedication and expertise. We are steadily moving closer to our completion goal, ensuring quality and safety at every step. Each phase is handled with precision to meet our luxury standards and timeline.',
                             maxLines: _showFullProgress ? null : 3,
                             overflow: _showFullProgress
                                 ? TextOverflow.visible
@@ -2052,30 +2052,24 @@ class _InvestorProjectDetailScreenState
                     ),
                   ],
                 ),
-                if (_progressPhases.isNotEmpty) ...[
-                  const SizedBox(height: 32),
-                  // Month-by-month updates per phase, under a year rail —
-                  // shared by every portal.
-                  ConstructionUpdates(
-                    projectTitle: (project['title'] ?? '').toString(),
-                    phases: _progressPhases
-                        .whereType<Map>()
-                        .map((m) => Map<String, dynamic>.from(m))
-                        .toList(),
-                    resolveUrl: ref.read(apiClientProvider).resolveUrl,
-                    onOpenGallery: (raws, i) =>
-                        _openGallery(raws, initialIndex: i),
-                  ),
-                  // Web parity: PHASE TRACKING lives inside the same construction
-                  // card, right below the phase preview (not a separate section).
-                  const SizedBox(height: 28),
-                  _buildPhaseTrackingSection(isDark),
-                ] else ...[
-                  // No phases yet (e.g. a completed project such as OCEAN
-                  // VIEW): say so rather than leaving the card silent.
-                  const SizedBox(height: 32),
-                  _buildNoPhasesRecorded(isDark),
-                ],
+                const SizedBox(height: 32),
+                // Month-by-month updates per phase, under a year rail —
+                // shared by every portal. Before any phase is posted it shows
+                // the website's "NO PROGRESS UPDATES YET" card.
+                ConstructionUpdates(
+                  projectTitle: (project['title'] ?? '').toString(),
+                  phases: _progressPhases
+                      .whereType<Map>()
+                      .map((m) => Map<String, dynamic>.from(m))
+                      .toList(),
+                  resolveUrl: ref.read(apiClientProvider).resolveUrl,
+                  onOpenGallery: (raws, i) =>
+                      _openGallery(raws, initialIndex: i),
+                ),
+                // Web parity: PHASE TRACKING lives inside the same construction
+                // card, right below the phase preview (not a separate section).
+                const SizedBox(height: 28),
+                _buildPhaseTrackingSection(isDark),
               ],
             ),
           ),
@@ -2086,39 +2080,13 @@ class _InvestorProjectDetailScreenState
 
   // Web parity (image 4 / CP properties): "PHASE TRACKING" summary — a header
   // with a milestone-count badge, then one progress ring per phase (shared
-  // PhaseProgressRings: percentage, name, status).
-  /// Empty state for a project with no construction phases (same words as the
-  /// guest and customer project screens).
-  Widget _buildNoPhasesRecorded(bool isDark) {
-    final ink = isDark ? Colors.white : const Color(0xFF0C312B);
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 28),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: ink.withValues(alpha: 0.12)),
-      ),
-      child: Center(
-        child: Text(
-          'NO PHASES RECORDED',
-          style: GoogleFonts.gelasio(
-            fontSize: 10,
-            fontWeight: FontWeight.w700,
-            color: ink.withValues(alpha: 0.55),
-            letterSpacing: 1.5,
-          ),
-        ),
-      ),
-    );
-  }
-
+  // PhaseProgressRings: percentage, name, status). With no phase yet it still
+  // shows, as on the website: "0 MILESTONES" over AWAITING CONSTRUCTION DATA.
   Widget _buildPhaseTrackingSection(bool isDark) {
-    if (_progressPhases.isEmpty) return const SizedBox.shrink();
     final phases = _progressPhases
         .whereType<Map>()
         .map((m) => Map<String, dynamic>.from(m))
         .toList();
-    if (phases.isEmpty) return const SizedBox.shrink();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

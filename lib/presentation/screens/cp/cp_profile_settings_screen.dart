@@ -18,6 +18,7 @@ import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/widgets/wheel_date_time_picker.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_dialogs.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_sheets.dart';
+import 'package:m4_mobile/presentation/widgets/profile_photo_actions.dart';
 
 /// CP Configuration — parity with web `app/(cp)/cp/settings/page.tsx`.
 class CpProfileSettingsScreen extends ConsumerStatefulWidget {
@@ -126,6 +127,33 @@ class _CpProfileSettingsScreenState
       }
     }
     if (mounted) setState(() => _loading = false);
+  }
+
+  /// The camera button: with a photo, a choice of CHANGE PHOTO or REMOVE
+  /// PHOTO (see profile_photo_actions.dart); without one, the gallery.
+  Future<void> _onPhotoButton() async {
+    final choice = await chooseProfilePhotoAction(
+      context,
+      hasPhoto: hasProfilePhoto(_avatarUrl),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == ProfilePhotoChoice.change) return _pickAndUploadAvatar();
+    if (!await confirmRemoveProfilePhoto(context) || !mounted) return;
+    setState(() => _uploadingAvatar = true);
+    final error = await removeProfilePhoto(context);
+    if (!mounted) return;
+    setState(() {
+      _uploadingAvatar = false;
+      if (error == null) _avatarUrl = null;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: error == null
+            ? const Color(0xFF163A2C)
+            : const Color(0xFFC65B46),
+        content: Text(error ?? kProfilePhotoRemoved),
+      ),
+    );
   }
 
   Future<void> _pickAndUploadAvatar() async {
@@ -763,37 +791,7 @@ class _CpProfileSettingsScreenState
   }
 
   Widget _passField(BuildContext ctx, String label, TextEditingController c) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label.toUpperCase(),
-          style: GoogleFonts.gelasio(
-            fontSize: 8,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 1.5,
-          ),
-        ),
-        const SizedBox(height: 6),
-        TextField(
-          controller: c,
-          obscureText: true,
-          keyboardType: TextInputType.number,
-          textAlign: TextAlign.center,
-          style: GoogleFonts.gelasio(
-            fontWeight: FontWeight.w700,
-            letterSpacing: 6,
-          ),
-          decoration: InputDecoration(
-            filled: true,
-            fillColor: Theme.of(
-              ctx,
-            ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
-          ),
-        ),
-      ],
-    );
+    return _PasscodeField(label: label, controller: c);
   }
 
   @override
@@ -1131,7 +1129,7 @@ class _CpProfileSettingsScreenState
                         shape: const CircleBorder(),
                         child: InkWell(
                           customBorder: const CircleBorder(),
-                          onTap: _uploadingAvatar ? null : _pickAndUploadAvatar,
+                          onTap: _uploadingAvatar ? null : _onPhotoButton,
                           child: Padding(
                             padding: const EdgeInsets.all(8),
                             child: Icon(
@@ -1576,6 +1574,69 @@ class _CpProfileSettingsScreenState
                 color: scheme.onSurface.withValues(alpha: 0.68),
               ),
             ),
+    );
+  }
+}
+
+/// One field of UPDATE SECURITY PASSCODE (CURRENT, NEW or CONFIRM), with an
+/// eye button to show or hide what was typed — the same eye / eye-off icons
+/// as the partner login and Change Password pages. Hidden to start with. Each
+/// field keeps its own setting (also while the keyboard opens and closes).
+class _PasscodeField extends StatefulWidget {
+  const _PasscodeField({required this.label, required this.controller});
+
+  final String label;
+  final TextEditingController controller;
+
+  @override
+  State<_PasscodeField> createState() => _PasscodeFieldState();
+}
+
+class _PasscodeFieldState extends State<_PasscodeField> {
+  bool _hidden = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          widget.label.toUpperCase(),
+          style: GoogleFonts.gelasio(
+            fontSize: 8,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1.5,
+          ),
+        ),
+        const SizedBox(height: 6),
+        TextField(
+          controller: widget.controller,
+          obscureText: _hidden,
+          keyboardType: TextInputType.number,
+          textAlign: TextAlign.center,
+          style: GoogleFonts.gelasio(
+            fontWeight: FontWeight.w700,
+            letterSpacing: 6,
+          ),
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+            // As wide as the eye button, so the code stays in the middle.
+            prefixIcon: const SizedBox(width: 48),
+            suffixIcon: IconButton(
+              tooltip: _hidden ? 'Show passcode' : 'Hide passcode',
+              onPressed: () => setState(() => _hidden = !_hidden),
+              icon: Icon(
+                _hidden ? LucideIcons.eye : LucideIcons.eyeOff,
+                size: 18,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

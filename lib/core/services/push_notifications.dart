@@ -162,6 +162,11 @@ class PushNotifications {
   @visibleForTesting
   static void debugTap(Map<String, dynamic> data) => _tapped(data);
 
+  /// Simulates a message arriving while the app is open (tests).
+  @visibleForTesting
+  static void debugForeground(Map<String, dynamic> data) =>
+      _onForeground?.call(data);
+
   static void _tapped(Map<String, dynamic> data) {
     final handler = _onTap;
     if (handler == null) {

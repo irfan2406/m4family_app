@@ -182,55 +182,15 @@ class _GuestProjectDetailScreenState
           final raw = (res.data is Map && res.data['status'] == true)
               ? res.data['data']
               : null;
-          final list = raw is List ? List<dynamic>.from(raw) : <dynamic>[];
-          // Fallback: projects with no phase records still render the phase
-          // section (built from their OWN hero image + overall completion) so
-          // the design matches projects that do carry phase data.
-          setState(
-            () => _progressPhases = list.isNotEmpty
-                ? list
-                : _guestFallbackPhases(),
-          );
+          // The phases exactly as the admin saved them. None yet shows the
+          // website's empty state (NO PROGRESS UPDATES YET, 0 MILESTONES,
+          // AWAITING CONSTRUCTION DATA), never made-up phases. An answer
+          // without a list keeps what is on screen.
+          if (raw is! List) return;
+          setState(() => _progressPhases = List<dynamic>.from(raw));
         })
-        .catchError((_) {
-          if (mounted) {
-            setState(() => _progressPhases = _guestFallbackPhases());
-          }
-        });
-  }
-
-  List<dynamic> _guestFallbackPhases() {
-    final dyn = _fullProject ?? widget.projectData;
-    final project = dyn is Map ? dyn : const <String, dynamic>{};
-    final rawPct = project['completion'];
-    final pct = rawPct is num
-        ? rawPct.toInt().clamp(0, 100)
-        : (int.tryParse('${rawPct ?? ''}') ?? 0).clamp(0, 100);
-    final done = pct >= 100;
-    final started = pct > 0;
-    // No backend phases: placeholder phases carry NO image and are flagged
-    // `_fallback`, so the card reads "NO PHASES RECORDED" (web parity) instead
-    // of a dummy project photo.
-    return [
-      {
-        'phaseName': 'Foundation',
-        'name': 'Foundation',
-        'status': done ? 'Completed' : (started ? 'In Progress' : 'Upcoming'),
-        'progressPercent': pct,
-        'phaseOrder': 1,
-        'images': const <String>[],
-        '_fallback': true,
-      },
-      {
-        'phaseName': 'Structure & Handover',
-        'name': 'Structure & Handover',
-        'status': done ? 'Completed' : 'Upcoming',
-        'progressPercent': done ? 100 : 0,
-        'phaseOrder': 2,
-        'images': const <String>[],
-        '_fallback': true,
-      },
-    ];
+        // A failed reload keeps the phases already on screen.
+        .catchError((_) {});
   }
 
   void _launchAction(
@@ -1857,8 +1817,8 @@ class _GuestProjectDetailScreenState
             },
             projectName: project?['title'] ?? 'PROPERTY',
             // Web parity: a real phase with no uploaded photo still shows a
-            // construction image rather than a blank tile. (The "NO PHASES
-            // RECORDED" state, for when there are no phases at all, is kept.)
+            // construction image rather than a blank tile. (With no phases at
+            // all the section shows the website's "NO PROGRESS UPDATES YET".)
             fallbackImage: 'assets/cledor_phase_demolition.jpg',
           ),
         ],
@@ -2991,8 +2951,7 @@ class _ConstructionDashboardCard extends ConsumerWidget {
   final String projectName;
 
   /// Shown when a phase carries no photo of its own — the catalog returns
-  /// "images": [] for every one of Clédor's phases. Same source
-  /// _guestFallbackPhases uses when it has to invent phases.
+  /// "images": [] for every one of Clédor's phases.
   final String fallbackImage;
 
   const _ConstructionDashboardCard({
@@ -3145,98 +3104,98 @@ class _ConstructionDashboardCard extends ConsumerWidget {
               ),
             ],
           ),
-          if (phases.isNotEmpty) ...[
-            const SizedBox(height: 48),
-            // Month-by-month updates per phase, under a year rail — shared by
-            // every portal.
-            ConstructionUpdates(
-              projectTitle: projectName,
-              phases: phases
-                  .whereType<Map>()
-                  .map((m) => Map<String, dynamic>.from(m))
-                  .toList(),
-              resolveUrl: apiClient.resolveUrl,
-              onOpenGallery: (raws, i) => onOpenPhotos([
-                for (final r in raws) apiClient.resolveUrl(r),
-              ], i),
-              fallbackAsset: fallbackImage.isNotEmpty
-                  ? fallbackImage
-                  : 'assets/cledor_phase_demolition.jpg',
-            ),
-            const SizedBox(height: 64),
-            // Phase Tracking — one progress ring per phase (shared with every
-            // portal).
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                // The title column takes the room it needs and the badge keeps the
-                // rest; without a flex here a longer title (or a phone with the
-                // system font turned up) pushed the badge off the right edge.
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Web parity: slate-navy heading + muted slate subtitle.
-                      Text(
-                        'PHASE TRACKING',
-                        style: GoogleFonts.gelasio(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 2,
-                          color: isDark
-                              ? Colors.white
-                              : const Color(0xFF0C312B),
-                        ),
+          const SizedBox(height: 48),
+          // Month-by-month updates per phase, under a year rail — shared by
+          // every portal. Before any phase is posted it shows the website's
+          // "NO PROGRESS UPDATES YET" card, and PHASE TRACKING below says
+          // "0 MILESTONES" over AWAITING CONSTRUCTION DATA.
+          ConstructionUpdates(
+            projectTitle: projectName,
+            phases: phases
+                .whereType<Map>()
+                .map((m) => Map<String, dynamic>.from(m))
+                .toList(),
+            resolveUrl: apiClient.resolveUrl,
+            onOpenGallery: (raws, i) => onOpenPhotos([
+              for (final r in raws) apiClient.resolveUrl(r),
+            ], i),
+            fallbackAsset: fallbackImage.isNotEmpty
+                ? fallbackImage
+                : 'assets/cledor_phase_demolition.jpg',
+          ),
+          const SizedBox(height: 64),
+          // Phase Tracking — one progress ring per phase (shared with every
+          // portal).
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              // The title column takes the room it needs and the badge keeps the
+              // rest; without a flex here a longer title (or a phone with the
+              // system font turned up) pushed the badge off the right edge.
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Web parity: slate-navy heading + muted slate subtitle.
+                    Text(
+                      'PHASE TRACKING',
+                      style: GoogleFonts.gelasio(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 2,
+                        color: isDark
+                            ? Colors.white
+                            : const Color(0xFF0C312B),
                       ),
-                      Text(
-                        'REAL-TIME DEVELOPMENT STATUS',
-                        style: GoogleFonts.inter(
-                          fontSize: 8,
-                          fontWeight: FontWeight.bold,
-                          // M4 body green on the cream surface, the same colour
-                          // the Investor screen gives this line. It was a
-                          // one-off gold that no other portal used here.
-                          color: isDark ? Colors.white38 : M4Theme.figmaBody,
-                          letterSpacing: 0.5,
-                        ),
+                    ),
+                    Text(
+                      'REAL-TIME DEVELOPMENT STATUS',
+                      style: GoogleFonts.inter(
+                        fontSize: 8,
+                        fontWeight: FontWeight.bold,
+                        // M4 body green on the cream surface, the same colour
+                        // the Investor screen gives this line. It was a
+                        // one-off gold that no other portal used here.
+                        color: isDark ? Colors.white38 : M4Theme.figmaBody,
+                        letterSpacing: 0.5,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  // Web parity: soft outlined chip with black text.
-                  decoration: BoxDecoration(
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                // Web parity: soft outlined chip with black text.
+                decoration: BoxDecoration(
+                  color: (isDark ? Colors.white : const Color(0xFF0C312B))
+                      .withValues(alpha: 0.04),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
                     color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                        .withValues(alpha: 0.04),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                          .withValues(alpha: 0.15),
-                    ),
-                  ),
-                  child: Text(
-                    '${phases.length} MILESTONES',
-                    style: GoogleFonts.inter(
-                      fontSize: 8,
-                      fontWeight: FontWeight.w600,
-                      color: isDark ? Colors.white : const Color(0xFF155A4F),
-                    ),
+                        .withValues(alpha: 0.15),
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 24),
-            PhaseProgressRings(
-              phases: phases
-                  .whereType<Map>()
-                  .map((m) => Map<String, dynamic>.from(m))
-                  .toList(),
-            ),
-          ],
+                child: Text(
+                  '${phases.length} MILESTONES',
+                  style: GoogleFonts.inter(
+                    fontSize: 8,
+                    fontWeight: FontWeight.w600,
+                    color: isDark ? Colors.white : const Color(0xFF155A4F),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          PhaseProgressRings(
+            phases: phases
+                .whereType<Map>()
+                .map((m) => Map<String, dynamic>.from(m))
+                .toList(),
+          ),
         ],
       ),
     );

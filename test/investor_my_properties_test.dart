@@ -147,6 +147,54 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  // Two flats in Clédor listed CLÉDOR twice under AREA BY PROPERTY (Dec 24).
+  testWidgets('area by property: one row per property, flats added up', (
+    t,
+  ) async {
+    Map<String, dynamic> flat(String no, num area) => {
+      ..._unit({'carpetArea': area}),
+      'id': 'unit$no',
+      'unit': {'unitNumber': no, 'floor': 9, 'carpetArea': area},
+    };
+
+    // Both flats in one property: no split to show, as with one flat.
+    await pump(t, [flat('1201', 600), flat('906', 455)]);
+    expect(find.text('Unit 1201'), findsNothing); // the cards stay per flat
+    expect(find.text('1201'), findsOneWidget);
+    expect(find.text('906'), findsOneWidget);
+    expect(find.text('AREA BY PROPERTY'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+
+    // Two flats in Clédor and a stake in Ocean View: two rows.
+    await pump(t, [flat('1201', 600), _stake, flat('906', 455)]);
+    expect(find.text('AREA BY PROPERTY'), findsOneWidget);
+    // Each name: once per card above, then ONE area row (it was one per flat).
+    expect(find.text('CLÉDOR'), findsNWidgets(2 + 1));
+    expect(find.text('OCEAN VIEW'), findsNWidgets(1 + 1));
+    // 600 + 455 = 1,055 of 2,305 → 46%; 1,250 → 54%.
+    expect(find.text('1,055 sq ft · 46%'), findsOneWidget);
+    expect(find.text('1,250 sq ft · 54%'), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+
+    // A stake in Clédor sent without the property's id still joins the
+    // Clédor row: 600 + 400 = 1,000 of 2,250 → 44%; Ocean View 1,250 → 56%.
+    await pump(t, [
+      flat('1201', 600),
+      {
+        'id': 'stake2',
+        'kind': 'stake',
+        'squareFeet': 400,
+        'project': {'title': 'Clédor', 'location': 'Mazgaon'},
+      },
+      _stake,
+    ]);
+    expect(find.text('1,000 sq ft · 44%'), findsOneWidget);
+    expect(find.text('1,250 sq ft · 56%'), findsOneWidget);
+    expect(find.text('CLÉDOR'), findsNWidgets(2 + 1));
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('three properties fit on one screen', (t) async {
     const size = Size(411, 914); // the moto g45
     await pump(t, [

@@ -5,6 +5,7 @@ import 'package:m4_mobile/core/services/push_notifications.dart';
 import 'package:m4_mobile/data/models/notification_model.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/providers/notification_provider.dart';
+import 'package:m4_mobile/presentation/providers/rewards_wallet_provider.dart';
 
 /// Connects phone pop-ups ([PushNotifications]) to the signed-in session.
 ///
@@ -59,9 +60,14 @@ class _PushNotificationsScopeState extends ConsumerState<PushNotificationsScope>
       _openPendingTap();
     }, fireImmediately: true);
 
-    PushNotifications.setForegroundHandler((_) {
+    PushNotifications.setForegroundHandler((data) {
       if (_signedIn) {
         ref.read(notificationProvider.notifier).fetchNotifications();
+        // Points given, or a redemption approved / rejected (points back):
+        // an open Referral or Profile page shows the new balance.
+        if (NotificationModel.isPointsType(data['type']?.toString())) {
+          ref.invalidate(rewardsWalletPointsProvider);
+        }
       }
     });
     PushNotifications.setTokenRefreshHandler(() {
@@ -130,10 +136,15 @@ class _PushNotificationsScopeState extends ConsumerState<PushNotificationsScope>
     )
         ? NotificationModel.referralClosedLocation(role)
         : null;
+    // Points given, or a redemption approved / rejected → POINT HISTORY.
+    final points = NotificationModel.isPointsType(data['type']?.toString())
+        ? NotificationModel.pointsHistoryLocation(role)
+        : null;
     // "Your referral has booked" → that portal's closed referrals.
     final target = data['type'] == 'TICKET_REPLY' && ticketId.isNotEmpty
         ? '$portal/support/tickets/$ticketId'
         : referralClosed ??
+              points ??
               (portal == '/cp' &&
               NotificationModel.isCommissionType(data['type']?.toString())
                   ? NotificationModel.commissionLocation(data['bookingId'])

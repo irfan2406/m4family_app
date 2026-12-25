@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:m4_mobile/presentation/widgets/image_loading_shimmer.dart';
 import 'package:m4_mobile/core/utils/media_url.dart';
+import 'package:m4_mobile/core/utils/investor_project_route.dart';
 import 'package:m4_mobile/core/utils/image_variants.dart';
 import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 import 'package:m4_mobile/presentation/widgets/image_overlay_label.dart';
@@ -83,7 +84,13 @@ void openCommunityProject(
 ) {
   final projectId = (project['_id'] ?? project['id'])?.toString() ?? '';
   if (projectId.isEmpty) return;
-  final loggedIn = ref.read(authProvider).status == AuthStatus.authenticated;
+  final auth = ref.read(authProvider);
+  final loggedIn = auth.status == AuthStatus.authenticated;
+  // An investor gets the investor property page, as from their Home.
+  if (loggedIn && isInvestorAccount(auth)) {
+    openInvestorProject(context, projectId, project);
+    return;
+  }
   Navigator.push(
     context,
     MaterialPageRoute(

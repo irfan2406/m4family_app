@@ -21,7 +21,8 @@ import 'package:m4_mobile/presentation/screens/support/support_screen.dart';
 /// customer form, which saved a lead with source "online" and no partner.
 ///
 /// Customer / investor: the Schedule Visit form, sending exactly what it sent
-/// before.
+/// before, plus the VISIT TYPE picked on it (Site Visit, the default, or
+/// Video Call).
 const _projectId = '64b0c0ffee0000000000abcd';
 const _project = {
   '_id': _projectId,
@@ -319,12 +320,63 @@ void main() {
           sent['message'],
           matches(
             RegExp(
-              r'^Date: \d{4}-\d{2}-\d{2}, Time: \d{2}:\d{2} (AM|PM)\. '
+              r'^Visit type: Site Visit\. '
+              r'Date: \d{4}-\d{2}-\d{2}, Time: \d{2}:\d{2} (AM|PM)\. '
               r'Notes: $',
             ),
           ),
         );
         await settle(t, 15); // let the confirmation message time out
+      });
+
+      testWidgets('$role: VISIT TYPE Video Call is sent as a Video Call', (
+        t,
+      ) async {
+        final api = await pumpRouter(t, role: role);
+        await tapText(t, 'Schedule Visit');
+        // Both choices, Site Visit picked to start with (as before).
+        expect(find.text('VISIT TYPE'), findsOneWidget);
+        expect(find.text('SITE VISIT'), findsOneWidget);
+        expect(find.text('VIDEO CALL'), findsOneWidget);
+        expect(find.textContaining('PICK-UP AND DROP'), findsOneWidget);
+
+        await tapText(t, 'VIDEO CALL');
+        // Pick-up and drop is only for visiting the site.
+        expect(find.textContaining('PICK-UP AND DROP'), findsNothing);
+        await tapText(t, 'CHOOSE PROPERTY');
+        await tapText(t, 'AURA HEIGHTS - GRANT ROAD');
+        await tapText(t, 'SELECT DATE & TIME');
+        await tapText(t, 'CONFIRM');
+        await tapText(t, 'SECURE BOOKING');
+        expect(t.takeException(), isNull);
+
+        expect(api.visits, isEmpty);
+        final sent = api.leads.single;
+        expect(sent['interest'], 'Video Call');
+        expect(sent['source'], 'online');
+        expect(sent['projectId'], _projectId);
+        expect(sent['visitDate'], matches(RegExp(r'^\d{4}-\d{2}-\d{2}$')));
+        expect(sent['visitTime'], matches(RegExp(r'^\d{1,2}:\d{2} (AM|PM)$')));
+        expect(sent['message'], startsWith('Visit type: Video Call. Date: '));
+        await settle(t, 15);
+      });
+
+      testWidgets('$role: switching back to Site Visit sends a Site Visit', (
+        t,
+      ) async {
+        final api = await pumpRouter(t, role: role);
+        await tapText(t, 'Schedule Visit');
+        await tapText(t, 'VIDEO CALL');
+        await tapText(t, 'SITE VISIT');
+        expect(find.textContaining('PICK-UP AND DROP'), findsOneWidget);
+        await tapText(t, 'CHOOSE PROPERTY');
+        await tapText(t, 'AURA HEIGHTS - GRANT ROAD');
+        await tapText(t, 'SELECT DATE & TIME');
+        await tapText(t, 'CONFIRM');
+        await tapText(t, 'SECURE BOOKING');
+        expect(t.takeException(), isNull);
+        expect(api.leads.single['interest'], 'Site Visit');
+        await settle(t, 15);
       });
     }
   });
@@ -366,7 +418,10 @@ void main() {
         expect(find.text('FULL NAME'), findsNothing);
         expect(find.text('PHONE NUMBER'), findsNothing);
         expect(find.text('HANDLED BY (EMPLOYEE)'), findsNothing);
-        expect(find.text('SITE VISIT'), findsNothing);
+        // The one choice it does have: VISIT TYPE (asked for Dec 24, 2026).
+        expect(find.text('VISIT TYPE'), findsOneWidget);
+        expect(find.text('SITE VISIT'), findsOneWidget);
+        expect(find.text('VIDEO CALL'), findsOneWidget);
       });
     }
 
@@ -374,7 +429,6 @@ void main() {
       await pumpForm(tester, role: 'cp');
       expect(tester.takeException(), isNull);
       expect(find.text('SCHEDULE VISIT'), findsOneWidget);
-      expect(find.text('SITE VISIT'), findsNothing);
       expect(find.text('FULL NAME'), findsNothing);
       expect(find.text('HANDLED BY (EMPLOYEE)'), findsNothing);
       expect(find.text('SELECT EMPLOYEE'), findsNothing);

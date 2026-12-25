@@ -362,6 +362,30 @@ class _InvestorSettingsScreenState
                       value: _privacyMode,
                       onChanged: (v) => setState(() => _privacyMode = v),
                     ),
+                    // As on the website's investor settings: change the
+                    // password, or deactivate the account.
+                    const SizedBox(height: 12),
+                    _linkTile(
+                      isDark,
+                      textPrimary,
+                      muted,
+                      icon: LucideIcons.keyRound,
+                      title: 'CHANGE PASSWORD',
+                      subtitle: 'UPDATE YOUR SIGN-IN PASSWORD',
+                      onTap: () =>
+                          context.push('/investor/profile/change-password'),
+                    ),
+                    const SizedBox(height: 12),
+                    _linkTile(
+                      isDark,
+                      textPrimary,
+                      muted,
+                      icon: LucideIcons.userX,
+                      title: 'DEACTIVATE ACCOUNT',
+                      subtitle: 'CLOSE YOUR M4 FAMILY ACCOUNT',
+                      onTap: () =>
+                          context.push('/investor/profile/delete-account'),
+                    ),
                     const SizedBox(height: 28),
                     _signOutButton(),
                   ],
@@ -658,6 +682,82 @@ class _InvestorSettingsScreenState
             activeTrackColor: _gold.withValues(alpha: 0.4),
           ),
         ],
+      ),
+    );
+  }
+
+  /// A row like the switches above that opens another page.
+  Widget _linkTile(
+    bool isDark,
+    Color textPrimary,
+    Color muted, {
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    final card = isDark
+        ? Colors.white.withValues(alpha: 0.03)
+        : const Color(0xFFF4EFE3);
+    final border = (isDark ? Colors.white : const Color(0xFF0C312B)).withValues(
+      alpha: isDark ? 0.08 : 0.06,
+    );
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Ink(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: card,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: border),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: _gold.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: _gold, size: 20),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      style: GoogleFonts.inter(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: GoogleFonts.inter(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w500,
+                        color: muted,
+                        letterSpacing: 1,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(LucideIcons.chevronRight, size: 18, color: muted),
+            ],
+          ),
+        ),
       ),
     );
   }

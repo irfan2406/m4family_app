@@ -11,11 +11,17 @@ import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/providers/project_provider.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_sheets.dart';
 import 'package:m4_mobile/presentation/widgets/min_tap_area.dart';
+import 'package:m4_mobile/core/utils/points_history.dart';
+import 'package:m4_mobile/presentation/providers/rewards_wallet_provider.dart';
+import 'package:m4_mobile/presentation/screens/profile/points_history_screen.dart';
+import 'package:m4_mobile/presentation/widgets/points_history_tile.dart';
 
 /// Investor `/investor/referral` parity (web `app/investor/referral/page.tsx`):
 /// referral code card, stats (points / active / closed), quick redeem, refer &
 /// share actions, active referrals list and point history.
-/// Data: `/api/investor/wallet`, `/api/investor/referrals`, `/api/rewards/transactions`.
+/// Data: `/api/rewards/wallet` (POINTS; `/api/investor/wallet` until it
+/// answers), `/api/referrals/history`, `/api/rewards/transactions` and
+/// `/api/rewards/redemptions`.
 class InvestorReferralScreen extends ConsumerStatefulWidget {
   const InvestorReferralScreen({super.key});
 
@@ -50,6 +56,12 @@ class _InvestorReferralScreenState
   Map<String, dynamic>? _wallet;
   List<dynamic> _referrals = [];
   List<dynamic> _transactions = [];
+
+  /// Rewards asked for (/api/rewards/redemptions), with the admin's answer.
+  List<dynamic> _redemptions = [];
+
+  /// POINT HISTORY lines: [_transactions] with [_redemptions] folded in.
+  List<PointsEntry> _entries = const [];
   Map<String, dynamic>? _summary;
   bool _loading = true;
   bool _error = false;
@@ -57,19 +69,30 @@ class _InvestorReferralScreenState
   @override
   void initState() {
     super.initState();
+    // A wallet balance read earlier (Profile page) is read again on open.
+    _walletStale = ref.exists(rewardsWalletPointsProvider);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
+
+  /// The wallet balance needs reading again on the next [_load]: on open only
+  /// when an earlier copy exists (the first build reads a fresh one), then on
+  /// every reload.
+  bool _walletStale = false;
 
   Future<void> _load() async {
     if (mounted) setState(() => _loading = true);
     final api = ref.read(apiClientProvider);
+    if (_walletStale) ref.invalidate(rewardsWalletPointsProvider);
+    _walletStale = true;
+    // Started first and not waited for: the page shows without it.
+    final redemptions = _loadRedemptions();
     try {
       final results = await Future.wait([
         api.getInvestorWallet(),
         // Full referral history — every referral plus a summary — replaces the
         // old /investor/referrals list so the count is no longer capped.
         api.getReferralHistory(),
-        api.get('/api/rewards/transactions'),
+        api.getRewardTransactions(),
       ]);
       if (!mounted) return;
       final w = results[0];
@@ -97,11 +120,41 @@ class _InvestorReferralScreenState
     } catch (_) {
       if (mounted) _error = true;
     }
+    _entries = PointsHistory.build(
+      transactions: _transactions,
+      redemptions: _redemptions,
+    );
     if (mounted) setState(() => _loading = false);
+    await redemptions;
+  }
+
+  /// What each redemption was for and whether the admin approved it. The
+  /// page does not wait for it; the history is rebuilt when it lands. On a
+  /// failure the plain points lines stay.
+  Future<void> _loadRedemptions() async {
+    try {
+      final red = await ref.read(apiClientProvider).getRedemptions();
+      if (red.data is! Map || red.data['status'] != true) return;
+      _redemptions = PointsHistory.listFrom(red.data);
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _entries = PointsHistory.build(
+        transactions: _transactions,
+        redemptions: _redemptions,
+      );
+    });
   }
 
   // ─── Derived data ──────────────────────────────────────────────
+  /// POINTS: the reward wallet's availablePoints (what can be redeemed,
+  /// backend 24 Dec 2026), with /api/investor/wallet's figure until it
+  /// answers or if it fails.
   num _points() {
+    final available = ref.read(rewardsWalletPointsProvider).valueOrNull;
+    if (available != null) return available;
     final w = _wallet;
     if (w == null) return 0;
     return (w['balance'] ?? w['availableBalance'] ?? 0) as num? ?? 0;
@@ -183,6 +236,8 @@ class _InvestorReferralScreenState
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   @override
   Widget build(BuildContext context) {
+    // Rebuilds with the wallet balance when it answers ([_points]).
+    ref.watch(rewardsWalletPointsProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bg = isDark ? Colors.black : const Color(0xFFD4CFBC);
     final textPrimary = isDark ? Colors.white : const Color(0xFF0C312B);
@@ -876,92 +931,26 @@ class _InvestorReferralScreenState
 
   // ─── Point History List ────────────────────────────────────────
   Widget _buildHistoryList(bool isDark, Color textPrimary) {
-    if (_transactions.isEmpty) {
+    if (_entries.isEmpty) {
       return _emptyBox('NO RECENT HISTORY', isDark, textPrimary);
     }
+    // The latest few here; every line is on the POINT HISTORY page.
     return Column(
-      children: _transactions
-          .map((t) => _historyItem(t, isDark, textPrimary))
-          .toList(),
-    );
-  }
-
-  Widget _historyItem(dynamic txn, bool isDark, Color textPrimary) {
-    final border = isDark
-        ? Colors.white.withValues(alpha: 0.08)
-        : Colors.black.withValues(alpha: 0.06);
-    final type = (txn['type'] ?? 'CREDIT').toString();
-    final reference = (txn['reference'] ?? '').toString();
-    final status = (txn['status'] ?? '').toString();
-    final amount = txn['amount'] ?? txn['points'] ?? 0;
-    final isDebit = type.toUpperCase() == 'DEBIT';
-    final date = _formatDate(txn['createdAt']);
-
-    final title = reference.isNotEmpty
-        ? '${type.toUpperCase()} - $reference'
-        : type.toUpperCase();
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: isDark
-            ? Colors.white.withValues(alpha: 0.03)
-            : const Color(0xFFF4EFE3),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: border),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: GoogleFonts.inter(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                    color: textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  date,
-                  style: GoogleFonts.inter(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: textPrimary.withValues(alpha: 0.72),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                '${isDebit ? '-' : '+'}$amount',
-                style: GoogleFonts.inter(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: isDebit ? Colors.redAccent : const Color(0xFF163A2C),
-                ),
-              ),
-              if (status.isNotEmpty)
-                Text(
-                  'STATUS: ${status.toUpperCase()}',
-                  style: GoogleFonts.inter(
-                    fontSize: 9,
-                    fontWeight: FontWeight.w600,
-                    color: textPrimary.withValues(alpha: 0.72),
-                  ),
-                ),
-            ],
+      children: [
+        for (final e in _entries.take(PointsHistory.previewCount))
+          PointsHistoryTile(entry: e, investor: true),
+        if (_entries.length > PointsHistory.previewCount) ...[
+          const SizedBox(height: 4),
+          PointsSeeAllButton(
+            count: _entries.length,
+            ink: textPrimary,
+            onTap: () async {
+              await context.push(PointsHistoryScreen.investorPath);
+              if (mounted) _load();
+            },
           ),
         ],
-      ),
+      ],
     );
   }
 

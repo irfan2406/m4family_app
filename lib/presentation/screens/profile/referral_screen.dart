@@ -13,6 +13,11 @@ import 'package:m4_mobile/presentation/providers/project_provider.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_sheets.dart';
 import 'package:m4_mobile/presentation/widgets/min_tap_area.dart';
 import 'package:intl/intl.dart';
+import 'package:go_router/go_router.dart';
+import 'package:m4_mobile/core/utils/points_history.dart';
+import 'package:m4_mobile/presentation/providers/rewards_wallet_provider.dart';
+import 'package:m4_mobile/presentation/screens/profile/points_history_screen.dart';
+import 'package:m4_mobile/presentation/widgets/points_history_tile.dart';
 
 class ReferralScreen extends ConsumerStatefulWidget {
   const ReferralScreen({super.key, this.initialFilter});
@@ -52,6 +57,28 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
   String _referralCode = '';
   List<dynamic> _referrals = [];
   List<dynamic> _history = [];
+
+  /// Rewards asked for (/api/rewards/redemptions), with the admin's answer.
+  List<dynamic> _redemptions = [];
+
+  /// Every points line from GET /api/rewards/transactions. The dashboard's
+  /// [_history] has only the latest 10 (backend, 24 Dec 2026); it is shown
+  /// until this answers, and kept if it fails.
+  List<dynamic>? _allTransactions;
+
+  /// POINT HISTORY lines: the transactions with [_redemptions] folded in.
+  List<PointsEntry> _entries = const [];
+
+  List<PointsEntry> _buildEntries() => PointsHistory.build(
+    transactions: _allTransactions ?? _history,
+    redemptions: _redemptions,
+  );
+
+  /// POINTS: the reward wallet's availablePoints (what can be redeemed),
+  /// with the dashboard's figure until it answers or if it fails.
+  double get _points =>
+      ref.read(rewardsWalletPointsProvider).valueOrNull?.toDouble() ??
+      _walletBalance;
 
   /// Summary totals from /api/referrals/history (`total/booked/rewarded/
   /// points`). Null until the endpoint answers; the strip then falls back to
@@ -189,6 +216,10 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
   }
 
   Future<void> _fetchReferralData() async {
+    _refreshWallet();
+    // Started first and not waited for: the page shows without them.
+    final redemptions = _loadRedemptions();
+    final transactions = _loadAllTransactions();
     try {
       final apiClient = ref.read(apiClientProvider);
       final user = ref.read(authProvider).user;
@@ -196,9 +227,10 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
       final response = await apiClient.getReferralDashboard();
       if (response.data['status'] == true) {
         final data = response.data['data'];
-        // The dashboard still owns the wallet balance and the point-history
-        // transactions. Its referral list is kept only as a fallback — /history
-        // below replaces it with the full set when it answers.
+        // The dashboard's balance and latest 10 points lines stand in until
+        // the reward wallet and /api/rewards/transactions answer. Its
+        // referral list is kept only as a fallback — /history below replaces
+        // it with the full set when it answers.
         _walletBalance = double.tryParse(data['walletBalance'].toString()) ?? 0;
         _referrals = data['activeReferrals'] ?? [];
         _history = data['transactions'] ?? [];
@@ -208,8 +240,8 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
           debugPrint('M4 txn keys: ${(_history.first as Map).keys.join(', ')}');
         }
       } else {
-        _walletBalance =
-            double.tryParse(user?['loyaltyPoints']?.toString() ?? '0') ?? 0;
+        // Not loyaltyPoints: a separate number that cannot be redeemed.
+        _walletBalance = 0;
         _referrals = [];
         _history = [];
       }
@@ -235,18 +267,61 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
         // Keep the dashboard referral list already set above.
       }
 
+      _entries = _buildEntries();
+
       _referralCode = user?['referralCode'] ?? 'M4-GEN-001';
       if (mounted) setState(() => _isLoading = false);
     } catch (e) {
       if (mounted) setState(() => _isLoading = false);
     }
     if (mounted) _showInitialFilter();
+    await Future.wait([redemptions, transactions]);
+  }
+
+  /// Reads the wallet balance again (after a redemption too). Skipped when no
+  /// copy exists yet: this page's first build reads it then. Not done right
+  /// away, as this also runs while the page starts.
+  void _refreshWallet() {
+    if (!ref.exists(rewardsWalletPointsProvider)) return;
+    Future.microtask(() {
+      if (mounted) ref.invalidate(rewardsWalletPointsProvider);
+    });
+  }
+
+  /// The full point history; the page does not wait for it.
+  Future<void> _loadAllTransactions() async {
+    try {
+      final res = await ref.read(apiClientProvider).getRewardTransactions();
+      if (res.data is! Map || res.data['status'] != true) return;
+      _allTransactions = PointsHistory.listFrom(res.data);
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _entries = _buildEntries());
+  }
+
+  /// What each redemption was for and whether the admin approved it. The
+  /// page does not wait for it; the history is rebuilt when it lands. On a
+  /// failure the plain points lines stay.
+  Future<void> _loadRedemptions() async {
+    try {
+      final red = await ref.read(apiClientProvider).getRedemptions();
+      if (red.data is! Map || red.data['status'] != true) return;
+      _redemptions = PointsHistory.listFrom(red.data);
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _entries = _buildEntries());
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    // Rebuilds with the wallet balance when it answers ([_points]).
+    ref.watch(rewardsWalletPointsProvider);
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -465,7 +540,7 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
         Expanded(
           child: _statCard(
             'POINTS',
-            NumberFormat('#,###').format(_walletBalance),
+            NumberFormat('#,###').format(_points),
             // POINTS is not a pipeline filter: it clears any selection
             // and jumps to the transactions the balance came from.
             onTap: () => _selectStat(null, _historyKey),
@@ -566,13 +641,16 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
     const onFill = Color(0xFFF4EFE3);
 
     return GestureDetector(
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) =>
-              ReferralRedeemScreen(walletBalance: _walletBalance),
-        ),
-      ),
+      onTap: () async {
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => ReferralRedeemScreen(walletBalance: _points),
+          ),
+        );
+        // The balance and the history change after a redemption.
+        if (mounted) _fetchReferralData();
+      },
       child: Container(
         width: double.infinity,
         height: 56,
@@ -713,7 +791,7 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
       ['TOTAL', _summaryVal('total', _referrals.length)],
       ['BOOKED', _summaryVal('booked', bookedFallback)],
       ['REWARDED', _summaryVal('rewarded', rewardedFallback)],
-      ['POINTS', _summaryVal('points', _walletBalance.round())],
+      ['POINTS', _summaryVal('points', _points.round())],
     ];
 
     return Container(
@@ -955,7 +1033,7 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
   }
 
   Widget _buildHistoryList() {
-    if (_history.isEmpty) {
+    if (_entries.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 40),
@@ -972,120 +1050,23 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
       );
     }
 
+    // The latest few here; every line is on the POINT HISTORY page.
     return Column(
-      children: _history.map((txn) => _buildHistoryItem(txn)).toList(),
-    );
-  }
-
-  /// The dashboard's transactions do not consistently carry the points under
-  /// `amount` — referral credits put them in `pointsEarned`, which is why the
-  /// list used to read "+0". Take the first key that yields a non-zero value
-  /// (a plain `??` chain would stop at an `amount` that is present but 0).
-  num _txnAmount(dynamic txn) {
-    if (txn is! Map) return 0;
-    const keys = [
-      'amount',
-      'points',
-      'pointsEarned',
-      'pointsAwarded',
-      'pointsCredited',
-      'value',
-      'credit',
-    ];
-    for (final k in keys) {
-      final v = txn[k];
-      if (v == null) continue;
-      final n = v is num
-          ? v
-          : num.tryParse(v.toString().replaceAll(RegExp(r'[^0-9.\-]'), ''));
-      if (n != null && n != 0) return n;
-    }
-    return 0;
-  }
-
-  Widget _buildHistoryItem(dynamic txn) {
-    final type = (txn['type'] ?? 'Referral').toString().toUpperCase();
-    final date = txn['createdAt'] != null
-        ? DateTime.parse(txn['createdAt'].toString())
-        : DateTime.now();
-    final amount = _txnAmount(txn);
-    // No server-provided status means there is nothing to claim — hide the
-    // line rather than defaulting to "Completed" (points are admin-assigned,
-    // so an unlabelled transaction is not necessarily complete).
-    final status = (txn['status'] ?? '').toString().toUpperCase();
-    final isRedemption = type == 'REDEMPTION' || type == 'WITHDRAWAL';
-
-    final theme = Theme.of(context);
-    final foreground = theme.colorScheme.onSurface;
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: theme.cardColor.withOpacity(0.2),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: foreground.withOpacity(0.05)),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  type,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.inter(
-                    color: foreground,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  DateFormat('dd/MM/yyyy').format(date),
-                  style: GoogleFonts.inter(
-                    color: foreground.withOpacity(0.72),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                '${isRedemption ? '-' : '+'}${NumberFormat('#,###').format(amount)}',
-                maxLines: 1,
-                style: GoogleFonts.inter(
-                  color: isRedemption
-                      ? const Color(0xFFC65B46)
-                      : const Color(0xFF163A2C),
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  fontStyle: FontStyle.italic,
-                ),
-              ),
-              const SizedBox(height: 2),
-              if (status.isNotEmpty)
-                Text(
-                  'STATUS: $status',
-                  maxLines: 1,
-                  style: GoogleFonts.inter(
-                    color: foreground.withValues(alpha: 0.72),
-                    fontSize: 9,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-            ],
+      children: [
+        for (final e in _entries.take(PointsHistory.previewCount))
+          PointsHistoryTile(entry: e, investor: false),
+        if (_entries.length > PointsHistory.previewCount) ...[
+          const SizedBox(height: 4),
+          PointsSeeAllButton(
+            count: _entries.length,
+            ink: Theme.of(context).colorScheme.onSurface,
+            onTap: () async {
+              await context.push(PointsHistoryScreen.customerPath);
+              if (mounted) _fetchReferralData();
+            },
           ),
         ],
-      ),
+      ],
     );
   }
 

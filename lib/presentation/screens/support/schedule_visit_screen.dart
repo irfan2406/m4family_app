@@ -36,6 +36,13 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
 
   String? _selectedProjectId;
   DateTime? _scheduledAt;
+
+  /// VISIT TYPE: in person at the property, or a video call. Sent as the
+  /// lead's `interest` ("Site Visit" | "Video Call", both taken by
+  /// POST /api/leads with visitDate / visitTime), as the investor and guest
+  /// property pages do.
+  static const visitTypes = ['Site Visit', 'Video Call'];
+  String _visitType = 'Site Visit';
   bool _isProjectDropdownOpen = false;
   bool _isSubmitting = false;
 
@@ -201,7 +208,7 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
       final authUser = ref.read(authProvider).user;
 
       final String visitDetails =
-          "Date: ${DateFormat('yyyy-MM-dd').format(_scheduledAt!)}, Time: ${DateFormat('hh:mm a').format(_scheduledAt!)}. Notes: ${_notesController.text}";
+          "Visit type: $_visitType. Date: ${DateFormat('yyyy-MM-dd').format(_scheduledAt!)}, Time: ${DateFormat('hh:mm a').format(_scheduledAt!)}. Notes: ${_notesController.text}";
 
       final response = await apiClient.submitLead({
         // The client is the signed-in customer / investor.
@@ -213,13 +220,15 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
         'phone': _phoneController.text.trim().isNotEmpty
             ? _phoneController.text.trim()
             : (authUser?['phone']?.toString() ?? ''),
-        'interest': 'Site Visit',
+        // The VISIT TYPE picked above: "Site Visit" or "Video Call".
+        'interest': _visitType,
         // Only ever send a real ObjectId (CastToObjectId/BSONError otherwise).
         if ((_selectedProjectId?.length ?? 0) == 24)
           'projectId': _selectedProjectId,
         'message': visitDetails,
         // The visit's own date and time (India), the fields POST /api/leads
-        // takes for a Site Visit, so the M4 team sees them on the lead.
+        // takes for a Site Visit or Video Call, so the M4 team sees them on
+        // the lead.
         'visitDate': istDate(_scheduledAt!),
         'visitTime': istTime(_scheduledAt!),
         // Server-side enum: source = online | cp | walk-in | referral | other.
@@ -230,10 +239,12 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
 
       if (response.data['status'] == true) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            backgroundColor: Color(0xFF163A2C),
+          SnackBar(
+            backgroundColor: const Color(0xFF163A2C),
             content: Text(
-              'Visit scheduled successfully! We will contact you soon.',
+              _visitType == 'Video Call'
+                  ? 'Video call scheduled successfully! We will contact you soon.'
+                  : 'Visit scheduled successfully! We will contact you soon.',
             ),
           ),
         );
@@ -408,6 +419,11 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
                 ),
                 const SizedBox(height: 24),
               ],
+              // Site visit or video call, as on the partner Book Visit form.
+              _buildLabel('VISIT TYPE'),
+              const SizedBox(height: 12),
+              _buildVisitTypeToggle(),
+              const SizedBox(height: 24),
               _buildLabel('SELECT PROPERTY'),
               const SizedBox(height: 12),
               projectsAsync.when(
@@ -445,21 +461,24 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
               _buildSubmitButton(),
               const SizedBox(height: 24),
               // Web parity: fine-print line below the SECURE BOOKING button.
-              Center(
-                child: Text(
-                  '* PICK-UP AND DROP FACILITY INCLUDED FOR PREMIUM TIER MEMBERS.',
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.gelasio(
-                    fontSize: 8,
-                    fontWeight: FontWeight.w700,
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.onSurface.withOpacity(0.68),
-                    letterSpacing: 2,
-                    height: 1.6,
+              // Pick-up and drop is for visiting the site, so a video call
+              // does not show it.
+              if (_visitType == 'Site Visit')
+                Center(
+                  child: Text(
+                    '* PICK-UP AND DROP FACILITY INCLUDED FOR PREMIUM TIER MEMBERS.',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.gelasio(
+                      fontSize: 8,
+                      fontWeight: FontWeight.w700,
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.onSurface.withOpacity(0.68),
+                      letterSpacing: 2,
+                      height: 1.6,
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),
@@ -721,6 +740,71 @@ class _ScheduleVisitScreenState extends ConsumerState<ScheduleVisitScreen> {
           ).animate().fadeIn(duration: 200.ms).slideY(begin: -0.05, end: 0),
       ],
     );
+  }
+
+  /// SITE VISIT / VIDEO CALL choice, like the partner Book Visit form: the
+  /// picked one is filled deep green with a cream label, the other stays a
+  /// cream field like the rest of this form.
+  Widget _buildVisitTypeToggle() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final ink = isDark ? Colors.white : const Color(0xFF0C312B);
+    return Row(
+      children: [
+        for (final type in visitTypes) ...[
+          Expanded(
+            child: Semantics(
+              button: true,
+              selected: _visitType == type,
+              child: GestureDetector(
+                onTap: () => setState(() => _visitType = type),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  height: 52,
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  decoration: BoxDecoration(
+                    color: _visitType == type
+                        ? ink
+                        : (isDark
+                              ? const Color(0xFF141B3A)
+                              : const Color(0xFFF4EFE3)),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: ink.withOpacity(_visitType == type ? 1 : 0.06),
+                    ),
+                    boxShadow: isDark || _visitType == type
+                        ? null
+                        : [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.06),
+                              blurRadius: 24,
+                              offset: const Offset(0, 10),
+                            ),
+                          ],
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      type.toUpperCase(),
+                      maxLines: 1,
+                      style: GoogleFonts.gelasio(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.5,
+                        color: _visitType == type
+                            ? (isDark ? Colors.black : const Color(0xFFF4EFE3))
+                            : ink,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (type != visitTypes.last) const SizedBox(width: 12),
+        ],
+      ],
+    ).animate().fadeIn(delay: 200.ms);
   }
 
   Widget _buildPickerButton({

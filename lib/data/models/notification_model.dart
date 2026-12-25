@@ -65,6 +65,28 @@ class NotificationModel {
     return '/profile/referral?filter=closed';
   }
 
+  /// Points the admin gave, or the admin's answer to a redemption request.
+  /// Agreed names: POINTS_AWARDED, REDEMPTION_APPROVED, REDEMPTION_REJECTED;
+  /// other POINTS_ / REDEMPTION_ / REWARD_ names count too.
+  static bool isPointsType(String? type) {
+    final t = (type ?? '').toUpperCase();
+    return t.startsWith('POINTS_') ||
+        t.startsWith('REDEMPTION_') ||
+        t.startsWith('REWARD_') ||
+        t == 'REFERRAL_REWARDED';
+  }
+
+  bool get isPointsItem => isPointsType(metaType) || isPointsType(type);
+
+  /// Where tapping a points or redemption message goes: that portal's POINT
+  /// HISTORY. Null for a partner (partners have no reward wallet).
+  static String? pointsHistoryLocation(String role) {
+    final r = role.toLowerCase();
+    if (r == 'investor') return '/investor/referral/points';
+    if (r == 'cp') return null;
+    return '/profile/referral/points';
+  }
+
   static String commissionLocation(Object? bookingId) {
     final id = bookingId?.toString() ?? '';
     return Uri(

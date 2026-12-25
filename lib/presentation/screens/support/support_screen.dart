@@ -5,6 +5,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'package:m4_mobile/core/theme/app_theme.dart';
 import 'package:m4_mobile/presentation/widgets/side_menu_button.dart';
 import 'package:m4_mobile/presentation/providers/support_provider.dart';
+import 'package:m4_mobile/data/models/ticket_model.dart';
 import 'package:go_router/go_router.dart';
 import 'package:m4_mobile/presentation/screens/support/schedule_visit_screen.dart';
 import 'package:m4_mobile/presentation/screens/support/help_center_screen.dart';
@@ -512,7 +513,12 @@ class _TicketPreviewItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final id = (ticket.id ?? '').toString();
+    // The same number as Ticket Logs and the chat: the server's ticketId,
+    // else the id's last 8 characters (this row showed the FIRST 8, so one
+    // ticket had two numbers).
+    final id = ticket is TicketModel
+        ? (ticket as TicketModel).displayId
+        : (ticket.id ?? '').toString();
     final title = (ticket.subject ?? 'Support Query').toString();
     final status = (ticket.status ?? 'Open').toString();
     final isOpen =
@@ -564,9 +570,7 @@ class _TicketPreviewItem extends StatelessWidget {
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
-                              id.isEmpty
-                                  ? '—'
-                                  : id.substring(0, id.length.clamp(0, 8)),
+                              id.isEmpty ? '—' : id,
                               style: GoogleFonts.inter(
                                 color: M4Theme.forestGreen,
                                 fontSize: 10,

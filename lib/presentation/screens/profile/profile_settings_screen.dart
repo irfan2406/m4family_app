@@ -14,6 +14,7 @@ import 'package:m4_mobile/presentation/widgets/navigation_pill.dart';
 import 'package:m4_mobile/presentation/widgets/main_shell.dart';
 import 'package:m4_mobile/presentation/widgets/wheel_date_time_picker.dart';
 import 'package:m4_mobile/presentation/widgets/min_tap_area.dart';
+import 'package:m4_mobile/presentation/widgets/profile_photo_actions.dart';
 
 class ProfileSettingsScreen extends ConsumerStatefulWidget {
   const ProfileSettingsScreen({super.key});
@@ -193,6 +194,33 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
+  }
+
+  /// The camera button: with a photo, a choice of CHANGE PHOTO or REMOVE
+  /// PHOTO (see profile_photo_actions.dart); without one, the gallery.
+  Future<void> _onPhotoButton() async {
+    final choice = await chooseProfilePhotoAction(
+      context,
+      hasPhoto: hasProfilePhoto(_avatarUrl),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == ProfilePhotoChoice.change) return _pickAndUploadAvatar();
+    if (!await confirmRemoveProfilePhoto(context) || !mounted) return;
+    setState(() => _isUploadingAvatar = true);
+    final error = await removeProfilePhoto(context);
+    if (!mounted) return;
+    setState(() {
+      _isUploadingAvatar = false;
+      if (error == null) _avatarUrl = null;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: error == null
+            ? const Color(0xFF163A2C)
+            : const Color(0xFFC65B46),
+        content: Text(error ?? kProfilePhotoRemoved),
+      ),
+    );
   }
 
   Future<void> _pickAndUploadAvatar() async {
@@ -440,7 +468,7 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
                             ),
                           ),
                         )
-                      : _avatarUrl != null
+                      : hasProfilePhoto(_avatarUrl)
                       ? CachedNetworkImage(
                           fadeInDuration: Duration.zero,
                           fadeOutDuration: Duration.zero,
@@ -473,8 +501,10 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
                   right: 0,
                   // A 48dp tap area round the 38dp camera badge.
                   child: MinTapArea(
-                    label: 'Change photo',
-                    onTap: _pickAndUploadAvatar,
+                    label: hasProfilePhoto(_avatarUrl)
+                        ? 'Change or remove photo'
+                        : 'Change photo',
+                    onTap: _onPhotoButton,
                     child: Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(

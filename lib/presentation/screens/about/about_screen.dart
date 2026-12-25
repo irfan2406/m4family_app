@@ -1440,8 +1440,15 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
     // text is overlaid on it: the "ABOUT M4" title was removed by request.
     // Only built when media[0] is not "removed"; '' = the default panel.
     final heroImg = _cmsMediaAt(0) ?? '';
-    return Container(
-      height: 200,
+    // The uploaded picture is shown whole, in its own shape (the backend
+    // sends its size with the copies; the current one is 1920 x 1080), and
+    // nothing is painted over it. The default panel keeps its 200 height.
+    final picture = imageVariantsOf(heroImg);
+    final pw = picture?.width ?? 0;
+    final ph = picture?.height ?? 0;
+    final ratio = (pw > 0 && ph > 0 ? pw / ph : 16 / 9).clamp(0.8, 3.0);
+    final card = Container(
+      height: heroImg.isEmpty ? 200 : null,
       width: double.infinity,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(40),
@@ -1493,27 +1500,13 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
                   ),
                 ),
               ),
-            // Bottom scrim, part of the banner's look.
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.transparent,
-                      Colors.black.withOpacity(0.25),
-                      Colors.black.withOpacity(0.7),
-                    ],
-                    stops: const [0.0, 0.5, 1.0],
-                  ),
-                ),
-              ),
-            ),
           ],
         ),
       ),
     );
+    return heroImg.isEmpty
+        ? card
+        : AspectRatio(aspectRatio: ratio, child: card);
   }
 
   Widget _buildSectionHeader(IconData icon, String title) {

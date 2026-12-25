@@ -232,8 +232,9 @@ class _InvestorPortfolioScreenState
               const SizedBox(height: 14),
               ..._holdings.map((h) => _buildHoldingCard(h, isDark)),
               // One property is always 100%, so a split only says something
-              // from the second one on.
-              if (_holdings.length > 1 && _totalArea > 0) ...[
+              // from the second property on (two flats in one property are
+              // one row).
+              if (_areaByProperty.length > 1 && _totalArea > 0) ...[
                 const SizedBox(height: 8),
                 _sectionLabel('AREA BY PROPERTY', isDark),
                 const SizedBox(height: 16),
@@ -330,7 +331,8 @@ class _InvestorPortfolioScreenState
         : Colors.black.withValues(alpha: 0.06);
 
     // Bar + percentages are weighted by allotted area, not money.
-    final total = _holdings.fold<double>(0, (sum, h) => sum + _squareFeet(h));
+    final rows = _areaByProperty;
+    final total = rows.fold<double>(0, (sum, r) => sum + r.area);
     final palette = [
       _accent(isDark),
       isDark ? M4Theme.cream : M4Theme.taglineAccent,
@@ -365,14 +367,11 @@ class _InvestorPortfolioScreenState
               height: 10,
               child: Row(
                 children: [
-                  for (var i = 0; i < _holdings.length; i++)
+                  for (var i = 0; i < rows.length; i++)
                     Expanded(
-                      flex:
-                          ((_squareFeet(_holdings[i]) /
-                                      (total <= 0 ? 1 : total)) *
-                                  1000)
-                              .round()
-                              .clamp(1, 1000),
+                      flex: ((rows[i].area / (total <= 0 ? 1 : total)) * 1000)
+                          .round()
+                          .clamp(1, 1000),
                       child: Container(color: palette[i % palette.length]),
                     ),
                 ],
@@ -380,30 +379,49 @@ class _InvestorPortfolioScreenState
             ),
           ),
           const SizedBox(height: 20),
-          for (var i = 0; i < _holdings.length; i++) ...[
+          for (var i = 0; i < rows.length; i++) ...[
             _allocationRow(
-              _holdings[i],
+              rows[i],
               palette[i % palette.length],
               total,
               textPrimary,
               muted,
             ),
-            if (i != _holdings.length - 1) const SizedBox(height: 14),
+            if (i != rows.length - 1) const SizedBox(height: 14),
           ],
         ],
       ),
     );
   }
 
+  /// The listed area per property, in the order the properties first appear:
+  /// two flats (or a flat and a stake) in one property add up to one row. It
+  /// listed every flat, so two flats in Clédor showed CLÉDOR twice. Grouped by
+  /// the name the row shows, so a holding sent without the property's id still
+  /// joins its property's row.
+  List<({String name, double area})> get _areaByProperty {
+    final rows = <String, ({String name, double area})>{};
+    for (final h in _holdings) {
+      final name = _projectName(h);
+      final key = name.trim().toLowerCase();
+      final before = rows[key];
+      rows[key] = (
+        name: before?.name ?? name,
+        area: (before?.area ?? 0) + _squareFeet(h),
+      );
+    }
+    return rows.values.toList();
+  }
+
   Widget _allocationRow(
-    dynamic h,
+    ({String name, double area}) row,
     Color color,
     double total,
     Color textPrimary,
     Color muted,
   ) {
-    final name = _projectName(h);
-    final area = _squareFeet(h);
+    final name = row.name;
+    final area = row.area;
     final pct = total <= 0 ? 0.0 : (area / total) * 100;
 
     return Row(

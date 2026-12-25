@@ -10,6 +10,8 @@ import 'package:google_fonts/google_fonts.dart';
 /// o'clock as the phase advances) with its percentage in the middle, and the
 /// phase name and status underneath. Up to four phases share the width
 /// equally; with more, the row scrolls sideways and the next ring peeks in.
+/// With no phase yet it shows the website's dashed "AWAITING CONSTRUCTION
+/// DATA" box instead.
 ///
 /// Built from the progress API's phase records exactly as they arrive, so an
 /// admin edit shows as soon as the page reloads them (see
@@ -49,7 +51,8 @@ class PhaseProgressRings extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (phases.isEmpty) return const SizedBox.shrink();
+    // No phases yet: the website's dashed "AWAITING CONSTRUCTION DATA" box.
+    if (phases.isEmpty) return const _AwaitingConstructionData();
     // Phase order, as the admin set it; records without one keep their place.
     final sorted = phases.asMap().entries.toList()
       ..sort((a, b) {
@@ -95,6 +98,79 @@ class PhaseProgressRings extends StatelessWidget {
       },
     );
   }
+}
+
+/// What PHASE TRACKING shows before the admin adds any phase, as on the
+/// website: a dashed rounded box with "AWAITING CONSTRUCTION DATA" in the
+/// middle. The first phase saved in admin replaces it with the rings.
+class _AwaitingConstructionData extends StatelessWidget {
+  const _AwaitingConstructionData();
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final ink = isDark ? Colors.white : const Color(0xFF0C312B);
+    return CustomPaint(
+      painter: _DashedBoxPainter(color: ink.withValues(alpha: 0.2)),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 48),
+        decoration: BoxDecoration(
+          color: ink.withValues(alpha: 0.02),
+          borderRadius: BorderRadius.circular(_DashedBoxPainter.radius),
+        ),
+        child: Text(
+          'AWAITING CONSTRUCTION DATA',
+          textAlign: TextAlign.center,
+          style: GoogleFonts.inter(
+            fontSize: 10,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 1,
+            color: ink.withValues(alpha: 0.35),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The 2px dashed outline of [_AwaitingConstructionData] (the web's
+/// `border-2 border-dashed`, 40px corners).
+class _DashedBoxPainter extends CustomPainter {
+  _DashedBoxPainter({required this.color});
+
+  final Color color;
+
+  static const double radius = 40;
+  static const double _stroke = 2;
+  static const double _dash = 6;
+  static const double _gap = 5;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = _stroke;
+    // Inset by half the stroke so the whole line stays inside the box.
+    final outline = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          (Offset.zero & size).deflate(_stroke / 2),
+          const Radius.circular(radius),
+        ),
+      );
+    final dashes = Path();
+    for (final metric in outline.computeMetrics()) {
+      for (var d = 0.0; d < metric.length; d += _dash + _gap) {
+        dashes.addPath(metric.extractPath(d, d + _dash), Offset.zero);
+      }
+    }
+    canvas.drawPath(dashes, paint);
+  }
+
+  @override
+  bool shouldRepaint(_DashedBoxPainter old) => old.color != color;
 }
 
 class _PhaseRing extends StatelessWidget {

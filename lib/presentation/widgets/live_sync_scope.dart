@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:m4_mobile/core/utils/support_handlers.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/providers/custom_views_provider.dart';
 import 'package:m4_mobile/presentation/providers/hero_slider_provider.dart';
@@ -65,10 +66,15 @@ class _LiveSyncScopeState extends ConsumerState<LiveSyncScope>
   Timer? _timer;
   bool _checking = false;
 
+  /// Lets the WhatsApp and Call buttons read the admin's numbers when tapped.
+  Future<Object?> _readConfig() async =>
+      (await ref.read(apiClientProvider).getPublicConfig()).data;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    SupportHandlers.readAdminConfig = _readConfig;
     _startTimer();
     // Record the baseline once the first frame is up.
     WidgetsBinding.instance.addPostFrameCallback((_) => _check());
@@ -77,6 +83,9 @@ class _LiveSyncScopeState extends ConsumerState<LiveSyncScope>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    if (SupportHandlers.readAdminConfig == _readConfig) {
+      SupportHandlers.readAdminConfig = null;
+    }
     _timer?.cancel();
     super.dispose();
   }
@@ -178,6 +187,7 @@ class _LiveSyncScopeState extends ConsumerState<LiveSyncScope>
       ref.invalidate(projectFiltersProvider);
     }
     if (changed.contains(SyncTopic.config)) {
+      SupportHandlers.forgetAdminContacts();
       ref.invalidate(heroSliderProvider);
       ref.invalidate(imageOverlayProvider);
       ref.invalidate(customizationPageProvider);

@@ -20,18 +20,46 @@ class ReferralRedeemScreen extends ConsumerStatefulWidget {
 class _ReferralRedeemScreenState extends ConsumerState<ReferralRedeemScreen> {
   String? _selectedOption;
   bool _isLoading = false;
-  final TextEditingController _amountController = TextEditingController();
 
   /// Catalog from GET /api/rewards/catalog — the list the web's "REDEMPTION
-  /// CATALOG" renders. Empty means we fall back to the fixed options below so
-  /// the screen is never blank if the call fails.
+  /// CATALOG" renders. Only these rewards can be redeemed: each request goes
+  /// to the admin for approval.
   List<dynamic> _rewards = [];
   bool _loadingCatalog = true;
+  bool _catalogFailed = false;
+
+  /// `availablePoints` from GET /api/rewards/wallet, the figure the server
+  /// checks a redemption against (as on the website). Null until it answers;
+  /// the balance the Referral page passed in is shown meanwhile.
+  double? _balance;
+
+  double get _wallet => _balance ?? widget.walletBalance;
 
   @override
   void initState() {
     super.initState();
-    _fetchCatalog();
+    _load();
+  }
+
+  Future<void> _load() async {
+    await Future.wait([_fetchCatalog(), _fetchWallet()]);
+    if (mounted) setState(() => _loadingCatalog = false);
+  }
+
+  Future<void> _fetchWallet() async {
+    try {
+      final res = await ref.read(apiClientProvider).getRewardsWallet();
+      final data = res.data is Map && res.data['status'] == true
+          ? res.data['data']
+          : null;
+      if (data is Map) {
+        final v = data['availablePoints'];
+        final n = v is num ? v : num.tryParse('${v ?? ''}');
+        if (n != null) _balance = n.toDouble();
+      }
+    } catch (_) {
+      // Keep the balance the Referral page passed in.
+    }
   }
 
   List<dynamic>? _extractList(dynamic body) {
@@ -49,11 +77,15 @@ class _ReferralRedeemScreenState extends ConsumerState<ReferralRedeemScreen> {
     try {
       final res = await ref.read(apiClientProvider).getRewardsCatalog();
       final list = _extractList(res.data);
-      if (list != null && list.isNotEmpty) _rewards = list;
+      // Only a real reward id from the catalog can be redeemed (backend,
+      // 24 Dec 2026), so an entry without one is not offered.
+      if (list != null) {
+        _rewards = list.where((r) => _rs(r, ['_id', 'id']).isNotEmpty).toList();
+      }
+      _catalogFailed = false;
     } catch (e) {
       debugPrint('Reward catalog unavailable: $e');
-    } finally {
-      if (mounted) setState(() => _loadingCatalog = false);
+      _catalogFailed = _rewards.isEmpty;
     }
   }
 
@@ -100,39 +132,6 @@ class _ReferralRedeemScreenState extends ConsumerState<ReferralRedeemScreen> {
     if (url.isEmpty) return '';
     return ref.read(apiClientProvider).resolveUrl(url);
   }
-
-  @override
-  void dispose() {
-    _amountController.dispose();
-    super.dispose();
-  }
-
-  final List<Map<String, dynamic>> _redemptionOptions = [
-    {
-      'id': 'wallet',
-      'title': 'M4 WALLET CREDIT',
-      'subtitle': '1 POINT = ₹1',
-      'icon': LucideIcons.wallet,
-    },
-    {
-      'id': 'booking_discount',
-      'title': 'BOOKING DISCOUNT',
-      'subtitle': '1 POINT = ₹1',
-      'icon': LucideIcons.creditCard,
-    },
-    {
-      'id': 'shopping_vouchers',
-      'title': 'SHOPPING VOUCHERS',
-      'subtitle': '100 POINTS = ₹80',
-      'icon': LucideIcons.shoppingBag,
-    },
-    {
-      'id': 'priority_concierge',
-      'title': 'PRIORITY CONCIERGE',
-      'subtitle': 'FIXED: 2000 POINTS',
-      'icon': LucideIcons.zap,
-    },
-  ];
 
   @override
   Widget build(BuildContext context) {
@@ -198,15 +197,9 @@ class _ReferralRedeemScreenState extends ConsumerState<ReferralRedeemScreen> {
             else if (_rewards.isNotEmpty)
               ..._rewards.map((r) => _buildRewardCard(r, isDark))
             else
-              // Catalog unavailable — keep the fixed options so redemption
-              // still works rather than showing an empty page.
-              ..._redemptionOptions.map((opt) => _buildOption(opt, isDark)),
-            // Catalog rewards cost a fixed number of points; only the legacy
-            // options need a volume entry.
-            if (_selectedOption != null && _rewards.isEmpty) ...[
-              const SizedBox(height: 8),
-              _buildVolumeInput(isDark),
-            ],
+              // Nothing to redeem (the website shows the same line). The old
+              // fixed options sent points the admin never saw.
+              _buildEmptyCatalog(isDark),
             const SizedBox(height: 24),
             _buildConfirmButton(isDark),
             const SizedBox(height: 32),
@@ -268,7 +261,7 @@ class _ReferralRedeemScreenState extends ConsumerState<ReferralRedeemScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(
-                    widget.walletBalance.toStringAsFixed(0),
+                    _wallet.toStringAsFixed(0),
                     style: GoogleFonts.gelasio(
                       textStyle: const TextStyle(inherit: true),
                       color: isDark ? Colors.white : const Color(0xFF0C312B),
@@ -307,7 +300,7 @@ class _ReferralRedeemScreenState extends ConsumerState<ReferralRedeemScreen> {
     final ink = isDark ? Colors.white : const Color(0xFF0C312B);
     final muted = isDark ? Colors.white38 : const Color(0xFF155A4F);
     final isSelected = _selectedOption == id;
-    final affordable = points <= widget.walletBalance;
+    final affordable = points <= _wallet;
 
     return GestureDetector(
       onTap: () => setState(() => _selectedOption = id),
@@ -428,272 +421,140 @@ class _ReferralRedeemScreenState extends ConsumerState<ReferralRedeemScreen> {
     );
   }
 
-  Widget _buildOption(Map<String, dynamic> opt, bool isDark) {
-    final isSelected = _selectedOption == opt['id'];
-    return GestureDetector(
-      onTap: () {
-        setState(() {
-          _selectedOption = opt['id'];
-        });
-      },
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 15),
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF141B3A) : const Color(0xFFF4EFE3),
-          borderRadius: BorderRadius.circular(25),
-          border: Border.all(
-            color: isSelected
-                ? (isDark ? Colors.white : const Color(0xFF0C312B))
-                : (isDark ? Colors.white : const Color(0xFF0C312B)).withOpacity(
-                    0.05,
-                  ),
-            width: isSelected ? 2 : 1,
+  /// The website's line when there is nothing to redeem, with TRY AGAIN
+  /// when the catalog could not be loaded.
+  Widget _buildEmptyCatalog(bool isDark) {
+    final ink = isDark ? Colors.white : const Color(0xFF155A4F);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(2, 8, 2, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            _catalogFailed
+                ? "Couldn't load the rewards. Please check your internet and try again."
+                : 'No physical catalog items available at the moment.',
+            style: GoogleFonts.inter(
+              textStyle: const TextStyle(inherit: true),
+              color: ink.withOpacity(0.75),
+              fontSize: 11,
+              fontStyle: FontStyle.italic,
+              fontWeight: FontWeight.w500,
+            ),
           ),
-          boxShadow: isDark
-              ? null
-              : [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.02),
-                    blurRadius: 10,
-                    offset: const Offset(0, 5),
-                  ),
-                ],
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                    .withOpacity(0.05),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                opt['icon'],
-                color: isDark ? Colors.white : const Color(0xFF0C312B),
-                size: 20,
+          if (_catalogFailed) ...[
+            const SizedBox(height: 4),
+            TextButton(
+              onPressed: () {
+                setState(() => _loadingCatalog = true);
+                _load();
+              },
+              child: Text(
+                'TRY AGAIN',
+                style: GoogleFonts.gelasio(
+                  textStyle: const TextStyle(inherit: true),
+                  color: ink,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 2,
+                ),
               ),
             ),
-            const SizedBox(width: 20),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    opt['title'],
-                    style: GoogleFonts.inter(
-                      textStyle: const TextStyle(inherit: true),
-                      color: isDark ? Colors.white : const Color(0xFF155A4F),
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    opt['subtitle'],
-                    style: GoogleFonts.inter(
-                      textStyle: const TextStyle(inherit: true),
-                      color: isDark ? Colors.white38 : const Color(0xFF155A4F),
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (isSelected)
-              Icon(
-                LucideIcons.checkCircle2,
-                color: isDark ? Colors.white : const Color(0xFF0C312B),
-                size: 20,
-              ),
           ],
-        ),
+        ],
       ),
     );
   }
 
-  Widget _buildVolumeInput(bool isDark) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 10, bottom: 10, top: 10),
-          child: Text(
-            'REDEEM VOLUME',
-            style: GoogleFonts.gelasio(
-              textStyle: const TextStyle(inherit: true),
-              color: isDark ? Colors.white24 : const Color(0x420C312B),
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 2,
-            ),
-          ),
-        ),
-        Container(
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF141B3A) : const Color(0xFFF4EFE3),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                  .withOpacity(0.05),
-            ),
-          ),
-          child: TextField(
-            controller: _amountController,
-            keyboardType: TextInputType.number,
-            textAlign: TextAlign.center,
-            style: GoogleFonts.gelasio(
-              textStyle: const TextStyle(inherit: true),
-              color: isDark ? Colors.white : const Color(0xFF0C312B),
-              fontSize: 24,
-              fontWeight: FontWeight.w700,
-            ),
-            onChanged: (val) => setState(() {}),
-            decoration: const InputDecoration(
-              hintText: 'Enter Amount',
-              filled: false,
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              contentPadding: EdgeInsets.symmetric(vertical: 20),
-            ),
-          ),
-        ),
-        const SizedBox(height: 15),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children:
-              [500, 1000, 2000]
-                  .map(
-                    (amount) => _buildPresetButton(amount.toString(), isDark),
-                  )
-                  .toList()
-                ..add(_buildPresetButton('MAX', isDark, isMax: true)),
-        ),
-      ],
+  /// Redeems the chosen reward the way the website does: the server makes a
+  /// request that the admin approves or rejects.
+  Future<void> _confirm() async {
+    final selected = _rewards.firstWhere(
+      (r) => _rs(r, ['_id', 'id']) == _selectedOption,
+      orElse: () => null,
     );
+    if (selected == null) {
+      _toast('Please select a redemption item');
+      return;
+    }
+    final points = _rewardPoints(selected);
+    if (points <= 0) {
+      _toast('Invalid redemption points amount');
+      return;
+    }
+    // Only against the server's own figure; without it the server decides.
+    final balance = _balance;
+    if (balance != null && points > balance) {
+      _toast('Insufficient points balance in your wallet');
+      return;
+    }
+    setState(() => _isLoading = true);
+    try {
+      final response = await ref
+          .read(apiClientProvider)
+          .redeemReward(rewardId: _selectedOption!, points: points);
+      if (!mounted) return;
+      if (response.data is Map && response.data['status'] == true) {
+        final title = _rs(selected, ['title', 'name'], 'your reward');
+        _toast('Request for $title sent for approval.', success: true);
+        // true: the Referral page reloads its balance and history.
+        Navigator.pop(context, true);
+      } else {
+        _toast(_serverMessage(response.data) ?? 'Redemption failed');
+        _refreshAfterRefusal();
+      }
+    } catch (e) {
+      var message =
+          'Failed to process redemption request. Please try again later.';
+      if (e is DioException) {
+        message = _serverMessage(e.response?.data) ?? message;
+        if (e.response != null) _refreshAfterRefusal();
+      }
+      if (mounted) _toast(message);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
-  Widget _buildPresetButton(String label, bool isDark, {bool isMax = false}) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: () {
-          setState(() {
-            if (isMax) {
-              _amountController.text = widget.walletBalance.toInt().toString();
-            } else {
-              _amountController.text = label;
-            }
-          });
-        },
-        child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 4),
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: BoxDecoration(
-            color: isMax
-                ? (isDark ? Colors.white10 : Colors.black12)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                  .withOpacity(0.1),
-            ),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            style: GoogleFonts.inter(
-              textStyle: const TextStyle(inherit: true),
-              color: isDark ? Colors.white : const Color(0xFF155A4F),
-              fontSize: 10,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ),
+  /// The server prices each reward itself and refuses a stale price ("This
+  /// reward costs 1,000 points. Please open the list again and retry."), so
+  /// after a refusal the list and the balance are read again. The chosen
+  /// reward stays chosen while it is still offered.
+  Future<void> _refreshAfterRefusal() async {
+    await Future.wait([_fetchCatalog(), _fetchWallet()]);
+    if (!mounted) return;
+    setState(() {
+      final offered = _rewards.any(
+        (r) => _rs(r, ['_id', 'id']) == _selectedOption,
+      );
+      if (!offered) _selectedOption = null;
+    });
+  }
+
+  /// The server's own reason, e.g. "This reward is currently out of stock."
+  String? _serverMessage(dynamic body) {
+    if (body is! Map) return null;
+    final m = body['message']?.toString().trim() ?? '';
+    return m.isEmpty ? null : m;
+  }
+
+  void _toast(String message, {bool success = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: success
+            ? const Color(0xFF163A2C)
+            : const Color(0xFFC65B46),
+        content: Text(message),
       ),
     );
   }
 
   Widget _buildConfirmButton(bool isDark) {
     // A catalog reward carries its own fixed cost, so no amount is typed.
-    final catalogMode = _rewards.isNotEmpty;
     final isEnabled =
-        _selectedOption != null &&
-        (catalogMode || _amountController.text.isNotEmpty) &&
-        !_isLoading;
+        _selectedOption != null && _rewards.isNotEmpty && !_isLoading;
     return GestureDetector(
-      onTap: isEnabled
-          ? () async {
-              setState(() => _isLoading = true);
-              try {
-                final apiClient = ref.read(apiClientProvider);
-                final selected = catalogMode
-                    ? _rewards.firstWhere(
-                        (r) => _rs(r, ['_id', 'id']) == _selectedOption,
-                        orElse: () => null,
-                      )
-                    : null;
-                final response = await apiClient.redeemPoints({
-                  'points': catalogMode
-                      ? _rewardPoints(selected).toString()
-                      : _amountController.text,
-                  'optionId': _selectedOption,
-                  // Catalog redemptions are keyed by reward id; both keys are
-                  // sent so whichever the API expects is present.
-                  if (catalogMode) 'rewardId': _selectedOption,
-                });
-
-                if (response.data['status'] == true) {
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        backgroundColor: const Color(0xFF163A2C),
-                        content: Text(
-                          response.data['message'] ??
-                              'Redemption Request Submitted',
-                        ),
-                      ),
-                    );
-                    Navigator.pop(
-                      context,
-                      true,
-                    ); // true indicates success so previous screen can refresh
-                  }
-                } else {
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        backgroundColor: const Color(0xFFC65B46),
-                        content: Text(
-                          response.data['message'] ?? 'Redemption failed',
-                        ),
-                      ),
-                    );
-                  }
-                }
-              } catch (e) {
-                String errorMessage =
-                    'Failed to process redemption request. Please try again later.';
-                if (e is DioException && e.response?.data != null) {
-                  errorMessage = e.response!.data['message'] ?? errorMessage;
-                }
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      backgroundColor: const Color(0xFFC65B46),
-                      content: Text(errorMessage),
-                    ),
-                  );
-                }
-              } finally {
-                if (mounted) {
-                  setState(() => _isLoading = false);
-                }
-              }
-            }
-          : null,
+      onTap: isEnabled ? _confirm : null,
       child: Opacity(
         opacity: isEnabled ? 1.0 : 0.5,
         child: Container(

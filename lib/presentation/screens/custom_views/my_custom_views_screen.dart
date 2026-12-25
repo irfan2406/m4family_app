@@ -1,10 +1,13 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:m4_mobile/presentation/widgets/main_shell.dart';
+import 'package:m4_mobile/core/network/api_client.dart';
 import 'package:m4_mobile/presentation/providers/allotted_units_provider.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/providers/custom_views_provider.dart';
@@ -12,6 +15,8 @@ import 'package:m4_mobile/presentation/providers/my_custom_views_provider.dart';
 import 'package:m4_mobile/presentation/widgets/flat_locked_dialog.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_dialogs.dart';
 import 'package:m4_mobile/core/utils/selection_display.dart';
+import 'package:m4_mobile/core/utils/image_variants.dart';
+import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 import 'package:m4_mobile/presentation/widgets/min_tap_area.dart';
 import 'package:m4_mobile/presentation/widgets/shell_back.dart';
 
@@ -33,6 +38,19 @@ class MyCustomViewsScreen extends ConsumerStatefulWidget {
 /// repeated taps ask the server once.
 final Set<String> _checking = {};
 
+/// What was already saved for [unit], read fresh from GET
+/// /api/custom-views/my (so a change saved a moment ago is the one brought
+/// back). Null when nothing was saved or it cannot be read; never throws.
+Future<Map<String, dynamic>?> _savedChoicesFor(ApiClient api, Map unit) async {
+  try {
+    final res = await api.getMyCustomViews();
+    final data = res.data;
+    return savedSelectionsForFlat(data is Map ? data['data'] : data, unit);
+  } catch (_) {
+    return null;
+  }
+}
+
 class _MyCustomViewsScreenState extends ConsumerState<MyCustomViewsScreen> {
   int _activeTab = 0; // 0 for Selection, 1 for History
   String _historyQuery = ''; // Web parity: history search-by-project-or-id
@@ -41,6 +59,15 @@ class _MyCustomViewsScreenState extends ConsumerState<MyCustomViewsScreen> {
   void initState() {
     super.initState();
     Future.microtask(() => ref.read(myCustomViewsProvider.notifier).fetchAll());
+    // The admin's picture (customization_my_views_image) is re-read on every
+    // open, like the other Custom Views pages, so a copy fetched earlier this
+    // session is not reused. While open, LiveSyncScope re-reads it within
+    // about 10 s of an admin change. A first open just loads it once.
+    if (ref.exists(customizationPageProvider)) {
+      Future.microtask(() {
+        if (mounted) ref.invalidate(customizationPageProvider);
+      });
+    }
   }
 
   @override
@@ -132,36 +159,77 @@ class _MyCustomViewsScreenState extends ConsumerState<MyCustomViewsScreen> {
     );
   }
 
+  // The app's own picture (the website's /assets/custom_view_1.png): shown
+  // when the admin has set none, or theirs fails to load.
+  Widget _bundledHero() => Image.asset(
+    'assets/custom_view_1.png',
+    fit: BoxFit.cover,
+    errorBuilder: (context, error, stackTrace) => Container(
+      color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.05),
+    ),
+  );
+
   Widget _buildHero(BuildContext context) {
+    // Admin Panel > Custom Views > My Custom Views picture
+    // (customization_my_views_image in GET /api/config).
+    final pageAsync = ref.watch(customizationPageProvider);
+    final adminImage = pageAsync.valueOrNull?.myViewsImage ?? '';
+    final Widget picture;
+    if (adminImage.isNotEmpty) {
+      picture = CachedNetworkImage(
+        // The backend's 1920 px copy (image_variants.dart).
+        imageUrl: sizedImageUrl(adminImage, ImageSize.large),
+        fit: BoxFit.cover,
+        fadeInDuration: Duration.zero,
+        fadeOutDuration: Duration.zero,
+        placeholder: (context, url) => blurPlaceholder(
+          adminImage,
+          orElse: Container(
+            color: Theme.of(context).colorScheme.onSurface
+                .withValues(alpha: 0.05),
+          ),
+        ),
+        errorWidget: (context, url, error) => _bundledHero(),
+      );
+    } else if (!pageAsync.hasValue) {
+      // A plain tint for the first load, so the app's picture doesn't flash
+      // before the admin's.
+      picture = Container(
+        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.05),
+      );
+    } else {
+      picture = _bundledHero();
+    }
     return Container(
       height: 240,
       width: double.infinity,
       margin: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
+      child: ClipRRect(
         borderRadius: BorderRadius.circular(40),
-        // Web parity: same hero image web uses (/assets/custom_view_1.png).
-        image: const DecorationImage(
-          image: AssetImage('assets/custom_view_1.png'),
-          fit: BoxFit.cover,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            picture,
+            Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(40),
+                // Web parity: light overlay — transparent (top) -> white (bottom)
+                // matches `bg-gradient-to-t from-background via-background/20 to-transparent`.
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.transparent,
+                    Colors.white.withOpacity(0.15),
+                    Colors.white.withOpacity(0.88),
+                  ],
+                  stops: const [0.0, 0.5, 1.0],
+                ),
+              ),
+              // Text overlay removed — the hero shows a clean image only.
+            ),
+          ],
         ),
-      ),
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(40),
-          // Web parity: light overlay — transparent (top) -> white (bottom)
-          // matches `bg-gradient-to-t from-background via-background/20 to-transparent`.
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Colors.transparent,
-              Colors.white.withOpacity(0.15),
-              Colors.white.withOpacity(0.88),
-            ],
-            stops: const [0.0, 0.5, 1.0],
-          ),
-        ),
-        // Text overlay removed — the hero shows a clean image only.
       ),
     );
   }
@@ -667,13 +735,15 @@ class _UnitCard extends ConsumerWidget {
                 final key = allottedUnitId(unit as Map) ?? '';
                 if (!_checking.add(key)) return;
                 final limits = currentCustomViewsLimits(ref);
+                final api = ref.read(apiClientProvider);
+                // The flat's saved choices, read fresh alongside the check so
+                // the wizard opens with them ticked (web parity).
+                final savedChoices = _savedChoicesFor(api, unit);
                 final AllottedUnitCheck check;
+                final Map<String, dynamic>? saved;
                 try {
-                  check = await checkAllottedUnit(
-                    ref.read(apiClientProvider),
-                    unit,
-                    limits,
-                  );
+                  check = await checkAllottedUnit(api, unit, limits);
+                  saved = await savedChoices;
                 } finally {
                   _checking.remove(key);
                 }
@@ -693,6 +763,11 @@ class _UnitCard extends ConsumerWidget {
                 // Sets the unit's own property, number and type, which the
                 // wizard then locks, and opens on CHOOSE MATERIALS.
                 openAllottedUnit(ref, unit);
+                // What was already saved for this flat comes back ticked.
+                if (saved != null) {
+                  ref.read(customViewsSelectionsProvider.notifier).state =
+                      saved;
+                }
 
                 if (context.canPop()) {
                   // Reached as a pushed route (from MY PROPERTIES): push the
@@ -762,7 +837,9 @@ class _HistoryCard extends StatelessWidget {
     if (raw == null) return 'N/A';
     try {
       final d = DateTime.parse(raw.toString()).toLocal();
-      return '${d.month}/${d.day}/${d.year}';
+      // Day first, month in letters (15 DEC 2026): the website's
+      // month/day/year read as a wrong date in India.
+      return DateFormat('dd MMM yyyy').format(d).toUpperCase();
     } catch (_) {
       return 'N/A';
     }

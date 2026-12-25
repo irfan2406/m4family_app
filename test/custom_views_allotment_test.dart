@@ -286,6 +286,32 @@ void main() {
     expect(c.read(customViewsProjectProvider), 'p1');
   });
 
+  testWidgets('investor: no CHANGE FLAT, the ← arrow goes back instead', (
+    tester,
+  ) async {
+    // Investors open a flat from My Custom Views; the arrow at the top
+    // returns there, so the extra CHANGE FLAT link is not shown to them.
+    final api = _FakeApi([_booking, _allocation]);
+    await pump(
+      tester,
+      api,
+      overrides: [authProvider.overrideWith((ref) => _Investor(api))],
+    );
+    await tester.tap(find.text('CLÉDOR · UNIT B-202'));
+    await settle(tester);
+    expect(find.text('NEXT STEP'), findsOneWidget);
+    expect(find.text('CHANGE FLAT'), findsNothing);
+    // On the last step BACK is still there.
+    await tester.tap(find.text('NEXT STEP'));
+    await settle(tester);
+    expect(find.text('CONFIRM SELECTIONS'), findsOneWidget);
+    expect(find.text('BACK'), findsOneWidget);
+    await tester.tap(find.text('BACK'));
+    await settle(tester);
+    expect(find.text('NEXT STEP'), findsOneWidget);
+    expect(find.text('CHANGE FLAT'), findsNothing);
+  });
+
   testWidgets('an allocation is saved with its allocationId', (tester) async {
     final api = _FakeApi([_allocation]);
     await pump(tester, api);
@@ -386,4 +412,14 @@ void main() {
     expect(find.text('OPENS AT ALLOTMENT'), findsOneWidget);
     expectWizardClosed();
   });
+}
+
+class _Investor extends AuthNotifier {
+  _Investor(super.api) {
+    state = AuthState(
+      status: AuthStatus.authenticated,
+      user: {'_id': 'u1', 'role': 'investor'},
+      bootstrapped: true,
+    );
+  }
 }

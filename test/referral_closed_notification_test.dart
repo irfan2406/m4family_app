@@ -47,6 +47,21 @@ class _FakeApi extends ApiClient {
     'transactions': const [],
   });
 
+  // The Referral page's POINT HISTORY also lists redemptions; none here.
+  @override
+  Future<Response> getRedemptions() async => _ok(const []);
+
+  // The reward wallet and the full points list: refused at once, so the
+  // page keeps the dashboard's figures (a real request would hang later
+  // tests in this file).
+  @override
+  Future<Response> getRewardsWallet() async =>
+      throw DioException(requestOptions: RequestOptions(path: '/wallet'));
+
+  @override
+  Future<Response> getRewardTransactions() async =>
+      throw DioException(requestOptions: RequestOptions(path: '/transactions'));
+
   @override
   Future<Response> getReferralHistory() async => _ok({
     'referrals': [

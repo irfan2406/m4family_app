@@ -19,6 +19,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:m4_mobile/presentation/screens/projects/project_detail_screen.dart';
 import 'package:m4_mobile/core/utils/media_url.dart';
+import 'package:m4_mobile/core/utils/investor_project_route.dart';
 import 'package:m4_mobile/core/utils/image_variants.dart';
 import 'package:m4_mobile/presentation/widgets/blur_placeholder.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
@@ -1001,6 +1002,18 @@ class ProjectListScreen extends ConsumerWidget {
                                         return;
                                       }
                                       final authState = ref.read(authProvider);
+                                      // An investor gets the investor
+                                      // property page, as from their Home.
+                                      if (authState.status ==
+                                              AuthStatus.authenticated &&
+                                          isInvestorAccount(authState)) {
+                                        openInvestorProject(
+                                          context,
+                                          projectId,
+                                          project,
+                                        );
+                                        return;
+                                      }
                                       if (authState.status ==
                                           AuthStatus.authenticated) {
                                         Navigator.push(

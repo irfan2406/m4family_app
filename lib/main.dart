@@ -85,7 +85,10 @@ import 'package:m4_mobile/presentation/screens/content_hub/content_hub_screen.da
 import 'package:m4_mobile/core/utils/cp_home_redirect.dart';
 import 'package:m4_mobile/core/utils/schedule_visit_route.dart';
 import 'package:m4_mobile/presentation/widgets/session_expired_scope.dart';
+import 'package:m4_mobile/presentation/widgets/home_tab_on_sign_in_scope.dart';
+import 'package:m4_mobile/presentation/widgets/keyboard_dismiss_scope.dart';
 import 'package:m4_mobile/presentation/screens/profile/referral_redeem_screen.dart';
+import 'package:m4_mobile/presentation/screens/profile/points_history_screen.dart';
 import 'package:m4_mobile/presentation/screens/cp/cp_referral_redeem_screen.dart';
 import 'package:m4_mobile/presentation/screens/cp/cp_payment_detail_screen.dart';
 import 'package:m4_mobile/presentation/screens/cp/cp_elite_screen.dart';
@@ -262,10 +265,18 @@ class M4FamilyApp extends ConsumerWidget {
                       // lands on that portal's login page.
                       child: SessionExpiredScope(
                         router: _router,
-                        // Tablets and iPads: a phone-width column in the middle
-                        // of the screen (phones unchanged).
-                        child: TabletFrame(
-                          child: child ?? const SizedBox.shrink(),
+                        // After signing out and in again, every portal opens
+                        // on its Home tab (see HomeTabOnSignInScope).
+                        child: HomeTabOnSignInScope(
+                          // A tap outside the field being typed in hides the
+                          // keyboard, on every page (see KeyboardDismissScope).
+                          child: KeyboardDismissScope(
+                            // Tablets and iPads: a phone-width column in the
+                            // middle of the screen (phones unchanged).
+                            child: TabletFrame(
+                              child: child ?? const SizedBox.shrink(),
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -731,6 +742,12 @@ final GoRouter _router = GoRouter(
         walletBalance: state.extra is num ? (state.extra as num).toDouble() : 0,
       ),
     ),
+    GoRoute(
+      // Every points line (SEE ALL on the Referral page, or a points /
+      // redemption notification).
+      path: PointsHistoryScreen.investorPath,
+      builder: (context, state) => const PointsHistoryScreen(investor: true),
+    ),
     // Investor settings / security / profile subroutes
     GoRoute(
       path: '/investor/cp',
@@ -989,6 +1006,12 @@ final GoRouter _router = GoRouter(
       builder: (context, state) => ReferralScreen(
         initialFilter: state.uri.queryParameters['filter'],
       ),
+    ),
+    GoRoute(
+      // Every points line (SEE ALL on the Referral page, or a points /
+      // redemption notification).
+      path: PointsHistoryScreen.customerPath,
+      builder: (context, state) => const PointsHistoryScreen(investor: false),
     ),
     GoRoute(
       // The website's address for a customer's closed referrals (sent as the

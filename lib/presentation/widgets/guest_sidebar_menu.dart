@@ -5,6 +5,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:m4_mobile/core/utils/support_handlers.dart';
 import 'package:m4_mobile/presentation/providers/custom_views_provider.dart';
 import 'package:m4_mobile/presentation/widgets/guest_main_shell.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_dialogs.dart';
@@ -405,18 +406,16 @@ class _GuestSidebarMenuState extends ConsumerState<GuestSidebarMenu> {
                               context.go('/home');
                             },
                           ),
-                          _QuickActionItem(
+                          // The admin's numbers, as in the other portals.
+                          const _QuickActionItem(
                             label: 'Call',
                             icon: LucideIcons.phone,
-                            onTap: () =>
-                                launchUrl(Uri.parse('tel:+919930850993')),
+                            onTap: SupportHandlers.launchCall,
                           ),
-                          _QuickActionItem(
+                          const _QuickActionItem(
                             label: 'WhatsApp',
                             icon: LucideIcons.messageSquare,
-                            onTap: () => launchUrl(
-                              Uri.parse('https://wa.me/919930850992'),
-                            ),
+                            onTap: SupportHandlers.launchWhatsApp,
                           ),
                           _QuickActionItem(
                             label: 'Location',

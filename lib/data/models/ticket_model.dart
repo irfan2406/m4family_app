@@ -37,11 +37,16 @@ class TicketModel {
     );
   }
 
-  String get displayId =>
-      ticketId ??
-      (id.length > 8
-          ? id.substring(id.length - 8).toUpperCase()
-          : id.toUpperCase());
+  /// The ticket's number everywhere (Support Hub, Ticket Logs, the chat
+  /// header): the server's ticketId, else the id's last 8 characters in
+  /// capitals. An empty ticketId counts as none, as in the chat header.
+  String get displayId {
+    final tid = ticketId?.trim() ?? '';
+    if (tid.isNotEmpty) return tid;
+    return id.length > 8
+        ? id.substring(id.length - 8).toUpperCase()
+        : id.toUpperCase();
+  }
 
   TicketModel copyWith({
     String? id,

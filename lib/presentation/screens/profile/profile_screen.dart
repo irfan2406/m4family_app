@@ -6,9 +6,11 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:intl/intl.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
+import 'package:m4_mobile/presentation/providers/rewards_wallet_provider.dart';
 import 'package:m4_mobile/presentation/widgets/main_shell.dart';
 import 'package:m4_mobile/presentation/widgets/nav_auto_hide.dart';
 import 'package:go_router/go_router.dart';
+import 'package:m4_mobile/presentation/widgets/profile_photo_actions.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -117,15 +119,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final String fullName =
         user['fullName'] ??
         '${user['firstName'] ?? ''} ${user['lastName'] ?? ''}'.trim();
-    final String? avatarUrl = user['avatarUrl'];
+    // An empty address (photo removed) shows the person icon, like none.
+    final String? avatarUrl = hasProfilePhoto(user['avatarUrl'])
+        ? user['avatarUrl'].toString()
+        : null;
     final String email = user['email'] ?? 'No email provided';
     final String phone = user['phone'] ?? 'No phone provided';
-    // Web parity: rewardWalletBalance preferred, comma-grouped.
-    final num pointsVal =
-        user['rewardWalletBalance'] ?? user['loyaltyPoints'] ?? 0;
-    final String points = NumberFormat.decimalPattern(
-      'en_IN',
-    ).format(pointsVal);
+    // POINTS = the reward wallet's availablePoints, comma-grouped (backend,
+    // 24 Dec 2026); the profile's rewardWalletBalance until it answers.
+    // Never loyaltyPoints: a separate number that cannot be redeemed.
+    final dynamic saved = user['rewardWalletBalance'];
+    final num? pointsVal =
+        ref.watch(rewardsWalletPointsProvider).valueOrNull ??
+        (saved is num ? saved : num.tryParse('${saved ?? ''}'));
+    final String points = pointsVal == null
+        ? '—'
+        : NumberFormat.decimalPattern('en_IN').format(pointsVal);
     final String address = (user['address'] ?? 'No address provided')
         .toString();
     final String born = user['dob'] != null

@@ -135,18 +135,6 @@ void main() {
       expect(months.single.month, DateTime(2026, 10));
     });
 
-    test('a stand-in phase the app built itself is never dated', () {
-      final months = constructionMonths([
-        {
-          'phaseName': 'Foundation',
-          'undated': true,
-          'images': [upload(DateTime(2026, 3, 1))],
-        },
-      ]);
-      expect(months.single.month, isNull);
-      expect(months.single.images, hasLength(1));
-    });
-
     test('empty "coming soon" cards sort after cards with photos', () {
       final months = constructionMonths([
         {

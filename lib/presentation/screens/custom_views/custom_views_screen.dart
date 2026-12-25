@@ -13,6 +13,7 @@ import 'package:m4_mobile/presentation/providers/project_provider.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:m4_mobile/presentation/screens/custom_views/allotted_flat_gate.dart';
+import 'package:m4_mobile/presentation/widgets/custom_views_showcase.dart';
 import 'package:m4_mobile/presentation/widgets/flat_locked_dialog.dart';
 import 'package:m4_mobile/presentation/widgets/side_menu_button.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -195,6 +196,8 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
   /// allotment made or cancelled by the admin must show on the next open).
   Future<void> _reload() async {
     ref.invalidate(allottedUnitsProvider);
+    // The Showcase pictures shown when no flat is allotted.
+    ref.invalidate(customViewsShowcaseProvider);
     await reloadCustomViewsData(ref);
     try {
       await ref.read(allottedUnitsProvider.future);
@@ -251,49 +254,20 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
   /// Web parity: brings back what was already saved for this flat.
   Future<void> _resumeSavedSelections(Map<String, dynamic> flat) async {
     final flatId = allottedUnitId(flat);
-    final projectId = customViewsProjectIdOf(
-      flat['projectId'] ?? flat['project'],
-    );
     try {
       final res = await ref.read(apiClientProvider).getMyCustomViews();
       final data = res.data;
-      final records = (data is Map ? data['data'] : data);
-      if (records is! List) return;
-
-      Map? saved;
-      for (final record in records.whereType<Map>()) {
-        final recordId =
-            customViewsRecordId(record['allocationId']) ??
-            customViewsRecordId(record['bookingId']);
-        if (recordId == flatId) {
-          saved = record;
-          break;
-        }
-        // Older records carry no flat id: only this property's one counts.
-        if (recordId == null &&
-            projectId != null &&
-            customViewsProjectIdOf(record['project']) == projectId) {
-          saved ??= record;
-        }
-      }
-      final selections = saved?['selections'];
-      if (saved == null || selections is! Map) return;
+      final sel = savedSelectionsForFlat(
+        data is Map ? data['data'] : data,
+        flat,
+      );
+      if (sel == null) return;
 
       // The user may have moved on while this loaded: theirs wins.
       if (!mounted ||
           _openFlatId != flatId ||
           ref.read(customViewsSelectionsProvider).isNotEmpty) {
         return;
-      }
-      final sel = Map<String, dynamic>.from(selections);
-      final space = saved['space']?.toString();
-      if (space != null) {
-        sel['space'] ??= space;
-        sel['spaces'] ??= space
-            .split(',')
-            .map((s) => s.trim())
-            .where((s) => s.isNotEmpty)
-            .toList();
       }
       ref.read(customViewsSelectionsProvider.notifier).state = sel;
     } catch (_) {
@@ -591,13 +565,23 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
                             final isFirstStep =
                                 activeStep == kFirstCustomViewsStep;
                             // With several flats, BACK returns to the list.
+                            // Not for investors: they open a flat from My
+                            // Custom Views, and the ← arrow at the top takes
+                            // them back to that list.
+                            final cvAuth = ref.watch(authProvider);
+                            final isInvestor =
+                                (cvAuth.user?['role'] ?? cvAuth.role ?? '')
+                                    .toString()
+                                    .toLowerCase() ==
+                                'investor';
                             final canChangeFlat =
+                                !isInvestor &&
                                 (ref
-                                        .watch(allottedUnitsProvider)
-                                        .valueOrNull
-                                        ?.length ??
-                                    0) >
-                                1;
+                                            .watch(allottedUnitsProvider)
+                                            .valueOrNull
+                                            ?.length ??
+                                        0) >
+                                    1;
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -706,6 +690,17 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
                         ),
                       ),
                       ],
+
+                      // Website parity: with no flat allotted yet, the admin's
+                      // Showcase pictures follow: under the "Opens at
+                      // allotment" card, or under the text when the card is
+                      // not shown (32 below either).
+                      if (access == CustomViewsAccess.none)
+                        CustomViewsShowcaseSection(
+                          padding: page.isVisible
+                              ? const EdgeInsets.symmetric(horizontal: 24)
+                              : const EdgeInsets.fromLTRB(16, 32, 16, 0),
+                        ),
 
                       const SizedBox(height: 64),
                     ],

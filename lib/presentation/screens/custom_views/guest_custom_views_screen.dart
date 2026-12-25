@@ -9,17 +9,9 @@ import 'package:m4_mobile/presentation/widgets/cp_bottom_nav.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/providers/cp_shell_provider.dart';
 import 'package:m4_mobile/presentation/providers/custom_views_provider.dart';
-import 'package:m4_mobile/core/utils/media_url.dart';
-import 'package:cached_network_image/cached_network_image.dart';
-import 'package:m4_mobile/core/utils/image_variants.dart';
+import 'package:m4_mobile/presentation/widgets/custom_views_enquiry.dart';
+import 'package:m4_mobile/presentation/widgets/custom_views_showcase.dart';
 import 'package:go_router/go_router.dart';
-
-/// Corner radius for the Interactive Living tiles.
-///
-/// Two-up 16:9 tiles come out around 92pt tall on a phone, so the 44 this
-/// used to carry was nearly half their height — the ends rounded into
-/// semicircles and the artwork was clipped into an ellipse.
-const BorderRadius _tileRadius = BorderRadius.all(Radius.circular(20));
 
 class GuestCustomViewsScreen extends ConsumerStatefulWidget {
   const GuestCustomViewsScreen({super.key});
@@ -71,27 +63,21 @@ class _GuestCustomViewsScreenState
         'showcase',
         role: role.isEmpty ? 'guest' : role,
       );
-      final data = res.data['data'] as List? ?? const [];
-      final items = <Map<String, String>>[];
-      for (final it in data) {
-        if (it is! Map) continue;
-        final title = (it['title'] ?? '').toString().trim();
-        if (title.isEmpty) continue;
-        final raw = firstMediaUrl([
-          it['thumbnail'],
-          it['image'],
-          it['coverImage'],
-        ]);
-        items.add({
-          'title': title.toUpperCase(),
-          'image': raw.isEmpty ? '' : api.resolveUrl(raw),
-        });
-      }
+      // Every post with a picture, titled or not (the title is optional in
+      // the admin and never drawn); one without a picture is skipped.
+      final items = parseShowcaseItems(res.data, api.resolveUrl);
       if (mounted) setState(() => _categories = items);
     } catch (_) {
       // Leave the grid empty on failure rather than showing stale/stock tiles.
     }
   }
+
+  /// The page button (customization_cta_text). Website rule: the link
+  /// "/custom-views" (or none) opens the enquiry form; any other link opens.
+  Widget _ctaButton(CustomizationPageContent page) => CustomViewsCtaButton(
+    text: page.ctaText,
+    onTap: () => openCustomViewsCta(context, page.ctaLink),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -167,9 +153,29 @@ class _GuestCustomViewsScreenState
               ),
             ),
 
-            // 🎭 Hero Section
+            // 🎭 Hero Section: the Admin Panel title and text, hidden when
+            // customization_is_visible is off. The page button stays then
+            // (website parity), 40 under the header; without it the pictures
+            // start 40 under the header.
+            if (!page.isVisible)
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  25,
+                  40,
+                  25,
+                  page.ctaText.isEmpty ? 0 : 32,
+                ),
+                sliver: SliverToBoxAdapter(
+                  child: page.ctaText.isEmpty
+                      ? const SizedBox.shrink()
+                      : Center(child: _ctaButton(page)),
+                ),
+              )
+            else
             SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 25, vertical: 40),
+              // 32 under the text, the same as between the title and its
+              // line, so the pictures follow on (it was 60 + 40 = 100).
+              padding: const EdgeInsets.fromLTRB(25, 40, 25, 32),
               sliver: SliverToBoxAdapter(
                 child: Column(
                   children: [
@@ -216,124 +222,35 @@ class _GuestCustomViewsScreenState
                         fontWeight: FontWeight.w500,
                       ),
                     ).animate().fadeIn(delay: 400.ms, duration: 800.ms),
-                    const SizedBox(height: 60),
+                    // The Admin Panel button (customization_cta_text), 32
+                    // under the text as on the website. None when unset.
+                    if (page.ctaText.isNotEmpty) ...[
+                      const SizedBox(height: 32),
+                      _ctaButton(page),
+                    ],
                   ],
                 ),
               ),
             ),
 
-            // 🖼️ Grid of Categories
+            // 🖼️ The admin's Showcase pictures: one per row, full width, in
+            // the 16:9 shape of a video. Each is the uploaded picture as it is
+            // — filling the frame, with no shading and no text over it.
             SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: 25),
-              sliver: SliverGrid(
-                // 16:9 cards — the ratio every card image uses.
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 25,
-                  crossAxisSpacing: 25,
-                  childAspectRatio: 16 / 9,
-                ),
+              sliver: SliverList(
                 delegate: SliverChildBuilderDelegate((context, index) {
                   final cat = _categories[index];
-                  return Container(
-                        decoration: BoxDecoration(
-                          borderRadius: _tileRadius,
-                          boxShadow: [
-                            BoxShadow(
-                              color:
-                                  (isDark
-                                          ? Colors.white
-                                          : const Color(0xFF0C312B))
-                                      .withOpacity(0.08),
-                              blurRadius: 25,
-                              offset: const Offset(0, 10),
-                            ),
-                          ],
+                  final image = cat['image']!;
+                  return Padding(
+                        padding: EdgeInsets.only(
+                          bottom: index == _categories.length - 1 ? 0 : 25,
                         ),
-                        child: ClipRRect(
-                          borderRadius: _tileRadius,
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              // Dark backdrop so an uploaded image with a
-                              // transparent / white background (e.g. a logo PNG)
-                              // is still visible, the way the admin panel shows it.
-                              Container(color: const Color(0xFF0C312B)),
-                              if ((cat['image'] ?? '').isNotEmpty)
-                                Padding(
-                                  // A logo is drawn whole and centred, so it
-                                  // lands exactly where the title sits and the
-                                  // two read as one jumble. Holding it clear of
-                                  // the caption band keeps both legible. A photo
-                                  // fills the tile and the scrim carries the
-                                  // title instead.
-                                  padding:
-                                      fitForMediaUrl(cat['image']!) ==
-                                          BoxFit.contain
-                                      ? const EdgeInsets.fromLTRB(8, 7, 8, 24)
-                                      : EdgeInsets.zero,
-                                  child: CachedNetworkImage(
-                                    // The backend's card-size copy
-                                    // (image_variants.dart); the fit still
-                                    // follows the original's file type.
-                                    imageUrl: sizedImageUrl(
-                                      cat['image']!,
-                                      ImageSize.card,
-                                    ),
-                                    // PNG/SVG logos -> contain, JPEG -> cover.
-                                    fit: fitForMediaUrl(cat['image']!),
-                                    memCacheWidth: 800,
-                                    maxWidthDiskCache: 1200,
-                                    fadeInDuration: const Duration(
-                                      milliseconds: 200,
-                                    ),
-                                    placeholder: (context, url) =>
-                                        Container(color: Colors.black12),
-                                    errorWidget: (context, url, error) =>
-                                        Container(color: Colors.black12),
-                                  ),
-                                ),
-                              Container(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.bottomCenter,
-                                    end: Alignment.topCenter,
-                                    // Reaches further up and holds longer than a
-                                    // half-height fade: these tiles are only
-                                    // ~92pt tall, and a title over a bright
-                                    // photo had nothing behind it to sit on.
-                                    colors: [
-                                      Colors.black.withValues(alpha: 0.82),
-                                      Colors.black.withValues(alpha: 0.42),
-                                      Colors.transparent,
-                                    ],
-                                    stops: const [0.0, 0.45, 0.95],
-                                  ),
-                                ),
-                                // Web parity: title bottom-left, wide tracking —
-                                // at a gutter the tile can actually spare.
-                                padding: const EdgeInsets.fromLTRB(
-                                  14,
-                                  10,
-                                  12,
-                                  12,
-                                ),
-                                alignment: Alignment.bottomLeft,
-                                child: Text(
-                                  cat['title']!,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: GoogleFonts.gelasio(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w700,
-                                    color: Colors.white,
-                                    letterSpacing: 1.6,
-                                    height: 1.25,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
+                        // The shared Showcase picture (custom_views_showcase
+                        // .dart): the title is only read out, never drawn.
+                        child: ShowcasePicture(
+                          image: image,
+                          title: cat['title']!,
                         ),
                       )
                       .animate()

@@ -29,19 +29,31 @@ class CareersScreen extends ConsumerStatefulWidget {
   ConsumerState<CareersScreen> createState() => _CareersScreenState();
 }
 
+/// The filter chips for [jobs]: ALL, then every department once (in capitals,
+/// as the chips show them), in the order the jobs list them.
+List<String> careerCategories(List<dynamic> jobs) {
+  final categories = <String>['ALL'];
+  for (final job in jobs) {
+    if (job is! Map) continue;
+    final department = (job['department'] ?? '').toString().trim();
+    final chip = department.toUpperCase();
+    if (chip.isEmpty || categories.contains(chip)) continue;
+    categories.add(chip);
+  }
+  return categories;
+}
+
 class _CareersScreenState extends ConsumerState<CareersScreen> {
   List<dynamic> _jobs = [];
   Map<String, dynamic>? _cmsData;
   bool _isLoading = true;
   String _activeCategory = 'ALL';
-  final List<String> _categories = [
-    "ALL",
-    "SALES",
-    "HR",
-    "MARKETING",
-    "PROJECT MANAGEMENT",
-    "OPERATIONS",
-  ];
+
+  /// ALL, then each department the admin's published jobs are in, in the
+  /// order the jobs come. It was a fixed list (SALES, HR, MARKETING, PROJECT
+  /// MANAGEMENT, OPERATIONS, as on the website), so a Construction job could
+  /// only be found under ALL, and HR always showed an empty list.
+  List<String> get _categories => careerCategories(_jobs);
 
   @override
   void initState() {
@@ -338,7 +350,7 @@ class _CareersScreenState extends ConsumerState<CareersScreen> {
 
     final filteredJobs = _jobs.where((j) {
       if (_activeCategory == 'ALL') return true;
-      final dept = j['department']?.toString().toUpperCase();
+      final dept = j['department']?.toString().trim().toUpperCase();
       return dept == _activeCategory;
     }).toList();
 

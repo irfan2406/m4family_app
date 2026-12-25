@@ -15,6 +15,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'package:m4_mobile/core/theme/app_theme.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 import 'package:m4_mobile/presentation/widgets/wheel_date_time_picker.dart';
+import 'package:m4_mobile/presentation/widgets/profile_photo_actions.dart';
 
 /// Investor profile details — parity with web `app/investor/profile/details/page.tsx`.
 /// Edit mode for name, email, phone, address, bio + avatar upload (camera button).
@@ -194,6 +195,33 @@ class _InvestorProfileDetailsScreenState
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  /// The camera button: with a photo, a choice of CHANGE PHOTO or REMOVE
+  /// PHOTO (see profile_photo_actions.dart); without one, the gallery.
+  Future<void> _onPhotoButton() async {
+    final choice = await chooseProfilePhotoAction(
+      context,
+      hasPhoto: hasProfilePhoto(_avatarUrl),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == ProfilePhotoChoice.change) return _pickAndUploadAvatar();
+    if (!await confirmRemoveProfilePhoto(context) || !mounted) return;
+    setState(() => _uploadingAvatar = true);
+    final error = await removeProfilePhoto(context);
+    if (!mounted) return;
+    setState(() {
+      _uploadingAvatar = false;
+      if (error == null) _avatarUrl = null;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: error == null
+            ? const Color(0xFF163A2C)
+            : const Color(0xFFC65B46),
+        content: Text(error ?? kProfilePhotoRemoved),
+      ),
+    );
   }
 
   Future<void> _pickAndUploadAvatar() async {
@@ -563,7 +591,7 @@ class _InvestorProfileDetailsScreenState
                     elevation: 4,
                     child: InkWell(
                       customBorder: const CircleBorder(),
-                      onTap: _uploadingAvatar ? null : _pickAndUploadAvatar,
+                      onTap: _uploadingAvatar ? null : _onPhotoButton,
                       child: const Padding(
                         padding: EdgeInsets.all(9),
                         child: Icon(

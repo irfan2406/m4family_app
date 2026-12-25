@@ -196,39 +196,9 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
           _progress = List<dynamic>.from(pb);
         }
       } catch (_) {}
-
-      // Fallback for catalog projects that carry no phase records yet: build a
-      // representative construction timeline from the project's OWN hero image +
-      // overall completion (statuses/percentages derived from it — no fabricated
-      // milestone figures), so the phase section renders like projects that do
-      // have phase data instead of vanishing.
-      if (_progress.isEmpty) {
-        final pct = _overallProgressPct();
-        final hero = _heroImage();
-        final imgs = hero.isNotEmpty ? <String>[hero] : const <String>[];
-        final done = pct >= 100;
-        final started = pct > 0;
-        _progress = [
-          {
-            'phaseName': 'Foundation',
-            'status': done
-                ? 'Completed'
-                : (started ? 'In Progress' : 'Upcoming'),
-            'progressPercent': pct,
-            'phaseOrder': 1,
-            'images': imgs,
-            'undated': true,
-          },
-          {
-            'phaseName': 'Structure & Handover',
-            'status': done ? 'Completed' : 'Upcoming',
-            'progressPercent': done ? 100 : 0,
-            'phaseOrder': 2,
-            'images': imgs,
-            'undated': true,
-          },
-        ];
-      }
+      // No phase records yet: _progress stays empty and the section shows the
+      // website's empty state (NO PROGRESS UPDATES YET, 0 MILESTONES, AWAITING
+      // CONSTRUCTION DATA), never made-up phases.
     } catch (_) {
       // A failed reload keeps the full details already on screen.
       _project ??= widget.projectData;
@@ -1344,23 +1314,23 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               _progressCard(p, overallPct, scheme),
-                              if (_progress.isNotEmpty) ...[
-                                const SizedBox(height: 20),
-                                // Month-by-month updates per phase, under a
-                                // year rail — shared by every portal.
-                                ConstructionUpdates(
-                                  projectTitle: (p['title'] ?? '').toString(),
-                                  phases: _progress
-                                      .whereType<Map>()
-                                      .map((m) => Map<String, dynamic>.from(m))
-                                      .toList(),
-                                  resolveUrl: ref.read(apiClientProvider).resolveUrl,
-                                  onOpenGallery: (raws, i) =>
-                                      _openGallery(raws, initial: i),
-                                ),
-                                const SizedBox(height: 24),
-                                _phaseTrackingSection(scheme),
-                              ],
+                              const SizedBox(height: 20),
+                              // Month-by-month updates per phase, under a
+                              // year rail — shared by every portal. Before any
+                              // phase is posted it shows the website's "NO
+                              // PROGRESS UPDATES YET" card.
+                              ConstructionUpdates(
+                                projectTitle: (p['title'] ?? '').toString(),
+                                phases: _progress
+                                    .whereType<Map>()
+                                    .map((m) => Map<String, dynamic>.from(m))
+                                    .toList(),
+                                resolveUrl: ref.read(apiClientProvider).resolveUrl,
+                                onOpenGallery: (raws, i) =>
+                                    _openGallery(raws, initial: i),
+                              ),
+                              const SizedBox(height: 24),
+                              _phaseTrackingSection(scheme),
                             ],
                           ),
                         ),
@@ -2221,7 +2191,8 @@ class _CpProjectDetailScreenState extends ConsumerState<CpProjectDetailScreen> {
   }
 
   // "PHASE TRACKING" — header + milestone count badge, then one progress ring
-  // per phase (shared PhaseProgressRings: percentage, name, status).
+  // per phase (shared PhaseProgressRings: percentage, name, status). With no
+  // phase yet: "0 MILESTONES" over AWAITING CONSTRUCTION DATA (website).
   Widget _phaseTrackingSection(ColorScheme scheme) {
     final isLight = scheme.brightness == Brightness.light;
     // M4 deep green, not black, on the light surfaces.

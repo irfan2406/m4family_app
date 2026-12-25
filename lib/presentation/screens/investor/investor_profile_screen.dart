@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:m4_mobile/core/theme/app_theme.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
+import 'package:m4_mobile/presentation/providers/rewards_wallet_provider.dart';
 import 'package:m4_mobile/presentation/providers/investor_shell_provider.dart';
 import 'package:m4_mobile/presentation/widgets/ios/ios_dialogs.dart';
 import 'package:m4_mobile/presentation/widgets/nav_auto_hide.dart';
@@ -110,7 +111,10 @@ class _InvestorProfileScreenState extends ConsumerState<InvestorProfileScreen> {
     final address = u['address']?.toString().isNotEmpty == true
         ? u['address'].toString()
         : 'No address provided';
-    final points = u['loyaltyPoints'] ?? 0;
+    // POINTS = the reward wallet's availablePoints (backend, 24 Dec 2026),
+    // not loyaltyPoints: a separate number that cannot be redeemed.
+    final points =
+        ref.watch(rewardsWalletPointsProvider).valueOrNull?.toString() ?? '—';
     final born = _born(u);
 
     return Scaffold(

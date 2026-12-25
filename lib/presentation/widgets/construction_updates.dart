@@ -103,24 +103,6 @@ List<ConstructionMonth> constructionMonths(List<Map<String, dynamic>> phases) {
     String noteFor(DateTime? month) =>
         month == null ? '' : noteByMonth[month] ?? '';
 
-    // A stand-in phase the app built itself (no records yet) carries no real
-    // dates: show it without a month rather than the hero photo's upload one.
-    if (phase['undated'] == true || phase['_fallback'] == true) {
-      final raw = [
-        for (final img
-            in (phase['images'] is List ? phase['images'] as List : const []))
-          if (mediaUrlOf(img).trim().isNotEmpty) img,
-      ];
-      out.add(
-        ConstructionMonth(
-          phase: phase,
-          month: null,
-          images: [for (final img in raw) mediaUrlOf(img).trim()],
-          captions: [for (final img in raw) _captionOf(img)],
-        ),
-      );
-      continue;
-    }
     final images = phase['images'] is List ? phase['images'] as List : const [];
     final byMonth = <DateTime?, List<_DatedPhoto>>{};
     for (final img in images) {
@@ -389,7 +371,16 @@ class _ConstructionUpdatesState extends State<ConstructionUpdates> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final accent = isDark ? Colors.white : const Color(0xFF0C312B);
     final allCards = constructionMonths(widget.phases);
-    if (allCards.isEmpty) return const SizedBox.shrink();
+    // No phase yet: the website's empty state. The first phase saved in admin
+    // replaces it with the cards (each page reloads on admin changes).
+    if (allCards.isEmpty) {
+      return _NoProgressUpdatesYet(
+        year: DateTime.now().year,
+        projectTitle: widget.projectTitle,
+        isDark: isDark,
+        accent: accent,
+      );
+    }
 
     final years = {
       for (final m in allCards)
@@ -567,14 +558,7 @@ class _ConstructionUpdatesState extends State<ConstructionUpdates> {
               fit: StackFit.expand,
               children: [
                 const ColoredBox(color: Color(0xFF0C312B)),
-                if (phase['_fallback'] == true)
-                  // No backend phases at all: say so, not a dummy photo.
-                  _PhotoPlaceholder(
-                    label: 'NO PHASES RECORDED',
-                    isDark: isDark,
-                    accent: accent,
-                  )
-                else if (hasPhotos)
+                if (hasPhotos)
                   // Every photo of this month, with ‹ › arrows and a "1 / N"
                   // counter; photos that fail to load are skipped. Tapping the
                   // photo opens the full-screen viewer at the one on screen.
@@ -734,6 +718,92 @@ class _ConstructionUpdatesState extends State<ConstructionUpdates> {
 const double _footnoteFontSize = 11;
 const double _footnoteLineHeight = 1.375;
 const double _footnoteGap = 12;
+
+/// The website's CONSTRUCTION PROGRESS before any phase is posted: this year
+/// beside a thin line, then one card — "NO PROGRESS UPDATES YET" over the
+/// property's name.
+class _NoProgressUpdatesYet extends StatelessWidget {
+  const _NoProgressUpdatesYet({
+    required this.year,
+    required this.projectTitle,
+    required this.isDark,
+    required this.accent,
+  });
+
+  final int year;
+  final String projectTitle;
+  final bool isDark;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = accent.withValues(alpha: 0.7);
+    final title = projectTitle.trim().toUpperCase();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Text(
+              '$year',
+              style: GoogleFonts.gelasio(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                color: accent,
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Container(height: 1, color: accent.withValues(alpha: 0.2)),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.03)
+                : Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.08)
+                  : Colors.black.withValues(alpha: 0.08),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'NO PROGRESS UPDATES YET',
+                style: GoogleFonts.inter(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1,
+                  color: muted,
+                ),
+              ),
+              if (title.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: muted,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
 
 /// The years, left to right, each over its dot on one rail; the selected one
 /// is bold with a ringed dot. Tap a year to show its months.
@@ -1052,8 +1122,8 @@ class _PhotoArrow extends StatelessWidget {
   }
 }
 
-/// A neutral panel shown in place of a photo — "PHOTO COMING SOON" for a phase
-/// with no photo yet, or "NO PHASES RECORDED" when the project has no phases.
+/// A neutral panel shown in place of a photo: "PHOTO COMING SOON" for a phase
+/// with no photo yet.
 class _PhotoPlaceholder extends StatelessWidget {
   const _PhotoPlaceholder({
     required this.label,

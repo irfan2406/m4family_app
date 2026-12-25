@@ -405,3 +405,43 @@ void closeAllottedUnit(WidgetRef ref) {
   ref.read(customViewsBookingIdProvider.notifier).state = null;
   ref.read(customViewsAllocationIdProvider.notifier).state = null;
 }
+
+/// What was already saved for [flat], ready for the wizard's selections
+/// (web parity: reopening a flat brings back its choices). [records] is the
+/// `data` list of GET /api/custom-views/my. Null when nothing was saved.
+Map<String, dynamic>? savedSelectionsForFlat(Object? records, Map flat) {
+  if (records is! List) return null;
+  final flatId = allottedUnitId(flat);
+  final projectId = customViewsProjectIdOf(
+    flat['projectId'] ?? flat['project'],
+  );
+  Map? saved;
+  for (final record in records.whereType<Map>()) {
+    final recordId =
+        customViewsRecordId(record['allocationId']) ??
+        customViewsRecordId(record['bookingId']);
+    if (recordId == flatId) {
+      saved = record;
+      break;
+    }
+    // Older records carry no flat id: only this property's one counts.
+    if (recordId == null &&
+        projectId != null &&
+        customViewsProjectIdOf(record['project']) == projectId) {
+      saved ??= record;
+    }
+  }
+  final selections = saved?['selections'];
+  if (saved == null || selections is! Map) return null;
+  final sel = Map<String, dynamic>.from(selections);
+  final space = saved['space']?.toString();
+  if (space != null) {
+    sel['space'] ??= space;
+    sel['spaces'] ??= space
+        .split(',')
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+  }
+  return sel;
+}

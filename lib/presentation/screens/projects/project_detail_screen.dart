@@ -4538,25 +4538,21 @@ class _ConstructionDashboardCard extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 40),
-          // Only when there are phases. With none (e.g. a completed project such
-          // as OCEAN VIEW) the year rail and the 345-tall empty carousel left a
-          // large blank gap; PHASE TRACKING below then says NO PHASES RECORDED.
-          if (phases.isNotEmpty) ...[
-            // Month-by-month updates per phase, under a year rail — shared by
-            // every portal.
-            ConstructionUpdates(
-              projectTitle: projectTitle,
-              phases: phases
-                  .whereType<Map>()
-                  .map((m) => Map<String, dynamic>.from(m))
-                  .toList(),
-              resolveUrl: apiClient.resolveUrl,
-              onOpenGallery: (raws, i) => onOpenPhotos([
-                for (final r in raws) apiClient.resolveUrl(r),
-              ], i),
-            ),
-            const SizedBox(height: 32),
-          ],
+          // Month-by-month updates per phase, under a year rail — shared by
+          // every portal. Before any phase is posted it shows the website's
+          // "NO PROGRESS UPDATES YET" card.
+          ConstructionUpdates(
+            projectTitle: projectTitle,
+            phases: phases
+                .whereType<Map>()
+                .map((m) => Map<String, dynamic>.from(m))
+                .toList(),
+            resolveUrl: apiClient.resolveUrl,
+            onOpenGallery: (raws, i) => onOpenPhotos([
+              for (final r in raws) apiClient.resolveUrl(r),
+            ], i),
+          ),
+          const SizedBox(height: 32),
           // PHASE TRACKING — one progress ring per phase (shared with every
           // portal).
           Row(
@@ -4620,37 +4616,13 @@ class _ConstructionDashboardCard extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 16),
-          if (phases.isEmpty)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 28),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                      .withOpacity(0.12),
-                ),
-              ),
-              child: Center(
-                child: Text(
-                  'NO PHASES RECORDED',
-                  style: GoogleFonts.gelasio(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: (isDark ? Colors.white : const Color(0xFF0C312B))
-                        .withOpacity(0.55),
-                    letterSpacing: 1.5,
-                  ),
-                ),
-              ),
-            )
-          else
-            PhaseProgressRings(
-              phases: phases
-                  .whereType<Map>()
-                  .map((m) => Map<String, dynamic>.from(m))
-                  .toList(),
-            ),
+          // With no phase yet: the website's AWAITING CONSTRUCTION DATA box.
+          PhaseProgressRings(
+            phases: phases
+                .whereType<Map>()
+                .map((m) => Map<String, dynamic>.from(m))
+                .toList(),
+          ),
         ],
       ),
     );

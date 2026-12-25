@@ -474,32 +474,10 @@ class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen> {
           parent: BouncingScrollPhysics(),
         ),
         children: [
-        // Date chip (web: "Today, Jan 26")
-        Center(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            decoration: BoxDecoration(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.03)
-                  : const Color(0xFFF4EFE3),
-              borderRadius: BorderRadius.circular(40),
-              border: Border.all(color: border),
-            ),
-            child: Text(
-              DateFormat('EEEE, MMM d').format(DateTime.now()).toUpperCase(),
-              style: GoogleFonts.gelasio(
-                fontSize: 8,
-                fontWeight: FontWeight.w700,
-                color: muted,
-                letterSpacing: 2,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 24),
-        ..._messages.map(
-          (m) => _buildBubble(m, isDark, textPrimary, muted, border),
-        ),
+        // A date chip (web: "Today, Jan 26") above the first message of each
+        // day, from the messages' own times. It used to show today's date
+        // above every chat, even one from days ago.
+        ..._messagesByDay(isDark, textPrimary, muted, border),
         // Secure consultation footer (web parity)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 24),
@@ -527,6 +505,61 @@ class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen> {
           ),
         ),
         ],
+      ),
+    );
+  }
+
+  /// The day (local) a message was sent, or null when it carries no time.
+  DateTime? _messageDay(dynamic msg) {
+    final raw = (msg is Map) ? (msg['timestamp'] ?? msg['time']) : null;
+    final parsed = raw is String ? DateTime.tryParse(raw) : null;
+    if (parsed == null) return null;
+    final local = parsed.toLocal();
+    return DateTime(local.year, local.month, local.day);
+  }
+
+  /// The bubbles, with a date chip wherever a new day starts.
+  List<Widget> _messagesByDay(
+    bool isDark,
+    Color textPrimary,
+    Color muted,
+    Color border,
+  ) {
+    final out = <Widget>[];
+    DateTime? shownDay;
+    for (final m in _messages) {
+      final day = _messageDay(m);
+      if (day != null && day != shownDay) {
+        shownDay = day;
+        out
+          ..add(_dateChip(day, isDark, muted, border))
+          ..add(const SizedBox(height: 24));
+      }
+      out.add(_buildBubble(m, isDark, textPrimary, muted, border));
+    }
+    return out;
+  }
+
+  Widget _dateChip(DateTime day, bool isDark, Color muted, Color border) {
+    return Center(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        decoration: BoxDecoration(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.03)
+              : const Color(0xFFF4EFE3),
+          borderRadius: BorderRadius.circular(40),
+          border: Border.all(color: border),
+        ),
+        child: Text(
+          DateFormat('EEEE, MMM d').format(day).toUpperCase(),
+          style: GoogleFonts.gelasio(
+            fontSize: 8,
+            fontWeight: FontWeight.w700,
+            color: muted,
+            letterSpacing: 2,
+          ),
+        ),
       ),
     );
   }
@@ -780,32 +813,36 @@ class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen> {
             ),
           ),
           const SizedBox(width: 10),
-          _PressableScale(
-            onTap: _sending ? null : _handleSend,
-            child: Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: textPrimary,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: _sending
-                  ? Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: CircularProgressIndicator.adaptive(
-                        strokeWidth: 2,
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                          isDark ? Colors.black : const Color(0xFFF4EFE3),
+          // Part of the message box for the tap-outside rule
+          // (KeyboardDismissScope): the keyboard stays up between messages.
+          TextFieldTapRegion(
+            child: _PressableScale(
+              onTap: _sending ? null : _handleSend,
+              child: Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: textPrimary,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: _sending
+                    ? Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: CircularProgressIndicator.adaptive(
+                          strokeWidth: 2,
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            isDark ? Colors.black : const Color(0xFFF4EFE3),
+                          ),
                         ),
+                      )
+                    : Icon(
+                        LucideIcons.send,
+                        size: 18,
+                        color: isDark
+                            ? const Color(0xFF0C312B)
+                            : const Color(0xFFF4EFE3),
                       ),
-                    )
-                  : Icon(
-                      LucideIcons.send,
-                      size: 18,
-                      color: isDark
-                          ? const Color(0xFF0C312B)
-                          : const Color(0xFFF4EFE3),
-                    ),
+              ),
             ),
           ),
         ],
