@@ -52,11 +52,9 @@ void main() {
         ),
       ),
     );
+    // Opens straight on the form (no landing page).
     await settle(t);
-    t.takeException(); // landing page rows, in the wide test font
-    await t.tap(find.byType(FilledButton));
-    await settle(t);
-    t.takeException();
+    t.takeException(); // header rows, in the wide test font
   }
 
   RenderEditable editable(WidgetTester t) => t.allRenderObjects

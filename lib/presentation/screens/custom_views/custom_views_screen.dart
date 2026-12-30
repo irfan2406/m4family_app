@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:m4_mobile/core/utils/image_variants.dart';
 import 'package:m4_mobile/core/utils/selection_display.dart';
@@ -24,6 +26,29 @@ import 'package:m4_mobile/presentation/widgets/guest_main_shell.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:m4_mobile/presentation/widgets/shell_back.dart';
+import 'package:m4_mobile/presentation/widgets/custom_views_confirm_dialog.dart';
+import 'package:m4_mobile/presentation/providers/my_custom_views_provider.dart';
+
+/// The customer shell's My Custom Views tab (see MainShell).
+const _myCustomViewsTab = 7;
+
+/// How many materials [selections] holds, counted as the Finalise summary
+/// lists them: a named option per room and category, or a named option on
+/// its own.
+int _chosenMaterialCount(Map selections) {
+  var count = 0;
+  selections.forEach((key, val) {
+    if (key == 'space' || key == 'spaces' || key == 'status') return;
+    if (val is Map && val['_id'] == null && val['name'] == null) {
+      for (final opt in val.values) {
+        if (opt is Map && opt['name'] != null) count++;
+      }
+    } else if (val is Map && val['name'] != null) {
+      count++;
+    }
+  });
+  return count;
+}
 
 class CustomViewsScreen extends ConsumerStatefulWidget {
   const CustomViewsScreen({super.key});
@@ -39,22 +64,72 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
   /// Where the wizard (or the allotted-flat card) starts, for the page button.
   final _wizardKey = GlobalKey();
 
-  /// Saves the selections and reports what actually happened.
+  /// The confirm popup is open, so quick repeated taps open one.
+  bool _confirming = false;
+
+  /// CONFIRM SELECTIONS: asks first, then saves and shows how it went. Once
+  /// saved, the wizard closes to My Custom Views, never back to the
+  /// materials.
   Future<void> _confirmSelections() async {
-    if (_saving) return;
+    if (_saving || _confirming) return;
+    _confirming = true;
+    try {
+      final chosen = _chosenMaterialCount(
+        ref.read(customViewsSelectionsProvider),
+      );
+      if (chosen == 0) {
+        // Website rule: nothing is sent without at least one material.
+        await showNoMaterialsSelectedDialog(context);
+        if (mounted) {
+          ref.read(customViewsStepProvider.notifier).state =
+              kFirstCustomViewsStep;
+        }
+        return;
+      }
+      final saved = await confirmAndSaveSelections(
+        context,
+        details: _confirmDetails(chosen),
+        save: _saveSelections,
+      );
+      if (saved && mounted) _leaveAfterSave();
+    } finally {
+      _confirming = false;
+    }
+  }
 
-    final messenger = ScaffoldMessenger.of(context);
+  /// The flat being saved and how many materials, for the confirm popup.
+  List<(String, String)> _confirmDetails(int materials) {
+    String? shown(Object? value) {
+      final text = value?.toString().trim() ?? '';
+      return text.isEmpty || text.toUpperCase() == 'N/A' ? null : text;
+    }
+
+    final projectId = ref.read(customViewsProjectProvider);
+    String? property;
+    for (final project in ref.read(projectsProvider).valueOrNull ?? const []) {
+      if (project is Map && project['_id'] == projectId) {
+        property = shown(project['title']);
+        break;
+      }
+    }
+    return [
+      if (property != null) ('Property', property),
+      if (shown(ref.read(customViewsUnitNumberProvider)) case final unit?)
+        ('Unit No.', unit),
+      if (shown(ref.read(customViewsUnitProvider)) case final config?)
+        ('Config', config),
+      if (shown(ref.read(customViewsBlockProvider)) case final block?)
+        ('Block / Tower', block),
+      if (shown(ref.read(customViewsWingProvider)) case final wing?)
+        ('Wing', wing),
+      ('Materials', '$materials selected'),
+    ];
+  }
+
+  /// Sends the selections (POST /api/custom-views). Never throws: a refusal
+  /// comes back with the server's own reason.
+  Future<CustomViewsSaveResult> _saveSelections() async {
     setState(() => _saving = true);
-    // Acknowledge the tap now. The round trip is what takes a moment, and a
-    // notice that only appears afterwards reads as an unresponsive button.
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      const SnackBar(
-        content: Text('Saving your selections…'),
-        duration: Duration(seconds: 10),
-      ),
-    );
-
     try {
       final apiClient = ref.read(apiClientProvider);
       final auth = ref.read(authProvider);
@@ -103,58 +178,72 @@ class _CustomViewsScreenState extends ConsumerState<CustomViewsScreen> {
         'status': 'SUBMITTED',
       });
 
-      if (!mounted) return;
-      messenger.hideCurrentSnackBar();
-
       final data = response.data;
       if (data is Map && data['status'] == true) {
+        // My Custom Views, when already loaded, shows the flat's new status.
+        if (mounted && ref.exists(myCustomViewsProvider)) {
+          unawaited(ref.read(myCustomViewsProvider.notifier).fetchAll());
+        }
         // Web parity: how many more changes the server now allows.
-        final note = remainingEditsNote(data);
-        messenger.showSnackBar(
-          SnackBar(
-            content: Text(
-              note == null
-                  ? 'Selections successfully saved!'
-                  : 'Selections successfully saved! $note',
-            ),
-            backgroundColor: Colors.green,
-          ),
-        );
-        ref.read(customViewsStepProvider.notifier).state = -1;
-      } else {
-        // A 200 that still reports a failure used to do nothing at all: no
-        // notice, no state change, the button just looked dead.
-        messenger.showSnackBar(
-          SnackBar(
-            content: Text(
-              (data is Map ? data['message']?.toString() : null) ??
-                  'Failed to save selections.',
-            ),
-            backgroundColor: Colors.red,
-          ),
-        );
+        return CustomViewsSaveResult.saved(note: remainingEditsNote(data));
       }
+      // A 200 that still reports a failure used to do nothing at all: no
+      // notice, no state change, the button just looked dead.
+      final message = data is Map ? data['message']?.toString().trim() : null;
+      return CustomViewsSaveResult.failed(
+        message == null || message.isEmpty
+            ? 'Failed to save selections.'
+            : message,
+      );
     } catch (e) {
-      if (!mounted) return;
-      messenger.hideCurrentSnackBar();
       // 403 CUSTOM_VIEWS_CLOSED: the server has turned Custom Views off — re-read
       // the config so the screen flips to the "not available" state.
-      if (isCustomViewsClosedError(e)) {
+      if (mounted && isCustomViewsClosedError(e)) {
         ref.invalidate(customizationPageProvider);
       }
-      messenger.showSnackBar(
-        SnackBar(
-          // Say what the server said, rather than one opaque line for every
-          // possible cause.
-          content: Text(
-            friendlyApiError(e, fallback: 'Failed to save selections.'),
-          ),
-          backgroundColor: Colors.red,
-        ),
+      // Say what the server said, rather than one opaque line for every
+      // possible cause.
+      return CustomViewsSaveResult.failed(
+        friendlyApiError(e, fallback: 'Failed to save selections.'),
       );
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  /// After a save: on to My Custom Views (the website's "Back to Dashboard"),
+  /// which shows the flat's new status. The flat is closed, so the next visit
+  /// opens it afresh with the server's checks; that happens out of sight, not
+  /// as a flash of another step.
+  void _leaveAfterSave() {
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      // Opened as its own page (from My Custom Views): back there, and the
+      // flat is closed once this page has gone (as closeAllottedUnit does).
+      final container = ProviderScope.containerOf(context, listen: false);
+      final route = ModalRoute.of(context);
+      void closeFlat() {
+        container.read(customViewsBookingIdProvider.notifier).state = null;
+        container.read(customViewsAllocationIdProvider.notifier).state = null;
+      }
+
+      navigator.pop();
+      if (route != null) {
+        // Completes once the page's closing animation is over.
+        route.completed.whenComplete(closeFlat);
+      } else {
+        closeFlat();
+      }
+      return;
+    }
+    // The customer shell's Custom Views tab. Stepping back first keeps the
+    // finished wizard out of the Back history; tabs change at once, so the
+    // closed flat is never seen.
+    ShellBackScope.goBack(context);
+    if (ref.read(navigationProvider) != _myCustomViewsTab) {
+      ref.read(navigationProvider.notifier).state = _myCustomViewsTab;
+    }
+    closeAllottedUnit(ref);
   }
 
   @override

@@ -137,9 +137,8 @@ void main() {
   });
 
   testWidgets('investor login', (t) async {
+    // Opens straight on the form (no landing page).
     final api = await open(t, const InvestorLoginScreen());
-    await t.tap(find.byType(FilledButton));
-    await settle(t);
     await t.enterText(find.byType(TextField).first, 'someone@example.com');
     await t.enterText(find.byType(TextField).last, 'Example@123');
     await t.tap(find.text('LOGIN'));

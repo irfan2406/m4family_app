@@ -7,8 +7,10 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'package:m4_mobile/core/utils/validators.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 
-/// Mirrors web `app/investor/login/page.tsx`: premium gold landing → credentials,
-/// `POST /api/investor/login`, role must be INVESTOR. Follows [CpLoginScreen] pattern.
+/// Investor sign-in: `POST /api/investor/login`, role must be INVESTOR.
+/// Opens straight on the email + password form; the old "ACCESS INVESTOR HUB"
+/// landing page was removed on request and its crown + INVESTOR PORTAL title
+/// now head the form. Follows [CpLoginScreen] pattern.
 class InvestorLoginScreen extends ConsumerStatefulWidget {
   const InvestorLoginScreen({super.key});
 
@@ -25,7 +27,6 @@ class _InvestorLoginScreenState extends ConsumerState<InvestorLoginScreen> {
 
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  int _step = 0; // 0: landing, 1: credentials
   bool _showPassword = false;
 
   @override
@@ -102,20 +103,7 @@ class _InvestorLoginScreenState extends ConsumerState<InvestorLoginScreen> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: IconButton(
-                  onPressed: () {
-                    if (_step == 1) {
-                      // Clear the entered credentials so returning to the
-                      // credentials step shows empty fields, not the old text.
-                      _emailController.clear();
-                      _passwordController.clear();
-                      setState(() {
-                        _showPassword = false;
-                        _step = 0;
-                      });
-                    } else {
-                      context.go('/home');
-                    }
-                  },
+                  onPressed: () => context.go('/home'),
                   icon: Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
@@ -134,7 +122,7 @@ class _InvestorLoginScreenState extends ConsumerState<InvestorLoginScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              if (_step == 0) _buildLanding() else _buildCredentials(loading),
+              _buildCredentials(loading),
               const SizedBox(height: 32),
             ],
           ),
@@ -143,28 +131,33 @@ class _InvestorLoginScreenState extends ConsumerState<InvestorLoginScreen> {
     );
   }
 
-  Widget _buildLanding() {
+  Widget _buildCredentials(bool loading) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // The crown badge and INVESTOR PORTAL title of the old landing page.
         const SizedBox(height: 24),
-        // Crown badge
-        Container(
-          width: 96,
-          height: 96,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(24),
-            gradient: LinearGradient(
-              colors: [
-                _amber.withValues(alpha: 0.3),
-                _amber.withValues(alpha: 0.08),
-              ],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
+        Center(
+          child: Container(
+            width: 96,
+            height: 96,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(24),
+              gradient: LinearGradient(
+                colors: [
+                  _amber.withValues(alpha: 0.3),
+                  _amber.withValues(alpha: 0.08),
+                ],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              border: Border.all(
+                color: _amber.withValues(alpha: 0.3),
+                width: 2,
+              ),
             ),
-            border: Border.all(color: _amber.withValues(alpha: 0.3), width: 2),
+            child: const Icon(LucideIcons.crown, color: _amber, size: 44),
           ),
-          child: const Icon(LucideIcons.crown, color: _amber, size: 44),
         ),
         const SizedBox(height: 28),
         Text(
@@ -190,157 +183,19 @@ class _InvestorLoginScreenState extends ConsumerState<InvestorLoginScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        Text(
-          'PREMIUM ACCESS • ELITE DASHBOARD',
-          textAlign: TextAlign.center,
-          style: GoogleFonts.gelasio(
-            fontSize: 10,
-            fontWeight: FontWeight.w700,
-            color: Colors.white70,
-            letterSpacing: 3,
-          ),
-        ),
-        const SizedBox(height: 28),
-        const Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          alignment: WrapAlignment.center,
-          children: [
-            _FeaturePill(icon: LucideIcons.shield, label: 'SECURE'),
-            _FeaturePill(icon: LucideIcons.sparkles, label: 'ANALYTICS'),
-            _FeaturePill(icon: LucideIcons.fingerprint, label: 'REAL-TIME'),
-            _FeaturePill(icon: LucideIcons.crown, label: 'PREMIUM'),
-          ],
-        ),
-        const SizedBox(height: 36),
-        SizedBox(
-          height: 64,
-          child: FilledButton(
-            onPressed: () => setState(() => _step = 1),
-            style: FilledButton.styleFrom(
-              backgroundColor: _amber,
-              foregroundColor: _deepGreen,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
+        // One line on every phone: centred, a wrapped last word sat alone.
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            'SECURE INSTITUTIONAL ACCESS GATEWAY',
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            style: GoogleFonts.gelasio(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: Colors.white70,
+              letterSpacing: 2.5,
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'ACCESS INVESTOR HUB',
-                      style: GoogleFonts.gelasio(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12,
-                        letterSpacing: 1.5,
-                      ),
-                    ),
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: _deepGreen.withValues(alpha: 0.12),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(LucideIcons.arrowRight, size: 18),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 24),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              LucideIcons.shield,
-              size: 14,
-              color: _amber.withValues(alpha: 0.6),
-            ),
-            const SizedBox(width: 8),
-            Flexible(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.center,
-                child: Text(
-                  'INSTITUTIONAL GRADE SECURITY',
-                  style: GoogleFonts.gelasio(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white70,
-                    letterSpacing: 2.5,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildCredentials(bool loading) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                gradient: LinearGradient(
-                  colors: [
-                    _amber.withValues(alpha: 0.3),
-                    _amber.withValues(alpha: 0.08),
-                  ],
-                ),
-                border: Border.all(color: _amber.withValues(alpha: 0.3)),
-              ),
-              child: const Icon(LucideIcons.briefcase, color: _amber, size: 26),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'INVESTOR',
-                    style: GoogleFonts.gelasio(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                      color: const Color(0xFFF4EFE3),
-                      height: 1.0,
-                    ),
-                  ),
-                  Text(
-                    'CREDENTIALS',
-                    style: GoogleFonts.gelasio(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: _gold,
-                      height: 1.1,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'SECURE INSTITUTIONAL ACCESS GATEWAY',
-          style: GoogleFonts.gelasio(
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            color: Colors.white70,
-            letterSpacing: 2.5,
           ),
         ),
         const SizedBox(height: 36),
@@ -446,41 +301,6 @@ class _InvestorLoginScreenState extends ConsumerState<InvestorLoginScreen> {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _FeaturePill extends StatelessWidget {
-  final IconData icon;
-  final String label;
-
-  const _FeaturePill({required this.icon, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(100),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: Colors.white),
-          const SizedBox(width: 8),
-          Text(
-            label,
-            style: GoogleFonts.gelasio(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: const Color(0xFFF4EFE3),
-              letterSpacing: 1.5,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

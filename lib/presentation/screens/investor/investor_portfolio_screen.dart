@@ -10,6 +10,8 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:m4_mobile/core/theme/app_theme.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
+import 'package:m4_mobile/presentation/providers/live_sync_provider.dart';
+import 'package:m4_mobile/presentation/widgets/flat_documents.dart';
 
 /// INVESTOR — MY PROPERTIES.
 ///
@@ -22,6 +24,11 @@ import 'package:m4_mobile/presentation/providers/auth_provider.dart';
 /// Structure: a total area + property count card, one card per property with
 /// labelled facts (only facts that exist — never a "—"), then, with two or
 /// more properties, how the area splits between them.
+///
+/// An allotted flat's card also lists the documents the admin added to it
+/// (holding `documents`: allotment letter, agreement, receipts…), and the page
+/// reloads in place when the server reports a change to the investor's
+/// bookings or documents.
 ///
 /// Data is fetched live from `GET /api/investor/holdings`
 /// (`apiClient.getInvestorHoldings()`), falling back to the legacy
@@ -54,8 +61,10 @@ class _InvestorPortfolioScreenState
     _fetchPortfolio();
   }
 
-  Future<void> _fetchPortfolio() async {
-    if (mounted) {
+  /// [silent]: a live update — the current cards stay up while it loads,
+  /// and a failure keeps them instead of showing the error page.
+  Future<void> _fetchPortfolio({bool silent = false}) async {
+    if (mounted && !silent) {
       setState(() {
         _isLoading = true;
         _hasError = false;
@@ -87,7 +96,7 @@ class _InvestorPortfolioScreenState
       }
 
       if (holdings == null) {
-        if (mounted) setState(() => _hasError = true);
+        if (mounted && !silent) setState(() => _hasError = true);
         return;
       }
 
@@ -107,13 +116,14 @@ class _InvestorPortfolioScreenState
         setState(() {
           _holdings = holdings!;
           _totalArea = summedArea > 0 ? summedArea : serverArea;
+          _hasError = false;
         });
       }
     } catch (e) {
       debugPrint('Error fetching investor portfolio: $e');
-      if (mounted) setState(() => _hasError = true);
+      if (mounted && !silent) setState(() => _hasError = true);
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted && !silent) setState(() => _isLoading = false);
     }
   }
 
@@ -129,6 +139,12 @@ class _InvestorPortfolioScreenState
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bg = isDark ? Colors.black : const Color(0xFFD4CFBC);
+    // The admin added or removed a document, or changed a flat: the server's
+    // bookings / documents topics (backend, 29 Dec 2026).
+    listenForAdminChanges(ref, const {
+      SyncTopic.bookings,
+      SyncTopic.documents,
+    }, () => _fetchPortfolio(silent: true));
 
     return Scaffold(
       backgroundColor: bg,
@@ -484,6 +500,12 @@ class _InvestorPortfolioScreenState
         ? 'Since'
         : 'Allotted on';
     final projectId = _projectId(holding);
+    // Added by the admin, newest first. An allotted flat without any says
+    // "No docs" beside its status, so the card stays as small as before.
+    final docs = FlatDocument.listFrom(
+      holding is Map ? holding['documents'] : null,
+    );
+    final noDocs = holding is Map && holding['kind'] == 'unit' && docs.isEmpty;
 
     final card = Container(
       padding: const EdgeInsets.all(12),
@@ -546,7 +568,23 @@ class _InvestorPortfolioScreenState
                       ],
                     ),
                     const SizedBox(height: 7),
-                    _StatusPill(status: _statusText(holding)),
+                    // One line always (the tag shrinks a little when space
+                    // is short), so the card never grows taller.
+                    Row(
+                      children: [
+                        _StatusPill(status: _statusText(holding)),
+                        if (noDocs) ...[
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: NoDocumentsTag(ink: ink, accent: accent),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -556,6 +594,40 @@ class _InvestorPortfolioScreenState
             const SizedBox(height: 10),
             _FactStrip(facts, isDark: isDark),
           ],
+          // Always in place, taking no room when there are none, so an open
+          // "View all" sheet hears when the admin removes the last one.
+          SizedBox(height: docs.isEmpty ? 0 : 10),
+          // A tap in here opens a document, never the property.
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {},
+            // The same widgets with or without documents (a Container would
+            // change shape), so the section and an open sheet stay connected.
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(
+                  top: docs.isEmpty
+                      ? BorderSide.none
+                      : BorderSide(color: ink.withValues(alpha: 0.08)),
+                ),
+              ),
+              child: Padding(
+                // 1 more on top for the line above.
+                padding: docs.isEmpty
+                    ? EdgeInsets.zero
+                    : const EdgeInsets.fromLTRB(4, 9, 0, 0),
+                child: FlatDocumentsSection(
+                  key: ValueKey('docs-${_holdingKey(holding)}'),
+                  documents: docs,
+                  ink: ink,
+                  accent: accent,
+                  compact: true,
+                  hideWhenEmpty: true,
+                  sheetSubtitle: _docsSubtitle(holding),
+                ),
+              ),
+            ),
+          ),
           if (since != null || projectId != null) ...[
             const SizedBox(height: 10),
             Row(
@@ -829,6 +901,25 @@ class _InvestorPortfolioScreenState
         _Fact('Type', text(unit['configuration'])),
       if (area > 0) _Fact('Area', _formatArea(area)),
     ];
+  }
+
+  /// Which holding a card shows, so its documents never pass to another
+  /// card when the list changes order.
+  String _holdingKey(dynamic h) {
+    if (h is! Map) return '';
+    final unit = h['unit'] is Map ? h['unit'] as Map : const {};
+    return '${h['_id'] ?? h['id'] ?? unit['_id'] ?? unit['id'] ?? ''}'
+        ':${_projectId(h) ?? ''}:${unit['unitNumber'] ?? ''}';
+  }
+
+  /// Under the documents sheet's heading: "SKAI · Unit 1203".
+  String _docsSubtitle(dynamic h) {
+    final unit = h is Map && h['unit'] is Map ? h['unit'] as Map : const {};
+    final number = (unit['unitNumber'] ?? '').toString().trim();
+    return [
+      _projectName(h),
+      if (number.isNotEmpty) 'Unit $number',
+    ].where((v) => v.trim().isNotEmpty).join(' · ');
   }
 
   /// "Mazgaon · Tower A · Wing B"; the parts the admin left empty are skipped.

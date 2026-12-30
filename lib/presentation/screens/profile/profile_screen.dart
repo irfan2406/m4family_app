@@ -11,6 +11,7 @@ import 'package:m4_mobile/presentation/widgets/main_shell.dart';
 import 'package:m4_mobile/presentation/widgets/nav_auto_hide.dart';
 import 'package:go_router/go_router.dart';
 import 'package:m4_mobile/presentation/widgets/profile_photo_actions.dart';
+import 'package:m4_mobile/presentation/widgets/logout_confirm_dialog.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -415,8 +416,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       width: double.infinity,
       height: 64,
       child: OutlinedButton(
-        onPressed: () {
-          ref.read(authProvider.notifier).logout();
+        onPressed: () async {
+          // Ask first, so one stray tap can't log the user out.
+          if (!await confirmLogout(context) || !context.mounted) return;
+          await ref.read(authProvider.notifier).logout();
+          if (!context.mounted) return;
           // Web parity: after logout, drop into guest mode (browse-as-guest
           // home), not the login/onboarding selection screen.
           context.go('/home');

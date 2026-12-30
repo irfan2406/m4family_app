@@ -729,6 +729,23 @@ final GoRouter _router = GoRouter(
       path: '/investor/referral/active',
       builder: (context, state) => const InvestorReferralActiveScreen(),
     ),
+    // TOTAL / BOOKED / REWARDED on the Referral & Rewards summary strip.
+    GoRoute(
+      path: '/investor/referral/all',
+      builder: (context, state) =>
+          const InvestorReferralActiveScreen(view: InvestorReferralView.all),
+    ),
+    GoRoute(
+      path: '/investor/referral/booked',
+      builder: (context, state) =>
+          const InvestorReferralActiveScreen(view: InvestorReferralView.booked),
+    ),
+    GoRoute(
+      path: '/investor/referral/rewarded',
+      builder: (context, state) => const InvestorReferralActiveScreen(
+        view: InvestorReferralView.rewarded,
+      ),
+    ),
     GoRoute(
       path: '/investor/referral/closed',
       builder: (context, state) => const InvestorReferralClosedScreen(),
@@ -1005,6 +1022,28 @@ final GoRouter _router = GoRouter(
       path: '/profile/referral',
       builder: (context, state) => ReferralScreen(
         initialFilter: state.uri.queryParameters['filter'],
+      ),
+    ),
+    // TOTAL / BOOKED / REWARDED on the customer Referral summary strip.
+    GoRoute(
+      path: '/profile/referral/all',
+      builder: (context, state) => const InvestorReferralActiveScreen(
+        view: InvestorReferralView.all,
+        customer: true,
+      ),
+    ),
+    GoRoute(
+      path: '/profile/referral/booked',
+      builder: (context, state) => const InvestorReferralActiveScreen(
+        view: InvestorReferralView.booked,
+        customer: true,
+      ),
+    ),
+    GoRoute(
+      path: '/profile/referral/rewarded',
+      builder: (context, state) => const InvestorReferralActiveScreen(
+        view: InvestorReferralView.rewarded,
+        customer: true,
       ),
     ),
     GoRoute(

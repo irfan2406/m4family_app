@@ -141,6 +141,12 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
         s.trim().toLowerCase() == 'rewarded';
   }
 
+  // Booked — the same test the strip's BOOKED count falls back to.
+  bool _isBooked(dynamic r) =>
+      _labelOf(r).trim().toLowerCase() == 'booked' ||
+      _stageOf(r) == 'Booked' ||
+      _stageOf(r) == 'BOOKING_DONE';
+
   // ─── Row display accessors (new /history fields, old keys as fallback) ──
   String _nameOf(dynamic r) =>
       (r is Map ? (r['name'] ?? r['referralName'] ?? r['clientName']) : null)
@@ -381,6 +387,15 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
                               child: _buildSectionHeader(
                                 'POINT HISTORY',
                                 LucideIcons.history,
+                                // SEE MORE opens every line on its own page.
+                                trailing: _entries.isEmpty
+                                    ? null
+                                    : PointsSeeMoreLink(
+                                        ink: Theme.of(context)
+                                            .colorScheme
+                                            .onSurface,
+                                        onTap: _openPointsHistory,
+                                      ),
                               ),
                             ),
                             const SizedBox(height: 12),
@@ -743,7 +758,8 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
     );
   }
 
-  Widget _buildSectionHeader(String title, IconData icon) {
+  /// [trailing], when given, takes the place of the faint icon on the right.
+  Widget _buildSectionHeader(String title, IconData icon, {Widget? trailing}) {
     final foreground = Theme.of(context).colorScheme.onSurface;
     return Row(
       children: [
@@ -757,9 +773,19 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
           ),
         ),
         const Spacer(),
-        Icon(icon, color: foreground.withOpacity(0.1), size: 14),
+        trailing ?? Icon(icon, color: foreground.withOpacity(0.1), size: 14),
       ],
     );
+  }
+
+  /// The POINT HISTORY page (every line); this page reloads on return.
+  Future<void> _openPointsHistory() =>
+      _openPage(PointsHistoryScreen.customerPath);
+
+  /// Opens [path] on top of this page, which reloads when the user is back.
+  Future<void> _openPage(String path) async {
+    await context.push(path);
+    if (mounted) _fetchReferralData();
   }
 
   // ── Referral-history summary (Total / Booked / Rewarded / Points) ──
@@ -777,26 +803,40 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
         ? Colors.white.withOpacity(0.08)
         : const Color(0xFF0C312B).withOpacity(0.06);
 
-    final bookedFallback = _referrals
-        .where(
-          (r) =>
-              _labelOf(r).trim().toLowerCase() == 'booked' ||
-              _stageOf(r) == 'Booked' ||
-              _stageOf(r) == 'BOOKING_DONE',
-        )
-        .length;
+    final bookedFallback = _referrals.where(_isBooked).length;
     final rewardedFallback = _referrals.where(_isRewarded).length;
 
+    // [label, value, page it opens]. Each count opens its own page:
+    // TOTAL / BOOKED / REWARDED that list of referrals, POINTS the POINT
+    // HISTORY page.
     final items = <List<String>>[
-      ['TOTAL', _summaryVal('total', _referrals.length)],
-      ['BOOKED', _summaryVal('booked', bookedFallback)],
-      ['REWARDED', _summaryVal('rewarded', rewardedFallback)],
-      ['POINTS', _summaryVal('points', _points.round())],
+      [
+        'TOTAL',
+        _summaryVal('total', _referrals.length),
+        '/profile/referral/all',
+      ],
+      [
+        'BOOKED',
+        _summaryVal('booked', bookedFallback),
+        '/profile/referral/booked',
+      ],
+      [
+        'REWARDED',
+        _summaryVal('rewarded', rewardedFallback),
+        '/profile/referral/rewarded',
+      ],
+      [
+        'POINTS',
+        _summaryVal('points', _points.round()),
+        PointsHistoryScreen.customerPath,
+      ],
     ];
 
     return Container(
       margin: const EdgeInsets.only(bottom: 20),
-      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+      // 8 here + 8 inside each cell = the old 16, so the strip looks the same
+      // while a cell's tap area runs the strip's full height.
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
       decoration: BoxDecoration(
         color: card,
         borderRadius: BorderRadius.circular(20),
@@ -808,33 +848,43 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
             if (i > 0)
               Container(width: 1, height: 28, color: fg.withOpacity(0.08)),
             Expanded(
-              child: Column(
-                children: [
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      items[i][1],
-                      style: GoogleFonts.gelasio(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: fg,
-                        height: 1,
-                      ),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _openPage(items[i][2]),
+                child: Semantics(
+                  button: true,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Column(
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            items[i][1],
+                            style: GoogleFonts.gelasio(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              color: fg,
+                              height: 1,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          items[i][0],
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.gelasio(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1.2,
+                            color: fg.withOpacity(0.6),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    items[i][0],
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.gelasio(
-                      fontSize: 9,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.2,
-                      color: fg.withOpacity(0.6),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ],
@@ -1050,22 +1100,12 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
       );
     }
 
-    // The latest few here; every line is on the POINT HISTORY page.
+    // The latest few here; every line is on the POINT HISTORY page (SEE MORE
+    // on the right of the section title).
     return Column(
       children: [
         for (final e in _entries.take(PointsHistory.previewCount))
           PointsHistoryTile(entry: e, investor: false),
-        if (_entries.length > PointsHistory.previewCount) ...[
-          const SizedBox(height: 4),
-          PointsSeeAllButton(
-            count: _entries.length,
-            ink: Theme.of(context).colorScheme.onSurface,
-            onTap: () async {
-              await context.push(PointsHistoryScreen.customerPath);
-              if (mounted) _fetchReferralData();
-            },
-          ),
-        ],
       ],
     );
   }

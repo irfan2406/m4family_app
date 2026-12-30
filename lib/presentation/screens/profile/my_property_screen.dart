@@ -6,6 +6,8 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:go_router/go_router.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
+import 'package:m4_mobile/presentation/providers/live_sync_provider.dart';
+import 'package:m4_mobile/presentation/widgets/flat_documents.dart';
 
 class MyPropertyScreen extends ConsumerStatefulWidget {
   const MyPropertyScreen({super.key, this.isInvestor = false});
@@ -41,7 +43,8 @@ class _MyPropertyScreenState extends ConsumerState<MyPropertyScreen> {
   Future<void> _fetchBookings() async {
     try {
       final res = await ref.read(apiClientProvider).getUserBookings();
-      if (res.data['status'] == true) {
+      // A live reload can finish after the page was closed.
+      if (mounted && res.data['status'] == true) {
         setState(() => _bookings = res.data['data'] ?? []);
       }
     } catch (e) {
@@ -54,6 +57,12 @@ class _MyPropertyScreenState extends ConsumerState<MyPropertyScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    // The admin added or removed a document, or changed a booking: the
+    // server's bookings / documents topics (backend, 29 Dec 2026).
+    listenForAdminChanges(ref, const {
+      SyncTopic.bookings,
+      SyncTopic.documents,
+    }, _fetchBookings);
 
     return Scaffold(
       backgroundColor: isDark
@@ -178,8 +187,8 @@ class _MyPropertyScreenState extends ConsumerState<MyPropertyScreen> {
 
   // Web parity ("MY PROPERTIES" page): an identity header (reference code +
   // project name + status pill), a hairline, a three-column detail grid
-  // (project/area/unit, config/floor/type, documents/pay status/open), then the
-  // CUSTOMISE UNIT action.
+  // (project/area/unit, config/floor/type, pay status/open), the flat's
+  // documents, then the CUSTOMISE UNIT action.
   Widget _buildBookingCard(dynamic booking, bool isDark) {
     final project = booking['project'] is Map
         ? booking['project'] as Map
@@ -211,12 +220,8 @@ class _MyPropertyScreenState extends ConsumerState<MyPropertyScreen> {
       project['type'],
     ], 'Residential').toUpperCase();
 
-    final docs = booking['documents'] is List
-        ? booking['documents'] as List
-        : const [];
-    final docLabel = docs.isEmpty
-        ? 'NO DOCS'
-        : '${docs.length} DOC${docs.length == 1 ? '' : 'S'}';
+    // Added by the admin, newest first (allotment letter, agreement…).
+    final docs = FlatDocument.listFrom(booking['documents']);
 
     final showPayStatus =
         widget.isInvestor || !MyPropertyScreen.isAllotted(booking);
@@ -357,12 +362,9 @@ class _MyPropertyScreenState extends ConsumerState<MyPropertyScreen> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    _InfoItem(
-                      label: 'DOCUMENTS',
-                      value: docLabel,
-                      isDark: isDark,
-                      valueColor: muted.withOpacity(isDark ? 1.0 : 0.65),
-                    ),
+                    // The documents are listed below; a third keeps PAY
+                    // STATUS in its place.
+                    const Spacer(),
                     if (showPayStatus)
                       _InfoItem(
                         label: 'PAY STATUS',
@@ -386,6 +388,30 @@ class _MyPropertyScreenState extends ConsumerState<MyPropertyScreen> {
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 18),
+                Container(
+                  padding: const EdgeInsets.only(top: 14),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      top: BorderSide(color: ink.withOpacity(0.06)),
+                    ),
+                  ),
+                  child: FlatDocumentsSection(
+                    // Its documents stay with this flat if the list changes
+                    // order.
+                    key: ValueKey('docs-$code-$unitNo'),
+                    documents: docs,
+                    ink: ink,
+                    accent: isDark
+                        ? const Color(0xFF65AEA0)
+                        : const Color(0xFF155A4F),
+                    caps: true,
+                    sheetSubtitle: [
+                      title,
+                      if (unitNo != 'N/A') 'UNIT $unitNo',
+                    ].join(' · '),
+                  ),
                 ),
                 const SizedBox(height: 20),
                 SizedBox(

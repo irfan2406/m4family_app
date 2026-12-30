@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:m4_mobile/core/services/push_notifications.dart';
 import 'package:m4_mobile/data/models/notification_model.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart';
+import 'package:m4_mobile/presentation/providers/live_sync_provider.dart';
 import 'package:m4_mobile/presentation/providers/notification_provider.dart';
 import 'package:m4_mobile/presentation/providers/rewards_wallet_provider.dart';
 
@@ -61,6 +62,20 @@ class _PushNotificationsScopeState extends ConsumerState<PushNotificationsScope>
     }, fireImmediately: true);
 
     PushNotifications.setForegroundHandler((data) {
+      // A silent SYNC push (`{type: "SYNC", topics: "bookings,documents"}`)
+      // is no message: nothing to show or fetch, just fresh data. Another
+      // person's personal topics are dropped (its `userId`).
+      if ((data['type'] ?? '').toString().toUpperCase() == 'SYNC') {
+        final topics = syncTopicsForUser(data, ref.read(authProvider).user);
+        if (topics.isNotEmpty) {
+          final last = ref.read(syncPushProvider);
+          ref.read(syncPushProvider.notifier).state = LiveSyncEvent(
+            last.version + 1,
+            topics,
+          );
+        }
+        return;
+      }
       if (_signedIn) {
         ref.read(notificationProvider.notifier).fetchNotifications();
         // Points given, or a redemption approved / rejected (points back):

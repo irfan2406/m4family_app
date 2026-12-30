@@ -141,16 +141,11 @@ class PointsHistoryTile extends StatelessWidget {
   }
 }
 
-/// "SEE ALL HISTORY (12)" under the latest lines on a Referral page.
-class PointsSeeAllButton extends StatelessWidget {
-  const PointsSeeAllButton({
-    super.key,
-    required this.count,
-    required this.onTap,
-    required this.ink,
-  });
+/// "SEE MORE ›" on the right of a Referral page's POINT HISTORY title. Opens
+/// the POINT HISTORY page with every line.
+class PointsSeeMoreLink extends StatelessWidget {
+  const PointsSeeMoreLink({super.key, required this.onTap, required this.ink});
 
-  final int count;
   final VoidCallback onTap;
   final Color ink;
 
@@ -158,36 +153,29 @@ class PointsSeeAllButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: 'See all point history',
+      label: 'See more point history',
       excludeSemantics: true,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
-          child: Container(
-            width: double.infinity,
-            height: 48,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: ink.withValues(alpha: 0.18)),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  'SEE ALL HISTORY ($count)',
-                  style: GoogleFonts.gelasio(
-                    color: ink,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 2,
-                  ),
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        // Invisible padding makes the link easy to hit.
+        child: Padding(
+          padding: const EdgeInsets.only(left: 16, top: 10, bottom: 10),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'SEE MORE',
+                style: GoogleFonts.gelasio(
+                  color: ink,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.5,
                 ),
-                const SizedBox(width: 8),
-                Icon(LucideIcons.chevronRight, size: 14, color: ink),
-              ],
-            ),
+              ),
+              const SizedBox(width: 4),
+              Icon(LucideIcons.chevronRight, size: 14, color: ink),
+            ],
           ),
         ),
       ),

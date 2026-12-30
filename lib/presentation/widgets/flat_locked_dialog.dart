@@ -30,7 +30,7 @@ Future<void> showFlatLockedDialog(
     final copy = _LockCopy.of(unit, lock, limits, message);
     final viewHistory = await showM4Dialog<bool>(
       context: context,
-      iosAlert: (dialogContext) => _IgnoreTapBurst(
+      iosAlert: (dialogContext) => IgnoreTapBurst(
         child: M4IosAlert(
           title: copy.title,
           message: [
@@ -53,7 +53,7 @@ Future<void> showFlatLockedDialog(
           ],
         ),
       ),
-      builder: (dialogContext) => _IgnoreTapBurst(
+      builder: (dialogContext) => IgnoreTapBurst(
         child: _FlatLockedDialog(
           copy: copy,
           showHistoryButton: onViewHistory != null,
@@ -69,16 +69,16 @@ Future<void> showFlatLockedDialog(
 /// Ignores taps until none has come for half a second. The popup opens over the
 /// button that was tapped, so the rest of a quick burst of taps would otherwise
 /// press the popup's own buttons, or close it, before it could be read.
-class _IgnoreTapBurst extends StatefulWidget {
-  const _IgnoreTapBurst({required this.child});
+class IgnoreTapBurst extends StatefulWidget {
+  const IgnoreTapBurst({super.key, required this.child});
 
   final Widget child;
 
   @override
-  State<_IgnoreTapBurst> createState() => _IgnoreTapBurstState();
+  State<IgnoreTapBurst> createState() => _IgnoreTapBurstState();
 }
 
-class _IgnoreTapBurstState extends State<_IgnoreTapBurst> {
+class _IgnoreTapBurstState extends State<IgnoreTapBurst> {
   bool _ignoring = true;
   Timer? _timer;
 

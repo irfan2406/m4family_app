@@ -314,10 +314,20 @@ void main() {
 
   testWidgets('an allocation is saved with its allocationId', (tester) async {
     final api = _FakeApi([_allocation]);
-    await pump(tester, api);
+    final c = await pump(tester, api);
     await tester.tap(find.text('NEXT STEP'));
     await settle(tester);
+    // Nothing is sent without at least one material (website rule).
+    c.read(customViewsSelectionsProvider.notifier).state = {
+      'Living Room': {
+        'c1': {'_id': 'o1', 'name': 'Tiles'},
+      },
+    };
+    await tester.pump();
     await tester.tap(find.text('CONFIRM SELECTIONS'));
+    await settle(tester);
+    // It asks first.
+    await tester.tap(find.text('YES, CONFIRM'));
     await settle(tester);
     expect(api.submitted.single['allocationId'], 'a9');
     expect(api.submitted.single.containsKey('bookingId'), isFalse);

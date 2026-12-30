@@ -7,11 +7,43 @@ import 'package:m4_mobile/core/theme/app_theme.dart';
 import 'package:m4_mobile/presentation/providers/auth_provider.dart'
     show apiClientProvider;
 
+/// Which referrals [InvestorReferralActiveScreen] lists.
+enum InvestorReferralView {
+  /// The open pipeline (REFERRALS tile).
+  active,
+
+  /// Every referral (TOTAL).
+  all,
+
+  /// Booked referrals (BOOKED).
+  booked,
+
+  /// Rewarded referrals (REWARDED).
+  rewarded,
+}
+
 /// Web `/investor/referral/active` parity: active (not yet closed/credited)
 /// referrals in the lead pipeline. Shows referral name, project, status and
 /// referral code. Mirrors the web "Active Referrals — Lead Matrix" page.
+///
+/// The TOTAL / BOOKED / REWARDED counts on the Referral & Rewards summary
+/// strip open this page in another [view] (routes `/investor/referral/all`,
+/// `/booked`, `/rewarded`), listing the referrals behind that count. The
+/// customer Referral page opens it too ([customer], `/profile/referral/...`):
+/// both portals read the same /api/referrals/history.
 class InvestorReferralActiveScreen extends ConsumerStatefulWidget {
-  const InvestorReferralActiveScreen({super.key});
+  const InvestorReferralActiveScreen({
+    super.key,
+    this.view = InvestorReferralView.active,
+    this.customer = false,
+  });
+
+  /// Which referrals the page lists.
+  final InvestorReferralView view;
+
+  /// Opened from the customer portal: the customer page background (the
+  /// theme's) and customer Home when there is no page to go back to.
+  final bool customer;
 
   @override
   ConsumerState<InvestorReferralActiveScreen> createState() =>
@@ -68,7 +100,13 @@ class _InvestorReferralActiveScreenState
                   ? (hd['referrals'] ?? hd['history'] ?? hd['items'])
                   : null);
         final list = rows is List ? List<dynamic>.from(rows) : <dynamic>[];
-        _referrals = list.where((r) => !_isClosed(r)).toList();
+        _referrals = switch (widget.view) {
+          InvestorReferralView.active =>
+            list.where((r) => !_isClosed(r)).toList(),
+          InvestorReferralView.all => list,
+          InvestorReferralView.booked => list.where(_isBooked).toList(),
+          InvestorReferralView.rewarded => list.where(_isRewarded).toList(),
+        };
       } else {
         _error = true;
       }
@@ -96,6 +134,12 @@ class _InvestorReferralActiveScreenState
     if (_closedStatuses.contains(stage)) return true;
     return _closedLabels.contains(stage.trim().toLowerCase());
   }
+
+  // Booked — the same test the summary strip's BOOKED count falls back to.
+  bool _isBooked(dynamic r) =>
+      _labelOf(r).trim().toLowerCase() == 'booked' ||
+      _stageOf(r) == 'Booked' ||
+      _stageOf(r) == 'BOOKING_DONE';
 
   // Referral points are assigned by the admin only, so a referral has
   // actually paid out only once it reached REWARDED (or the legacy CREDITED).
@@ -138,7 +182,11 @@ class _InvestorReferralActiveScreenState
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bg = isDark ? Colors.black : const Color(0xFFD4CFBC);
+    final bg = widget.customer
+        ? Theme.of(context).scaffoldBackgroundColor
+        : isDark
+        ? Colors.black
+        : const Color(0xFFD4CFBC);
     final textPrimary = isDark ? Colors.white : const Color(0xFF0C312B);
     final muted = (isDark ? Colors.white : const Color(0xFF0C312B)).withValues(
       alpha: 0.5,
@@ -189,7 +237,7 @@ class _InvestorReferralActiveScreenState
               if (context.canPop()) {
                 context.pop();
               } else {
-                context.go('/investor/home');
+                context.go(widget.customer ? '/home' : '/investor/home');
               }
             },
             child: Container(
@@ -205,7 +253,12 @@ class _InvestorReferralActiveScreenState
             child: Column(
               children: [
                 Text(
-                  'ACTIVE REFERRALS',
+                  switch (widget.view) {
+                    InvestorReferralView.active => 'ACTIVE REFERRALS',
+                    InvestorReferralView.all => 'ALL REFERRALS',
+                    InvestorReferralView.booked => 'BOOKED REFERRALS',
+                    InvestorReferralView.rewarded => 'REWARDED REFERRALS',
+                  },
                   textAlign: TextAlign.center,
                   style: GoogleFonts.gelasio(
                     fontSize: 13,
@@ -242,7 +295,10 @@ class _InvestorReferralActiveScreenState
               Icon(LucideIcons.users, size: 14, color: muted),
               const SizedBox(width: 8),
               Text(
-                '${_referrals.length} IN PIPELINE',
+                widget.view == InvestorReferralView.active
+                    ? '${_referrals.length} IN PIPELINE'
+                    : '${_referrals.length} '
+                          '${_referrals.length == 1 ? 'REFERRAL' : 'REFERRALS'}',
                 style: GoogleFonts.gelasio(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
@@ -335,42 +391,22 @@ class _InvestorReferralActiveScreenState
               _buildStatusBadge(label, rewarded, rewardPending, border, muted),
             ],
           ),
-          const SizedBox(height: 16),
-          Divider(height: 1, color: border),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  const Icon(
-                    LucideIcons.trendingUp,
-                    size: 12,
-                    color: Color(0xFF163A2C),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    'PIPELINE STATUS',
-                    style: GoogleFonts.gelasio(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.5,
-                      color: muted,
-                    ),
-                  ),
-                ],
+          // The phone number under a thin line. (The "PIPELINE STATUS" label
+          // that sat beside it was removed: it told the user nothing — the
+          // status is the badge above.)
+          if (phone.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Divider(height: 1, color: border),
+            const SizedBox(height: 12),
+            Text(
+              phone,
+              style: GoogleFonts.inter(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                color: textPrimary,
               ),
-              if (phone.isNotEmpty)
-                Text(
-                  phone,
-                  style: GoogleFonts.inter(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                    color: textPrimary,
-                  ),
-                ),
-            ],
-          ),
+            ),
+          ],
         ],
       ),
     );
@@ -431,7 +467,12 @@ class _InvestorReferralActiveScreenState
           ),
           const SizedBox(height: 20),
           Text(
-            'NO ACTIVE REFERRALS IN PIPELINE',
+            switch (widget.view) {
+              InvestorReferralView.active => 'NO ACTIVE REFERRALS IN PIPELINE',
+              InvestorReferralView.all => 'NO REFERRALS YET',
+              InvestorReferralView.booked => 'NO BOOKED REFERRALS',
+              InvestorReferralView.rewarded => 'NO REWARDED REFERRALS',
+            },
             textAlign: TextAlign.center,
             style: GoogleFonts.gelasio(
               fontSize: 10,

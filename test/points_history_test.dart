@@ -21,7 +21,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// Referral points (Dec 24):
 /// * POINT HISTORY shows the latest 5 lines on the Referral page and every
-///   line behind SEE ALL, on its own page (customer and investor).
+///   line behind SEE MORE (right of the title), on its own page.
 /// * A redeemed reward reads as one line with its name, the points and the
 ///   admin's answer (from /api/rewards/redemptions). The investor history
 ///   never said what was redeemed.
@@ -483,7 +483,7 @@ void main() {
     },
   ];
 
-  testWidgets('customer: latest 5 lines, SEE ALL opens every line', (
+  testWidgets('customer: latest 5 lines, SEE MORE opens every line', (
     tester,
   ) async {
     final api = _FakeApi(rewardTxns: manyTxns, redemptions: pendingVoucher);
@@ -496,7 +496,7 @@ void main() {
     expect(find.text('-500'), findsOneWidget);
     expect(find.text('+500'), findsOneWidget); // Dec 5 credit, not the debit
 
-    final seeAll = find.text('SEE ALL HISTORY (8)');
+    final seeAll = find.text('SEE MORE');
     expect(seeAll, findsOneWidget);
     await tester.ensureVisible(seeAll);
     await tester.tap(seeAll);
@@ -523,7 +523,7 @@ void main() {
     await pump(tester, api, role: 'user', initial: '/profile/referral');
     expect(find.text('-300'), findsOneWidget);
     expect(find.text('+300'), findsNothing);
-    expect(find.textContaining('SEE ALL'), findsNothing);
+    expect(find.text('SEE MORE'), findsOneWidget);
     tester.takeException();
   });
 
@@ -558,16 +558,16 @@ void main() {
     expect(find.text('STATUS: APPROVED'), findsOneWidget);
     expect(find.text('Sent to your email'), findsOneWidget);
     expect(find.text('CREDIT - REFERRAL REWARD'), findsOneWidget);
-    expect(find.textContaining('SEE ALL'), findsNothing);
+    expect(find.text('SEE MORE'), findsOneWidget);
     tester.takeException();
   });
 
-  testWidgets('investor: SEE ALL opens the investor page', (tester) async {
+  testWidgets('investor: SEE MORE opens the investor page', (tester) async {
     final api = _FakeApi(
       rewardTxns: [for (var d = 1; d <= 6; d++) _credit(d, d * 10)],
     );
     await pump(tester, api, role: 'investor', initial: '/investor/referral');
-    final seeAll = find.text('SEE ALL HISTORY (6)');
+    final seeAll = find.text('SEE MORE');
     await tester.ensureVisible(seeAll);
     await tester.tap(seeAll);
     await settle(tester);
@@ -903,7 +903,7 @@ void main() {
         rewardTxns: [for (var d = 1; d <= 12; d++) _credit(d, d * 10)],
       );
       await pump(tester, api, role: 'user', initial: '/profile/referral');
-      final seeAll = find.text('SEE ALL HISTORY (12)');
+      final seeAll = find.text('SEE MORE');
       expect(seeAll, findsOneWidget);
       await tester.ensureVisible(seeAll);
       await tester.tap(seeAll);
@@ -922,7 +922,7 @@ void main() {
         failRewardTxns: true,
       );
       await pump(tester, api, role: 'user', initial: '/profile/referral');
-      final seeAll = find.text('SEE ALL HISTORY (7)');
+      final seeAll = find.text('SEE MORE');
       expect(seeAll, findsOneWidget);
       await tester.ensureVisible(seeAll);
       await tester.tap(seeAll);

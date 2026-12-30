@@ -34,12 +34,23 @@ import 'package:m4_mobile/presentation/providers/project_provider.dart';
 /// A topic whose check failed (no internet, server down) is also refreshed once
 /// when the server answers again: whatever loaded in between may be empty or
 /// old, and an unchanged ETag would never say so.
+///
+/// While someone is signed in, each round also reads `GET /api/sync/version`
+/// (with the sign-in token), whose `bookings` and `documents` times change
+/// when the admin edits that person's flats or their documents; My Properties
+/// listens for [SyncTopic.bookings] and [SyncTopic.documents]. The server's
+/// silent SYNC push ([syncPushProvider]) starts a round at once; a push can be
+/// late or missed, so the rounds go on as well.
+///
+/// Nothing is checked while the app is in the background (battery); coming
+/// back checks at once.
 class LiveSyncScope extends ConsumerStatefulWidget {
   const LiveSyncScope({super.key, required this.child});
 
   final Widget child;
 
-  // 10s: a round is 5 small requests, almost all empty 304s. Much shorter
+  // 10s: a round is 5 small requests, almost all empty 304s, plus one tiny
+  // `/api/sync/version` read while signed in. Much shorter
   // keeps the phone's radio awake (battery) and loads the API for little gain;
   // instant updates are meant to come from server push, not a faster poll.
   static const Duration checkInterval = Duration(seconds: 10);
@@ -66,6 +77,26 @@ class _LiveSyncScopeState extends ConsumerState<LiveSyncScope>
   Timer? _timer;
   bool _checking = false;
 
+  /// Last-change times of the signed-in person's own topics, from
+  /// `/api/sync/version`, and whose they are ([_personalOwner]). The first
+  /// answer for a person only records them.
+  final Map<SyncTopic, String> _personalMarks = {};
+  String? _personalOwner;
+
+  /// The ETag of that answer: sent back, an unchanged one is an empty 304.
+  String? _personalEtag;
+
+  static final Set<SyncTopic> _personalTopics = {
+    for (final t in SyncTopic.values)
+      if (t.isPersonal) t,
+  };
+
+  /// Personal topics a SYNC push named, for the next round to publish.
+  final Set<SyncTopic> _pushed = {};
+
+  /// A push came during a round, which then runs once more.
+  bool _again = false;
+
   /// Lets the WhatsApp and Call buttons read the admin's numbers when tapped.
   Future<Object?> _readConfig() async =>
       (await ref.read(apiClientProvider).getPublicConfig()).data;
@@ -75,6 +106,9 @@ class _LiveSyncScopeState extends ConsumerState<LiveSyncScope>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     SupportHandlers.readAdminConfig = _readConfig;
+    ref.listenManual<LiveSyncEvent>(syncPushProvider, (previous, next) {
+      if (next.topics.isNotEmpty) _onPush(next.topics);
+    });
     _startTimer();
     // Record the baseline once the first frame is up.
     WidgetsBinding.instance.addPostFrameCallback((_) => _check());
@@ -109,17 +143,107 @@ class _LiveSyncScopeState extends ConsumerState<LiveSyncScope>
     _timer = Timer.periodic(LiveSyncScope.checkInterval, (_) => _check());
   }
 
+  /// In the background no checks run (battery). A push that arrives there is
+  /// kept for the check made when the app comes back.
+  bool get _inBackground {
+    final state = WidgetsBinding.instance.lifecycleState;
+    return state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached;
+  }
+
   Future<void> _check() async {
-    if (_checking || !mounted) return;
+    if (_checking || !mounted || _inBackground) return;
     _checking = true;
     try {
-      final changed = <SyncTopic>{};
-      for (final topic in SyncTopic.values) {
-        if (await _changed(topic)) changed.add(topic);
-      }
-      if (changed.isNotEmpty && mounted) _publish(changed);
+      do {
+        _again = false;
+        final pushed = Set.of(_pushed);
+        _pushed.clear();
+        final changed = <SyncTopic>{};
+        for (final topic in _paths.keys) {
+          if (await _changed(topic)) changed.add(topic);
+        }
+        changed.addAll(await _personalChanges());
+        // The server's push says these changed, even if its times don't
+        // show it yet.
+        changed.addAll(pushed);
+        if (changed.isNotEmpty && mounted) _publish(changed);
+      } while (_again && mounted);
     } finally {
       _checking = false;
+    }
+  }
+
+  /// A silent SYNC push: check now. Its personal topics are published even
+  /// when `/api/sync/version` can't be read.
+  void _onPush(Set<SyncTopic> topics) {
+    if (ref.read(authProvider).status == AuthStatus.authenticated) {
+      _pushed.addAll(topics.where((t) => t.isPersonal));
+    }
+    if (_checking) {
+      _again = true;
+    } else {
+      _check();
+    }
+  }
+
+  void _forgetPersonal() {
+    _personalMarks.clear();
+    _personalOwner = null;
+    _personalEtag = null;
+  }
+
+  /// The signed-in person's own topics that changed since the last round,
+  /// from `GET /api/sync/version`, sent with the sign-in token and the last
+  /// ETag. Nothing when signed out or when it can't be read; a 401 here never
+  /// signs anyone out. The backend's rules (29 Dec 2026):
+  /// * an expired or invalid token still gets a 200, without the personal
+  ///   times: no `bookings` means "not signed in", never a change;
+  /// * a 503 (SYNC_UNAVAILABLE) means the times can't be read: the open
+  ///   pages load their lists directly instead.
+  Future<Set<SyncTopic>> _personalChanges() async {
+    final auth = ref.read(authProvider);
+    if (auth.status != AuthStatus.authenticated) {
+      _forgetPersonal();
+      return const {};
+    }
+    final owner = '${auth.role}:${auth.user?['_id'] ?? auth.user?['id'] ?? ''}';
+    if (owner != _personalOwner) {
+      _forgetPersonal();
+      _personalOwner = owner;
+    }
+    try {
+      final etag = _personalEtag;
+      final res = await ref
+          .read(apiClientProvider)
+          .dio
+          .get<dynamic>(
+            '/api/sync/version',
+            options: Options(
+              headers: {if (etag != null) 'If-None-Match': etag},
+              receiveTimeout: const Duration(seconds: 20),
+              // 304: nothing changed. 503: the times can't be read now.
+              validateStatus: (s) => s != null && (s < 500 || s == 503),
+            ),
+          );
+      if (res.statusCode == 304) return const {};
+      if (res.statusCode == 503) return _personalTopics;
+      final body = res.data;
+      final data = res.statusCode == 200 && body is Map ? body['data'] : null;
+      if (data is! Map || !data.containsKey('bookings')) return const {};
+      final changed = <SyncTopic>{};
+      for (final topic in _personalTopics) {
+        // Empty until the person has any: a first one is a change too.
+        final mark = (data[topic.name] ?? '').toString();
+        final before = _personalMarks[topic];
+        _personalMarks[topic] = mark;
+        if (before != null && before != mark) changed.add(topic);
+      }
+      _personalEtag = res.headers.value('etag');
+      return changed;
+    } catch (_) {
+      return const {};
     }
   }
 

@@ -299,6 +299,13 @@ class _InvestorReferralScreenState
                               LucideIcons.history,
                               isDark,
                               textPrimary,
+                              // SEE MORE opens every line on its own page.
+                              trailing: _entries.isEmpty
+                                  ? null
+                                  : PointsSeeMoreLink(
+                                      ink: textPrimary,
+                                      onTap: _openPointsHistory,
+                                    ),
                             ),
                             const SizedBox(height: 16),
                             _buildHistoryList(isDark, textPrimary),
@@ -662,12 +669,14 @@ class _InvestorReferralScreenState
   }
 
   // ─── Section Header ────────────────────────────────────────────
+  /// [trailing], when given, takes the place of the faint icon on the right.
   Widget _buildSectionHeader(
     String title,
     IconData icon,
     bool isDark,
-    Color textPrimary,
-  ) {
+    Color textPrimary, {
+    Widget? trailing,
+  }) {
     return Row(
       children: [
         Text(
@@ -680,9 +689,16 @@ class _InvestorReferralScreenState
           ),
         ),
         const Spacer(),
-        Icon(icon, size: 14, color: textPrimary.withValues(alpha: 0.15)),
+        trailing ??
+            Icon(icon, size: 14, color: textPrimary.withValues(alpha: 0.15)),
       ],
     );
+  }
+
+  /// The POINT HISTORY page (every line); this page reloads on return.
+  Future<void> _openPointsHistory() async {
+    await context.push(PointsHistoryScreen.investorPath);
+    if (mounted) _load();
   }
 
   // ─── Referral-history summary (Total / Booked / Rewarded / Points) ──
@@ -707,15 +723,31 @@ class _InvestorReferralScreenState
         .length;
     final rewardedFallback = _referrals.where(_isRewarded).length;
 
+    // [label, value, page it opens]. TOTAL / BOOKED / REWARDED open that
+    // list of referrals; POINTS opens the POINT HISTORY page.
     final items = <List<String>>[
-      ['TOTAL', _summaryVal('total', _referrals.length)],
-      ['BOOKED', _summaryVal('booked', bookedFallback)],
-      ['REWARDED', _summaryVal('rewarded', rewardedFallback)],
-      ['POINTS', _summaryVal('points', _points())],
+      [
+        'TOTAL',
+        _summaryVal('total', _referrals.length),
+        '/investor/referral/all',
+      ],
+      [
+        'BOOKED',
+        _summaryVal('booked', bookedFallback),
+        '/investor/referral/booked',
+      ],
+      [
+        'REWARDED',
+        _summaryVal('rewarded', rewardedFallback),
+        '/investor/referral/rewarded',
+      ],
+      ['POINTS', _summaryVal('points', _points()), ''],
     ];
 
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+      // 8 here + 8 inside each cell = the old 16, so the strip looks the same
+      // while a cell's tap area runs the strip's full height.
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
       decoration: BoxDecoration(
         color: card,
         borderRadius: BorderRadius.circular(20),
@@ -731,33 +763,45 @@ class _InvestorReferralScreenState
                 color: textPrimary.withValues(alpha: 0.08),
               ),
             Expanded(
-              child: Column(
-                children: [
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      items[i][1],
-                      style: GoogleFonts.gelasio(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: textPrimary,
-                        height: 1,
-                      ),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: items[i][2].isEmpty
+                    ? _openPointsHistory
+                    : () => context.push(items[i][2]),
+                child: Semantics(
+                  button: true,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Column(
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            items[i][1],
+                            style: GoogleFonts.gelasio(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              color: textPrimary,
+                              height: 1,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          items[i][0],
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.gelasio(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1.2,
+                            color: textPrimary.withValues(alpha: 0.6),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    items[i][0],
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.gelasio(
-                      fontSize: 9,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.2,
-                      color: textPrimary.withValues(alpha: 0.6),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ],
@@ -934,22 +978,12 @@ class _InvestorReferralScreenState
     if (_entries.isEmpty) {
       return _emptyBox('NO RECENT HISTORY', isDark, textPrimary);
     }
-    // The latest few here; every line is on the POINT HISTORY page.
+    // The latest few here; every line is on the POINT HISTORY page (SEE MORE
+    // on the right of the section title).
     return Column(
       children: [
         for (final e in _entries.take(PointsHistory.previewCount))
           PointsHistoryTile(entry: e, investor: true),
-        if (_entries.length > PointsHistory.previewCount) ...[
-          const SizedBox(height: 4),
-          PointsSeeAllButton(
-            count: _entries.length,
-            ink: textPrimary,
-            onTap: () async {
-              await context.push(PointsHistoryScreen.investorPath);
-              if (mounted) _load();
-            },
-          ),
-        ],
       ],
     );
   }
